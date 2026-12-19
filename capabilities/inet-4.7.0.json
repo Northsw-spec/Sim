@@ -11678,6 +11678,18 @@
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     },
     {
+      "cppSource": "sim/observers/cpp/SimHttp.cc",
+      "cppSourceSha256": "b4c4028a8c1225435e311972f4f28619ec1045f31fe51f08fed72b74c4830ead",
+      "extension": "SimHttp",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimHttp.ned",
+      "nedSourceSha256": "907e385546410fb46d02c57800736c6eb5dd045cd24be19337b22f7e42572842",
+      "scope": "HTTP/1.1 over IPv4 TCP. One GET per server, fixed-length 200 or 404 response, connection close. No TLS, chunked encoding or persistent sessions.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimHttp",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimSip.cc",
       "cppSourceSha256": "438c0d07351624f0ffeeadf8ab7425b2b3e95b584edc6018ea1cbde7b4146e89",
       "extension": "SimSip",

@@ -863,6 +863,72 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     });
   }
 
+  function httpEditor(box,host){
+    const server="network.service.http-server",client="network.traffic.http-get";
+    const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
+      (f.kind===client&&f.kindVersion===1));
+    const current=facts.find(f=>f.ownerId===host.id);
+    const servers=facts.filter(f=>f.kind===server&&f.ownerId!==host.id&&
+      !facts.some(c=>c.id!==current?.id&&c.references.some(r=>r.targetId===f.ownerId)));
+    const target=f=>f?.references.find(r=>r.role==="destination")?.targetId;
+    const panel=document.createElement("fieldset");
+    panel.className="panel-section";
+    const title=document.createElement("legend");
+    title.textContent="HTTP · GET · TCP";panel.append(title);box.append(panel);
+    function field(label,control){
+      const row=document.createElement("label");row.textContent=label;
+      control.className="control";row.append(control);panel.append(row);return control;
+    }
+    function save(kind,data,references){
+      return changeSource(d=>{
+        const fact={id:current?.id??"http-"+crypto.randomUUID().replaceAll("-",""),
+          kind,kindVersion:1,ownerId:host.id,data,references};
+        if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
+        else d.facts.push(fact);
+      });
+    }
+    if(current){
+      if(facts.some(f=>target(f)===host.id))paragraph(panel,"Ta bort eller flytta anslutna klienter innan du tar bort servern.");
+      else action(panel,"Ta bort HTTP",()=>changeSource(d=>{d.facts=d.facts.filter(f=>f.id!==current.id);}));
+    }
+    function port(label,value){
+      const input=field(label,document.createElement("input"));
+      Object.assign(input,{type:"number",min:1,max:65535,step:1,required:true,value});
+      return input;
+    }
+    const path=field("Sökväg",document.createElement("input"));
+    path.value=current?.data.path??"/index.txt";
+    path.required=true;path.maxLength=256;
+    function validPath(){
+      if(!/^[/][a-zA-Z0-9._~/-]{0,255}$/.test(path.value))throw Error("Ange en sökväg som /index.txt");
+      return path.value;
+    }
+    if(current?.kind!==client){
+      const size=port("Svarsstorlek i byte",current?.data.bodyBytes??32768);
+      size.min=0;size.max=262144;
+      const listen=port("Serverport",current?.data.localPort??80);
+      action(panel,current?"Uppdatera HTTP-server":"Skapa HTTP-server",()=>{
+        if(listen.reportValidity()&&size.reportValidity())return save(server,
+          {localPort:listen.valueAsNumber,path:validPath(),bodyBytes:size.valueAsNumber},[]);
+      });
+    }
+    if(current?.kind===server)return;
+    if(!servers.length){paragraph(panel,"Skapa en HTTP-server på en annan värd för att hämta en resurs.");return;}
+    const peer=field("HTTP-server",document.createElement("select"));
+    for(const f of servers)peer.add(new Option(f.ownerId+" · TCP "+f.data.localPort,f.ownerId));
+    if(current)peer.value=target(current);
+    const local=port("Klientens källport",current?.data.localPort??50000);
+    const start=field("Anslutningstidpunkt",document.createElement("input"));
+    start.value=current?.data.startTime??"1s";
+    paragraph(panel,"En annan sökväg än serverns ger 404. En hämtning per server.");
+    action(panel,current?"Uppdatera HTTP-klient":"Skapa HTTP-klient",()=>{
+      if(!local.reportValidity())return;
+      if(!peer.value||!start.value.trim())throw Error("Välj server och ange starttid.");
+      return save(client,{localPort:local.valueAsNumber,path:validPath(),startTime:start.value.trim()},
+        [{role:"destination",targetId:peer.value}]);
+    });
+  }
+
   function stunEditor(box,host){
     const server="network.service.stun-server",client="network.traffic.stun-binding";
     const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
@@ -1431,7 +1497,7 @@ function ntpEditor(box,host){
       timingTreeEditor(box,source);
     }
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.inet.StandardHost")
-      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);tftpEditor(box,source);stunEditor(box,source);sipEditor(box,source);rtpEditor(box,source);mdnsEditor(box,source);bfdEditor(box,source);}
+      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);tftpEditor(box,source);stunEditor(box,source);httpEditor(box,source);sipEditor(box,source);rtpEditor(box,source);mdnsEditor(box,source);bfdEditor(box,source);}
     if(source.kind==="network.device"&&["inet.node.inet.StandardHost","inet.node.inet.Router"]
         .includes(source.properties?.binding?.nedType))arpEditor(box,source);
     if(source.properties?.binding?.nedType==="inet.node.inet.Router"){

@@ -411,6 +411,7 @@ PRODUCT_NED_CONTRACTS: tuple[NedTypeContract, ...] = (
         "sim.observers.SimSyslog",
         "sim.observers.SimTftp",
         "sim.observers.SimStun",
+        "sim.observers.SimHttp",
         "sim.observers.SimSip",
         "sim.observers.SimRtp",
         "sim.observers.SimMdns",
