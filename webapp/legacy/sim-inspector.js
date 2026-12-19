@@ -719,6 +719,56 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     });
   }
 
+  function gpsrEditor(box,source){
+    const kind="network.routing.gpsr";
+    const owned=f=>f.ownerId===source.id&&f.kindVersion===1;
+    const matches=f=>owned(f)&&f.kind===kind;
+    const aodv=f=>owned(f)&&f.kind==="network.routing.aodv";
+    const current=state.document.facts.find(matches);
+    const panel=document.createElement("fieldset");
+    const title=document.createElement("legend");
+    title.textContent="GPSR · geografisk routing";
+    panel.append(title);box.append(panel);
+    paragraph(panel,"GPSR väljer nästa hopp utifrån nodernas positioner. Använd GPSR på alla deltagande noder.");
+    const label=document.createElement("label");
+    const graph=document.createElement("select");
+    graph.add(new Option("Gabriel Graph (GG)","GG"));
+    graph.add(new Option("Relative Neighborhood Graph (RNG)","RNG"));
+    graph.value=current?.data.planarization??"GG";
+    label.append("Graf för vägval runt hinder",graph);panel.append(label);
+    const seconds=(text,value,min,max)=>{
+      const row=document.createElement("label");
+      const input=document.createElement("input");
+      input.type="number";input.required=true;input.className="control";
+      input.min=String(min);input.max=String(max);input.value=String(value);
+      row.append(text,input);panel.append(row);
+      return input;
+    };
+    const beacon=seconds("Intervall för positionsmeddelanden (s)",current?.data.beaconSeconds??1,1,60);
+    const validity=seconds("Grannpostens giltighetstid (s)",current?.data.validitySeconds??5,2,600);
+    const replacing=state.document.facts.some(aodv);
+    action(panel,current?"Uppdatera GPSR":replacing?"Ersätt AODV med GPSR på noden":"Aktivera GPSR",()=>{
+      if(!beacon.reportValidity()||!validity.reportValidity())return;
+      if(validity.valueAsNumber<2*beacon.valueAsNumber)
+        throw Error("Giltighetstiden måste täcka minst två intervall.");
+      return changeSource(d=>{
+        const node=d.elements.find(e=>e.id===source.id);
+        node.properties.binding.nedType="inet.node.inet.ManetRouter";
+        d.facts=d.facts.filter(f=>!aodv(f));
+        const data={planarization:graph.value,beaconSeconds:beacon.valueAsNumber,
+          validitySeconds:validity.valueAsNumber};
+        const fact=d.facts.find(matches);
+        if(fact)fact.data=data;
+        else d.facts.push({id:"gpsr-"+crypto.randomUUID().replaceAll("-",""),
+          kind,kindVersion:1,ownerId:source.id,data,references:[]});
+      });
+    });
+    if(current)action(panel,"Stäng av GPSR och återgå till AdhocHost",()=>changeSource(d=>{
+      d.facts=d.facts.filter(f=>!matches(f));
+      d.elements.find(e=>e.id===source.id).properties.binding.nedType="inet.node.inet.AdhocHost";
+    }));
+  }
+
   function aodvEditor(box,source){
     const matches=f=>f.kind==="network.routing.aodv"&&f.kindVersion===1&&f.ownerId===source.id;
     const doc=state.document;
@@ -779,6 +829,8 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       });
     });
     if(source.properties?.binding?.nedType==="inet.node.inet.AdhocHost")aodvEditor(box,source);
+    if(["inet.node.inet.AdhocHost","inet.node.inet.ManetRouter"].includes(source.properties?.binding?.nedType))
+      gpsrEditor(box,source);
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.ethernet.EthernetSwitch"){
       spanningTreeEditor(box,source);
       mrpEditor(box,source);

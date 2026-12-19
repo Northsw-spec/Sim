@@ -31,6 +31,7 @@ from .inet_ipv4_nat_binding import (
     project_v3_ipv4_nat_to_ir, source_ipv4_nat_ini_contract,
 )
 from . import inet_aodv_binding as aodv
+from . import inet_gpsr_binding as gpsr
 from . import inet_arp_binding as arp
 from . import inet_eigrp_binding as eigrp
 from . import inet_igmp_binding as igmp
@@ -412,6 +413,15 @@ GRAPH_BINDINGS = (
         setting_source_contract=source_link_transition_ini_contract,
         allowed_setting_scopes=frozenset({"module"}),
         allowed_setting_node_types=frozenset({SCENARIO_MANAGER_NED}),
+    ),
+    GraphBindingContract(
+        id=gpsr.BINDING_ID, inet_version=INET_VERSION, kinds=frozenset({gpsr.KIND + "@1"}),
+        renderer=gpsr.project, requires=frozenset({IPV4_BINDING_ID}),
+        setting_prefixes=frozenset({"routing."}),
+        setting_source_contract=gpsr.source_settings,
+        allowed_setting_scopes=frozenset({"module"}),
+        allowed_setting_node_types=frozenset({gpsr.MANET_ROUTER}),
+        module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
         id=aodv.BINDING_ID, inet_version=INET_VERSION, kinds=frozenset({aodv.KIND + "@1"}),

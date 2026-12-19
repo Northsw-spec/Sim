@@ -110,6 +110,22 @@ NED_VECTOR_CONTRACTS: tuple[NedVectorSlotContract, ...] = (
              "25b0ac998ee06b1e3c11bc3fcb611b94e04df7250b888df473837f42bfcf9112"),
         ),
     ),
+    NedVectorSlotContract(
+        "inet.node.inet.ManetRouter",
+        "5c9678c27fd7a893e27405a23a1b48b61d766089b459b3a8a16d64998f9e9c92",
+        "inet.node.base.ApplicationLayerNodeBase",
+        "7ba10fd2ff3659396a141489e8cbb13596cbbc351a6779e66f7e76c441dcbda4",
+        "app", "numApps", "inet.applications.contract.IApp",
+        "a52777aaecb248d3afd3d753fc255ec8199b030fc0cad0dc79f04c87870b4d4a",
+        inherited_through=(
+            ("inet.node.inet.AdhocHost",
+             "90e0572e043825dd9f576529ef7cec325af9f10879fc32a34181af8d9eec4814"),
+            ("inet.node.inet.WirelessHost",
+             "b9c61aca56085377a0f1715c58c843da8e90a71b122d31a1548977fea8cf3fe0"),
+            ("inet.node.inet.StandardHost",
+             "25b0ac998ee06b1e3c11bc3fcb611b94e04df7250b888df473837f42bfcf9112"),
+        ),
+    ),
 )
 MAX_REVIEWED_VECTOR_SIZE = 256
 

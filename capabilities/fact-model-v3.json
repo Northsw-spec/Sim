@@ -169,6 +169,16 @@
         "interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1}
       }
     },
+    "network.routing.gpsr@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["planarization", "beaconSeconds", "validitySeconds"],
+      "fields": {
+        "planarization": {"type": "string", "enum": ["GG", "RNG"]},
+        "beaconSeconds": {"type": "integer", "minimum": 1, "maximum": 60},
+        "validitySeconds": {"type": "integer", "minimum": 2, "maximum": 600}
+      },
+      "roles": {}
+    },
     "network.routing.aodv@1": {
       "ownerKinds": ["network.device"],
       "required": ["hello", "destinationOnly", "retries", "lifetimeSeconds"],

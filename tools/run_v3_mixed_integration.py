@@ -517,6 +517,16 @@ def main() -> int:
         ]}, output=output, engine_root=engine_root, inventory_path=inventory_path,
         timeout=args.timeout,
     ))
+    # GPSR uses the MANET routing slot, leaving app[0] for PingApp.
+    geographic = json.loads((ROOT / "examples/gpsr-wlan.json").read_text(encoding="utf-8"))
+    reports.append(_verified_case(
+        "gpsr-wlan", geographic, {"schemaVersion": 1, "assertions": [
+            {"moduleId": "host-a", "moduleSuffix": "app[0]", "scalar": signal,
+             "operator": ">", "value": 0}
+            for signal in ("Pings sent", "pingRxSeq:count")
+        ]}, output=output, engine_root=engine_root, inventory_path=inventory_path,
+        timeout=args.timeout,
+    ))
     if len({item["commitSha"] for item in reports}) != 1:
         raise RuntimeError("mixed protocol source commit differs across cases")
     if (reports[0]["seed"] != reports[1]["seed"]
@@ -527,7 +537,7 @@ def main() -> int:
     result = {
         "schemaVersion": 1, "suite": "v3-native-inet-mixed-protocols",
         "status": "PASS", "cases": len(reports), "commitSha": reports[0]["commitSha"],
-        "scope": "OSPFv2 @1/@2+IPv4+ICMP (including real multi-area ABR), VLAN+RSTP+IPv4+ICMP with negative controls, gPTP, IGMPv2 PIM-DM/SM cable reception RIPng responses, MRP/CFM control frames and ICMP over EIGRP and AODV",
+        "scope": "OSPFv2 @1/@2+IPv4+ICMP (including real multi-area ABR), VLAN+RSTP+IPv4+ICMP with negative controls, gPTP, IGMPv2 PIM-DM/SM cable reception RIPng responses, MRP/CFM control frames and ICMP over EIGRP, AODV and GPSR",
         "results": reports,
     }
     _write(output / "suite-report.json", result)
