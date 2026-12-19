@@ -57,8 +57,10 @@ class SimRtp final : public ApplicationBase, public UdpSocket::ICallback {
     uint64_t ntpNow() const {
         return uint64_t(simTime().dbl() * 4294967296.0);
     }
-    // IPFIX v10, one template and one data record per UDP datagram.
-    bool ipfix = false;
+    // One flow per RTP pair. Each export carries its own template.
+    bool flowExport = false, netflow = false;
+    uint32_t firstMs = 0, lastMs = 0;
+    cOutVector netflowCounts{"netflowPacketCount"}, durations{"netflowDurationMs"};
     uint32_t flowPackets = 0, collected = 0, invalidExports = 0;
     std::set<uint32_t> sequences;
     cOutVector deltas{"ipfixPacketDeltaCount"};
@@ -69,8 +71,56 @@ class SimRtp final : public ApplicationBase, public UdpSocket::ICallback {
         return {0,2,0,32, 1,0,0,6, 0,8,0,4, 0,12,0,4, 0,7,0,2,
                 0,11,0,2, 0,4,0,1, 0,2,0,8, 1,0,0,28};
     }
-    void exportFlow() {
-        if (!flowPackets) return;
+    static Bytes netflowTemplate() {
+        // v9 Template FlowSet 0, template 256. IPv4 tuple, IN_PKTS,
+        // FIRST_SWITCHED and LAST_SWITCHED. Data FlowSet includes three pad bytes.
+        return {0,0,0,40, 1,0,0,8, 0,8,0,4, 0,12,0,4, 0,7,0,2,
+                0,11,0,2, 0,4,0,1, 0,2,0,4, 0,22,0,4, 0,21,0,4, 1,0,0,32};
+    }
+    uint32_t uptimeMs() const {
+        return uint32_t(simTime().inUnit(SIMTIME_MS));
+    }
+    Bytes netflowMessage() const {
+        Bytes data{0,9,0,2}; // Two records: one template and one flow.
+        data.resize(20);
+        put32(data,4,uptimeMs());
+        put32(data,8,uint32_t(simTime().inUnit(SIMTIME_S)));
+        put32(data,12,reportsSent);
+        put32(data,16,par("netflowSourceId").intValue());
+        const auto layout = netflowTemplate();
+        data.insert(data.end(),layout.begin(),layout.end());
+        data.resize(92);
+        put32(data,64,controlPeer.toIpv4().getInt());
+        put32(data,68,Ipv4Address(par("localAddress").stringValue()).getInt());
+        const uint32_t src = par("mediaPeerPort").intValue();
+        put32(data,72,(src << 16) | uint32_t(par("localPort").intValue()));
+        data[76] = 17;
+        put32(data,77,flowPackets);
+        put32(data,81,firstMs);
+        put32(data,85,lastMs);
+        return data;
+    }
+    void collectNetflow(const Bytes& data) {
+        const auto layout = netflowTemplate();
+        const uint32_t port = par("localPort").intValue();
+        if (receiver || data.size()!=92 || get32(data,0)!=0x00090002 ||
+            get32(data,16)!=par("netflowSourceId").intValue() ||
+            !std::equal(layout.begin(),layout.end(),data.begin()+20) ||
+            get32(data,64)!=Ipv4Address(par("localAddress").stringValue()).getInt() ||
+            get32(data,68)!=controlPeer.toIpv4().getInt() ||
+            get32(data,72)!=((port << 16) | uint32_t(par("receiverPort").intValue())) ||
+            data[76]!=17 || !get32(data,77) ||
+            get32(data,85)-get32(data,81)>uint32_t(par("reportSeconds").intValue()*1000) ||
+            !sequences.insert(get32(data,12)).second) {
+            ++invalidExports;
+            return;
+        }
+        ++reportsReceived;
+        collected += get32(data,77);
+        netflowCounts.record(get32(data,77));
+        durations.record(get32(data,85)-get32(data,81));
+    }
+    Bytes ipfixMessage() const {
         Bytes data{0,10,0,76};
         data.resize(16);
         put32(data,4,uint32_t(simTime().dbl()));
@@ -85,7 +135,12 @@ class SimRtp final : public ApplicationBase, public UdpSocket::ICallback {
         put32(data,60,(src << 16) | uint32_t(par("localPort").intValue()));
         data[64] = 17;
         put32(data,69,flowPackets);
-        auto packet = new Packet("IPFIX Template and Data");
+        return data;
+    }
+    void exportFlow() {
+        if (!flowPackets) return;
+        const auto data = netflow ? netflowMessage() : ipfixMessage();
+        auto packet = new Packet(netflow ? "NetFlow v9" : "IPFIX Template and Data");
         packet->insertAtBack(makeShared<BytesChunk>(data));
         control.sendTo(packet,controlPeer,par("peerControlPort").intValue());
         ++reportsSent;
@@ -189,11 +244,12 @@ class SimRtp final : public ApplicationBase, public UdpSocket::ICallback {
         if (stage == INITSTAGE_LOCAL) {
             timer = new cMessage("rtp-frame");
             receiver = par("receiver").boolValue();
-            ipfix = par("observationDomain").intValue() != 0;
+            netflow = par("netflowSourceId").intValue() != 0;
+            flowExport = netflow || par("observationDomain").intValue() != 0;
             if (par("controlPort").intValue()) {
-                report = new cMessage(ipfix ? "ipfix-export" : "rtcp-report");
+                report = new cMessage(flowExport ? "flow-export" : "rtcp-report");
                 controlPeer = L3Address(Ipv4Address(par("controlPeer").stringValue()));
-                if (receiver && !ipfix) reporter = randomWord();
+                if (receiver && !flowExport) reporter = randomWord();
             }
             if (!receiver) {
                 sequence = uint16_t(intuniform(0, 65535));
@@ -217,7 +273,7 @@ class SimRtp final : public ApplicationBase, public UdpSocket::ICallback {
     }
     void handleMessageWhenUp(cMessage *msg) override {
         if (report && msg == report) {
-            if (ipfix) { exportFlow(); return; }
+            if (flowExport) { exportFlow(); return; }
             sendReport();
             scheduleAfter(par("reportSeconds").intValue(), report);
             return;
@@ -228,7 +284,7 @@ class SimRtp final : public ApplicationBase, public UdpSocket::ICallback {
             return;
         }
         if (!sent) { initialStamp = timestamp; mediaStart = simTime(); }
-        if (report && !ipfix && !report->isScheduled()) scheduleAfter(par("reportSeconds").intValue(), report);
+        if (report && !flowExport && !report->isScheduled()) scheduleAfter(par("reportSeconds").intValue(), report);
         Bytes data(172, 0xff); // 160 samples of mu-law silence
         data[0] = 0x80;
         data[1] = sent == 0 ? 0x80 : 0;
@@ -249,8 +305,9 @@ class SimRtp final : public ApplicationBase, public UdpSocket::ICallback {
             return;
         }
         if (which == &control) {
-            if (ipfix) {
-                if (packet->getDataLength() == B(76)) collectFlow(packet->peekDataAsBytes()->getBytes());
+            if (flowExport) {
+                if (netflow && packet->getDataLength() == B(92)) collectNetflow(packet->peekDataAsBytes()->getBytes());
+                else if (!netflow && packet->getDataLength() == B(76)) collectFlow(packet->peekDataAsBytes()->getBytes());
                 else ++invalidExports;
             }
             else if (packet->getDataLength() >= B(40) && packet->getDataLength() <= B(64))
@@ -269,14 +326,18 @@ class SimRtp final : public ApplicationBase, public UdpSocket::ICallback {
             ++rejected;
             return;
         }
-        if (ipfix) {
+        if (flowExport) {
+            if (netflow) {
+                lastMs = uptimeMs();
+                if (!flowPackets) firstMs = lastMs;
+            }
             ++flowPackets;
             if (!report->isScheduled()) scheduleAfter(par("reportSeconds").intValue(), report);
         }
         const uint16_t seq = (data[2] << 8) | data[3];
         const uint32_t stamp = get32(data, 4);
         if (seen.empty()) {
-            if (report && !ipfix) scheduleAfter(par("reportSeconds").intValue(), report);
+            if (report && !flowExport) scheduleAfter(par("reportSeconds").intValue(), report);
             anchor = seq;
             ssrc = get32(data, 8);
         }
@@ -323,15 +384,15 @@ class SimRtp final : public ApplicationBase, public UdpSocket::ICallback {
             if (seen.size() > 1) recordScalar("rtpJitterMsFinal", jitter / 8);
         }
         else recordScalar("rtpSent", sent);
-        if (ipfix) {
+        if (flowExport) {
             if (receiver) {
-                recordScalar("ipfixExportsSent", reportsSent);
-                recordScalar("ipfixPendingPackets", flowPackets);
+                recordScalar(netflow ? "netflowExportsSent" : "ipfixExportsSent", reportsSent);
+                recordScalar(netflow ? "netflowPendingPackets" : "ipfixPendingPackets", flowPackets);
             }
             else {
-                recordScalar("ipfixRecordsReceived", reportsReceived);
-                recordScalar("ipfixReportedPackets", collected);
-                recordScalar("ipfixRejectedExports", invalidExports);
+                recordScalar(netflow ? "netflowRecordsReceived" : "ipfixRecordsReceived", reportsReceived);
+                recordScalar(netflow ? "netflowReportedPackets" : "ipfixReportedPackets", collected);
+                recordScalar(netflow ? "netflowRejectedExports" : "ipfixRejectedExports", invalidExports);
             }
         }
         else if (report) {

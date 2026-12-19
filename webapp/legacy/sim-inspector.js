@@ -851,10 +851,11 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
 
   function rtpEditor(box,host){
     const server="network.service.rtp-receiver",client="network.traffic.rtp-pcmu";
+    const netflow="network.traffic.rtp-netflow9-pcmu";
     const ipfix="network.traffic.rtp-ipfix-pcmu";
     const feedback="network.traffic.rtp-rtcp-pcmu";
     const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
-      ([client,feedback,ipfix].includes(f.kind)&&f.kindVersion===1));
+      ([client,feedback,ipfix,netflow].includes(f.kind)&&f.kindVersion===1));
     const current=facts.find(f=>f.ownerId===host.id);
     const servers=facts.filter(f=>f.kind===server&&f.ownerId!==host.id&&
       !facts.some(c=>c.id!==current?.id&&c.references.some(r=>r.targetId===f.ownerId)));
@@ -904,20 +905,23 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     mode.add(new Option("Ingen",client));
     mode.add(new Option("RTCP",feedback));
     mode.add(new Option("IPFIX · mottagaren exporterar till sändaren",ipfix));
+    mode.add(new Option("NetFlow v9 · mottagaren exporterar till sändaren",netflow));
     mode.value=current?.kind??client;
     const src=port("Rapportport på sändaren",current?.data.senderControlPort??5007);
     const dst=port("Rapportport på mottagaren",current?.data.receiverControlPort??5005);
     const interval=port("Rapportintervall i sekunder",current?.data.reportSeconds??5);
     interval.max=60;
     const domain=port("IPFIX Observation Domain ID",current?.data.observationDomain??1);
-    domain.max=2147483647;
+    const sourceId=port("NetFlow Source ID",current?.data.netflowSourceId??1);
+    sourceId.max=domain.max=2147483647;
     function toggleReports(){
       for(const control of [src,dst,interval])control.disabled=mode.value===client;
+      sourceId.parentElement.hidden=mode.value!==netflow;
       domain.parentElement.hidden=mode.value!==ipfix;
     }
     mode.addEventListener("change",()=>{
-      src.value=mode.value===ipfix?4739:5007;
-      dst.value=mode.value===ipfix?51000:5005;
+      src.value=mode.value===netflow?2055:mode.value===ipfix?4739:5007;
+      dst.value=[ipfix,netflow].includes(mode.value)?51000:5005;
       toggleReports();
     });
     toggleReports();
@@ -936,6 +940,10 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       if(mode.value===ipfix){
         if(!domain.reportValidity())return;
         data.observationDomain=domain.valueAsNumber;
+      }
+      if(mode.value===netflow){
+        if(!sourceId.reportValidity())return;
+        data.netflowSourceId=sourceId.valueAsNumber;
       }
       return save(mode.value,data,
         [{role:"destination",targetId:peer.value}]);

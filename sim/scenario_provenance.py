@@ -198,6 +198,7 @@ EVIDENCE_SOURCE_FILES = (
     "examples/smtp-send.json",
     "examples/sip-options.json",
     "examples/ipfix-flow.json",
+    "examples/netflow9-rtp.json",
     "examples/rtcp-feedback.json",
     "examples/rtp-pcmu.json",
     "examples/mdns-lookup.json",
