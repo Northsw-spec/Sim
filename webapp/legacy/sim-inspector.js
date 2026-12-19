@@ -698,6 +698,52 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     });
   }
 
+  function llmnrEditor(box,host){
+    const responder="network.service.llmnr-responder",lookup="network.traffic.llmnr-lookup";
+    const current=state.document.facts.find(f=>f.ownerId===host.id&&f.kindVersion===1&&
+      [responder,lookup].includes(f.kind));
+    const panel=document.createElement("fieldset");
+    panel.className="panel-section";
+    const title=document.createElement("legend");
+    title.textContent="LLMNR · 224.0.0.252 · UDP 5355";
+    panel.append(title);box.append(panel);
+    function field(label,control){
+      const row=document.createElement("label");
+      row.textContent=label;control.className="control";
+      row.append(control);panel.append(row);return control;
+    }
+    const role=field("Roll",document.createElement("select"));
+    role.add(new Option("Svara med värdens IPv4-adress",responder));
+    role.add(new Option("Slå upp ett namn",lookup));
+    role.value=current?.kind??responder;
+    const name=field("Kort värdnamn utan domän",document.createElement("input"));
+    name.value=current?.data.hostLabel??"printer";
+    name.required=true;name.maxLength=63;
+    name.pattern="[A-Za-z0-9](?:[A-Za-z0-9\\x2d]{0,61}[A-Za-z0-9])?";
+    const start=field("Första fråga",document.createElement("input"));
+    start.value=current?.data.startTime??"1s";
+    function updateRole(){start.parentElement.hidden=role.value!==lookup;}
+    role.addEventListener("change",updateRole);updateRole();
+    paragraph(panel,"Använd samma namn på två värdar i samma lokala nät. Klienten gör högst tre försök med 250 ms mellanrum.");
+    action(panel,current?"Uppdatera LLMNR":"Lägg till LLMNR",()=>{
+      if(!name.reportValidity())return;
+      const data={hostLabel:name.value.toLowerCase()};
+      if(role.value===lookup){
+        if(!start.value.trim())throw Error("Ange starttid för uppslagningen.");
+        data.startTime=start.value.trim();
+      }
+      return changeSource(d=>{
+        const fact={id:current?.id??"llmnr-"+crypto.randomUUID().replaceAll("-",""),
+          kind:role.value,kindVersion:1,ownerId:host.id,data,references:[]};
+        if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
+        else d.facts.push(fact);
+      });
+    });
+    if(current)action(panel,"Ta bort LLMNR",()=>changeSource(d=>{
+      d.facts=d.facts.filter(f=>f.id!==current.id);
+    }));
+  }
+
   function mdnsEditor(box,host){
     const responder="network.service.mdns-responder",lookup="network.traffic.mdns-lookup";
     const current=state.document.facts.find(f=>f.ownerId===host.id&&f.kindVersion===1&&
@@ -1919,7 +1965,7 @@ function ntpEditor(box,host){
       timingTreeEditor(box,source);
     }
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.inet.StandardHost")
-      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);tftpEditor(box,source);stunEditor(box,source);httpEditor(box,source);ldapEditor(box,source);ftpEditor(box,source);coapEditor(box,source);modbusEditor(box,source);mqttEditor(box,source);smtpEditor(box,source);sipEditor(box,source);rtpEditor(box,source);mdnsEditor(box,source);bfdEditor(box,source);}
+      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);tftpEditor(box,source);stunEditor(box,source);httpEditor(box,source);ldapEditor(box,source);ftpEditor(box,source);coapEditor(box,source);modbusEditor(box,source);mqttEditor(box,source);smtpEditor(box,source);sipEditor(box,source);rtpEditor(box,source);mdnsEditor(box,source);llmnrEditor(box,source);bfdEditor(box,source);}
     if(source.kind==="network.device"&&["inet.node.inet.StandardHost","inet.node.inet.Router"]
         .includes(source.properties?.binding?.nedType))arpEditor(box,source);
     if(source.properties?.binding?.nedType==="inet.node.inet.Router"){

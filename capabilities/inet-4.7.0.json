@@ -11798,6 +11798,18 @@
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     },
     {
+      "cppSource": "sim/observers/cpp/SimLlmnr.cc",
+      "cppSourceSha256": "d7fa4a94eabd62fc5abdc7ce6ae7c755f51f3a0bdca039226dbea4750571cd69",
+      "extension": "SimLlmnr",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimLlmnr.ned",
+      "nedSourceSha256": "89903811f77b21a7d36b52f4b736715a8dbe2ae12ae389d50a0eba79ecf98afc",
+      "scope": "LLMNR over IPv4 UDP 5355. Single-label A multicast query, transaction-matched unicast answer, bounded retries. No TCP, conflict resolution or DNS fallback.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimLlmnr",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimBfd.cc",
       "cppSourceSha256": "e582a5a597869e0a96001c8776f2b79481abc7c613f4b595af96c3d8f9445a45",
       "extension": "SimBfd",
