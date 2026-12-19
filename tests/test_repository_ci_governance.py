@@ -210,7 +210,7 @@ class RepositoryCIGovernanceTests(unittest.TestCase):
                 self.assertNotIn("Draft PR #5", text)
 
         self.assertIn("P0-CI-GOVERNANCE` är **DONE**", steering)
-        self.assertIn("P1-INTEGRATED-ACCEPTANCE` är **IN_PROGRESS**", master)
+        self.assertIn("P1 är fortsatt **IN_PROGRESS**", master)
         self.assertNotIn("P1-INTEGRATED-ACCEPTANCE` är ännu **NOT_STARTED**", master)
         self.assertIn("P0 is DONE", readme)
 
