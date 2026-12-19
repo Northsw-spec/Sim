@@ -7,6 +7,7 @@ from dataclasses import replace
 from decimal import Decimal
 from typing import Any, Mapping
 
+from . import inet_ripng_binding as ripng
 from .domain import DocumentError
 from .duration_values import duration_seconds
 from .engine_ir import EngineIR, EngineSetting
@@ -301,8 +302,23 @@ def _profile(document: Mapping[str, Any], plan: EngineIR,
     return sorted(normalized, key=lambda item: item["owner"])
 
 
+def _use_ripng(document):
+    # Both address families share the same single Router.rip slot.
+    if not _facts(document, ripng.KIND):
+        if (_facts(document, INSTANCE) or _facts(document, INTERFACE)) and not _facts(document, IPV4):
+            raise DocumentError("MISSING_BINDING", "RIPv2 requires IPv4 addressing")
+        return False
+    if _facts(document, INSTANCE) or _facts(document, INTERFACE):
+        raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "this RIP profile supports one address family per network")
+    if not _facts(document, "network.ipv6.address"):
+        raise DocumentError("MISSING_BINDING", "RIPng requires IPv6 addressing")
+    return True
+
+
 def source_ripv2_node_contract(document: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     """Independently declare the Router parameter effect of typed RIPv2 facts."""
+    if _use_ripng(document):
+        return ripng.source_nodes(document)
     expected: dict[str, dict[str, Any]] = {}
     for fact in _facts(document, INSTANCE):
         owner = fact.get("ownerId")
@@ -351,6 +367,8 @@ def source_ripv2_ini_contract(
     inventory: Mapping[str, Any],
 ) -> tuple[EngineSetting, ...]:
     """Build expected RIPv2 settings independently from the renderer output."""
+    if _use_ripng(document):
+        return ripng.source_settings(document, plan, inventory)
     if not _facts(document, INSTANCE) and not _facts(document, INTERFACE):
         return ()
     model = _profile(document, plan, inventory)
@@ -393,6 +411,8 @@ def _render_settings(item: Mapping[str, Any]) -> tuple[EngineSetting, ...]:
 def project_v3_ripv2_to_ir(
     document: dict[str, Any], plan: EngineIR, inventory: Mapping[str, Any],
 ) -> EngineIR:
+    if _use_ripng(document):
+        return ripng.project(document, plan, inventory)
     model = _profile(document, plan, inventory)
     if not model:
         return plan

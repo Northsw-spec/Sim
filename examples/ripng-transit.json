@@ -1,0 +1,375 @@
+{
+  "schemaVersion": 3,
+  "id": "ripng-transit",
+  "revision": 1,
+  "simulation": {
+    "simTimeLimit": "75s",
+    "seed": 11
+  },
+  "elements": [
+    {
+      "id": "host-a",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "HHosta",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-b",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "HHostb",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "router",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.Router",
+          "nedName": "routerNode",
+          "gateSizes": {
+            "ethg": 2
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "configurator",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.networklayer.configurator.ipv6.Ipv6NetworkConfigurator",
+          "nedName": "cfgConfigurator",
+          "gateSizes": {},
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "if-host-a-eth0",
+      "kind": "network.interface",
+      "parentId": "host-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "if-host-b-eth0",
+      "kind": "network.interface",
+      "parentId": "host-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "if-router-eth0",
+      "kind": "network.interface",
+      "parentId": "router",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "if-router-eth1",
+      "kind": "network.interface",
+      "parentId": "router",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "routerb",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.Router",
+          "nedName": "routerbNode",
+          "gateSizes": {
+            "ethg": 2
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "if-routerb-eth0",
+      "kind": "network.interface",
+      "parentId": "routerb",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "if-routerb-eth1",
+      "kind": "network.interface",
+      "parentId": "routerb",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 1
+        }
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "link-a",
+      "kind": "network.physical-link",
+      "sourceId": "if-host-a-eth0",
+      "targetId": "if-router-eth0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "link-b",
+      "kind": "network.physical-link",
+      "sourceId": "if-routerb-eth1",
+      "targetId": "if-host-b-eth0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "transit",
+      "kind": "network.physical-link",
+      "sourceId": "if-router-eth1",
+      "targetId": "if-routerb-eth0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    }
+  ],
+  "facts": [
+    {
+      "id": "ip-host-a-eth0",
+      "kind": "network.ipv6.address",
+      "kindVersion": 1,
+      "ownerId": "if-host-a-eth0",
+      "data": {
+        "address": "2001:db8:1::2",
+        "prefixLength": 64
+      },
+      "references": []
+    },
+    {
+      "id": "ip-host-b-eth0",
+      "kind": "network.ipv6.address",
+      "kindVersion": 1,
+      "ownerId": "if-host-b-eth0",
+      "data": {
+        "address": "2001:db8:2::2",
+        "prefixLength": 64
+      },
+      "references": []
+    },
+    {
+      "id": "ip-if-router-eth0",
+      "kind": "network.ipv6.address",
+      "kindVersion": 1,
+      "ownerId": "if-router-eth0",
+      "data": {
+        "address": "2001:db8:1::1",
+        "prefixLength": 64
+      },
+      "references": []
+    },
+    {
+      "id": "ip-if-router-eth1",
+      "kind": "network.ipv6.address",
+      "kindVersion": 1,
+      "ownerId": "if-router-eth1",
+      "data": {
+        "address": "2001:db8:3::1",
+        "prefixLength": 64
+      },
+      "references": []
+    },
+    {
+      "id": "ip-b-0",
+      "kind": "network.ipv6.address",
+      "ownerId": "if-routerb-eth0",
+      "kindVersion": 1,
+      "data": {
+        "address": "2001:db8:3::2",
+        "prefixLength": 64
+      },
+      "references": []
+    },
+    {
+      "id": "ip-b-1",
+      "kind": "network.ipv6.address",
+      "ownerId": "if-routerb-eth1",
+      "kindVersion": 1,
+      "data": {
+        "address": "2001:db8:2::1",
+        "prefixLength": 64
+      },
+      "references": []
+    },
+    {
+      "id": "route-host-a",
+      "kind": "network.ipv6.static-route",
+      "kindVersion": 1,
+      "ownerId": "host-a",
+      "data": {
+        "destination": "2001:db8:2::/64",
+        "nextHop": "2001:db8:1::1"
+      },
+      "references": [
+        {
+          "role": "outgoing-interface",
+          "targetId": "if-host-a-eth0"
+        }
+      ]
+    },
+    {
+      "id": "ripng-router-0",
+      "kind": "network.routing.ripng",
+      "kindVersion": 1,
+      "ownerId": "router",
+      "data": {
+        "mode": "PASSIVE",
+        "metric": 1
+      },
+      "references": [
+        {
+          "role": "interface",
+          "targetId": "if-router-eth0"
+        }
+      ]
+    },
+    {
+      "id": "ripng-router-1",
+      "kind": "network.routing.ripng",
+      "kindVersion": 1,
+      "ownerId": "router",
+      "data": {
+        "mode": "SplitHorizonPoisonedReverse",
+        "metric": 1
+      },
+      "references": [
+        {
+          "role": "interface",
+          "targetId": "if-router-eth1"
+        }
+      ]
+    },
+    {
+      "id": "route-host-b",
+      "kind": "network.ipv6.static-route",
+      "kindVersion": 1,
+      "ownerId": "host-b",
+      "data": {
+        "destination": "2001:db8:1::/64",
+        "nextHop": "2001:db8:2::1"
+      },
+      "references": [
+        {
+          "role": "outgoing-interface",
+          "targetId": "if-host-b-eth0"
+        }
+      ]
+    },
+    {
+      "id": "ripng-routerb-0",
+      "kind": "network.routing.ripng",
+      "kindVersion": 1,
+      "ownerId": "routerb",
+      "data": {
+        "mode": "SplitHorizonPoisonedReverse",
+        "metric": 1
+      },
+      "references": [
+        {
+          "role": "interface",
+          "targetId": "if-routerb-eth0"
+        }
+      ]
+    },
+    {
+      "id": "ripng-routerb-1",
+      "kind": "network.routing.ripng",
+      "kindVersion": 1,
+      "ownerId": "routerb",
+      "data": {
+        "mode": "PASSIVE",
+        "metric": 1
+      },
+      "references": [
+        {
+          "role": "interface",
+          "targetId": "if-routerb-eth1"
+        }
+      ]
+    }
+  ],
+  "inetOverrides": {
+    "status": "NOT_SEMANTICALLY_BOUND",
+    "settings": [
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "fcsMode",
+        "value": "computed"
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "checksumMode",
+        "value": "computed"
+      }
+    ]
+  }
+}

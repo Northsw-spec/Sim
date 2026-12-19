@@ -160,6 +160,43 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       }
     }
   }
+  function ripngPort(section,port){
+    const kind="network.routing.ripng";
+    const matches=f=>f.kind===kind&&f.kindVersion===1&&f.ownerId===port.parentId&&
+      f.references.some(r=>r.role==="interface"&&r.targetId===port.id);
+    const current=state.document.facts.find(matches);
+    if(current)action(section,"Stäng av RIPng på porten",()=>changeSource(d=>{
+      d.facts=d.facts.filter(f=>!matches(f));
+    }));
+    const address=state.document.facts.find(f=>f.kind==="network.ipv6.address"&&f.ownerId===port.id);
+    if(!address||port.properties.adminState!=="up")return;
+    paragraph(section,"RIPng · "+address.data.address+"/"+address.data.prefixLength);
+    const metric=document.createElement("input");
+    metric.type="number";metric.min="1";metric.max="15";metric.required=true;
+    metric.value=String(current?.data.metric??1);
+    const label=document.createElement("label");
+    label.append("Länkkostnad (1–15)",metric);
+    const mode=document.createElement("select");
+    mode.setAttribute("aria-label","RIPng-läge");
+    for(const [value,name] of [["SplitHorizonPoisonedReverse","Split horizon med poisoned reverse"],
+        ["SplitHorizon","Split horizon"],["NoSplitHorizon","Utan split horizon"],["PASSIVE","Passiv"]])
+      mode.add(new Option(name,value));
+    mode.value=current?.data.mode??"SplitHorizonPoisonedReverse";
+    section.append(label,mode);
+    action(section,current?"Uppdatera RIPng":"Aktivera RIPng",()=>{
+      if(!metric.reportValidity())return;
+      return changeSource(d=>{
+        if(d.facts.some(f=>f.kind.startsWith("network.routing.ripv2.")))
+          throw Error("RIPv2 och RIPng kräver separata nätverk i den här versionen.");
+        const data={metric:metric.valueAsNumber,mode:mode.value};
+        const fact=d.facts.find(matches);
+        if(fact)fact.data=data;
+        else d.facts.push({id:"ripng-"+crypto.randomUUID().replaceAll("-",""),kind,kindVersion:1,
+          ownerId:port.parentId,data,references:[{role:"interface",targetId:port.id}]});
+      });
+    });
+  }
+
   function pimPort(section,port,active){
     const dense="network.routing.pim-dm", sparse="network.routing.pim-sm";
     const isSparse=f=>f.kind===sparse&&f.kindVersion===1;
@@ -571,8 +608,10 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
          port.properties.mediaKind==="network.ethernet")
         igmpGroups(section,port,addressFacts.length>0&&port.properties.adminState==="up");
       if(source.properties?.binding?.nedType==="inet.node.inet.Router"&&
-         port.properties.mediaKind==="network.ethernet")
+         port.properties.mediaKind==="network.ethernet"){
+        ripngPort(section,port);
         pimPort(section,port,addressFacts.length>0&&port.properties.adminState==="up");
+      }
       for(const fact of addressFacts){
         inspectorEditor(section,"IPv4/CIDR",fact.data.address+"/"+fact.data.prefixLength,value=>{
           const parts=new RegExp("^([0-9.]+)/([0-9]{1,2})$").exec(value);

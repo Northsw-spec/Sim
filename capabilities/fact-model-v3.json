@@ -41,6 +41,17 @@
       },
       "roles": {}
     },
+    "network.routing.ripng@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["metric", "mode"],
+      "fields": {
+        "metric": {"type": "integer", "minimum": 1, "maximum": 15},
+        "mode": {"type": "string", "enum": ["PASSIVE", "NoSplitHorizon", "SplitHorizon", "SplitHorizonPoisonedReverse"]}
+      },
+      "roles": {
+        "interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1}
+      }
+    },
     "network.routing.ripv2.interface@1": {
       "ownerKinds": ["network.interface"],
       "required": ["metric", "mode"],
