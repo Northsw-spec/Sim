@@ -61,6 +61,22 @@ def inspect_ospfv3_capture(raw: bytes) -> list[dict[str, Any]]:
                          + struct.pack("!I3xB", packet_size, 89))
         if not _checksum_valid(pseudo_header + payload):
             raise ValueError("invalid OSPFv3 IPv6 pseudo-header checksum")
+        if packet_type == 4:
+            if packet_size < 20:
+                raise ValueError("truncated OSPFv3 Link State Update")
+            lsa_count = int.from_bytes(payload[16:20], "big")
+            if not lsa_count or lsa_count > (packet_size - 20) // 20:
+                raise ValueError("OSPFv3 Link State Update must contain bounded LSAs")
+            lsa_offset = 20
+            for _ in range(lsa_count):
+                if lsa_offset + 20 > packet_size:
+                    raise ValueError("truncated OSPFv3 LSA header")
+                lsa_length = int.from_bytes(payload[lsa_offset + 18:lsa_offset + 20], "big")
+                if lsa_length < 20 or lsa_offset + lsa_length > packet_size:
+                    raise ValueError("invalid OSPFv3 LSA length")
+                lsa_offset += lsa_length
+            if lsa_offset != packet_size:
+                raise ValueError("OSPFv3 Link State Update length does not match its LSAs")
         event: dict[str, Any] = {
             "index": index, "seconds": sec, "fraction": fraction,
             "type": packet_type,

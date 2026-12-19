@@ -7,12 +7,14 @@ import zlib
 from sim.pcap_ospfv3 import inspect_ospfv3_capture
 
 
-def _frame(*, router_id="10.0.0.1", area_id="0.0.0.0", neighbors=(), hop_limit=1):
+def _frame(*, router_id="10.0.0.1", area_id="0.0.0.0", neighbors=(), hop_limit=1,
+           packet_type=1, packet_body=None):
     neighbor_data = b"".join(ipaddress.IPv4Address(item).packed for item in neighbors)
-    body = (b"\0\0\0\1" + b"\x01\0\0\0" + struct.pack("!HHII", 10, 40, 0, 0)
-            + neighbor_data)
+    body = packet_body if packet_body is not None else (
+        b"\0\0\0\1" + b"\x01\0\0\0" + struct.pack("!HHII", 10, 40, 0, 0)
+        + neighbor_data)
     packet_size = 16 + len(body)
-    header = (bytes((3, 1)) + struct.pack("!H", packet_size)
+    header = (bytes((3, packet_type)) + struct.pack("!H", packet_size)
               + ipaddress.IPv4Address(router_id).packed
               + ipaddress.IPv4Address(area_id).packed + b"\0\0\0\0")
     ospf = header + body
@@ -44,6 +46,23 @@ class OspfV3CaptureTests(unittest.TestCase):
         self.assertEqual(event["routerId"], "10.0.0.1")
         self.assertEqual(event["areaId"], "0.0.0.0")
         self.assertEqual(event["neighbors"], ["10.0.0.2"])
+
+    def test_accepts_valid_lsu_and_checks_odd_length_checksum_padding(self):
+        lsa = bytearray(21)
+        lsa[18:20] = (21).to_bytes(2, "big")
+        raw = _capture(_frame(packet_type=4, packet_body=b"\0\0\0\1" + lsa))
+        event, = inspect_ospfv3_capture(raw)
+        self.assertEqual(event["type"], 4)
+
+    def test_rejects_empty_or_malformed_lsu_with_valid_packet_checksum(self):
+        short_lsa = bytearray(20)
+        short_lsa[18:20] = (19).to_bytes(2, "big")
+        for body, message in ((b"\0\0\0\0", "must contain bounded LSAs"),
+                              (b"\0\0\0\1" + short_lsa, "invalid OSPFv3 LSA length")):
+            with self.subTest(message=message):
+                raw = _capture(_frame(packet_type=4, packet_body=body))
+                with self.assertRaisesRegex(ValueError, message):
+                    inspect_ospfv3_capture(raw)
 
     def test_rejects_non_link_local_or_forwarded_ospfv3_packets(self):
         with self.assertRaisesRegex(ValueError, "link-local source"):

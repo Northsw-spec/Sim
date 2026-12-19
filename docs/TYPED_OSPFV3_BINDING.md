@@ -21,6 +21,6 @@ The adapter rejects unsupported router counts and topologies, missing interface 
 
 ## Required native proof
 
-The pinned-engine workflow runs a positive route case and a negative area-mismatch control. The evidence verifier checks hash-bound native captures, OSPFv3 Hello headers and neighbor identities, presence of an OSPFv3 Link State Update packet on the transit link, and matching ICMPv6 echo packets crossing both routers in each direction with the expected hop-limit changes. The negative control requires no transit adjacency and no echo reply. These checks are acceptance requirements. Source tests and generated configuration alone do not establish native support.
+The pinned-engine workflow runs a positive route case and a negative area-mismatch control. The evidence verifier checks hash-bound native captures, Ethernet FCS, OSPFv3 IPv6 pseudo-header checksums, Hello headers and neighbor identities, and a structurally valid Link State Update containing bounded LSAs on the transit link, and matching ICMPv6 echo packets crossing both routers in each direction with the expected hop-limit changes. The negative control requires no transit adjacency and no echo reply. These checks are acceptance requirements. Source tests and generated configuration alone do not establish native support.
 
 This profile does not claim general OSPFv3 or RFC conformance, arbitrary areas or topologies, redistribution, route policy, authentication, graceful restart, multi-area operation, or broader IPv6 routing.
