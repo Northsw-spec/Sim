@@ -31,6 +31,8 @@ def _address(value: Any, label: str) -> ipaddress.IPv4Address:
         raise DocumentError("INVALID_FACT_VALUE", "IPv4 static NAT " + label + " must be an IPv4 address") from error
     if str(result) != value:
         raise DocumentError("INVALID_FACT_VALUE", "IPv4 static NAT " + label + " must use canonical dotted notation")
+    if result.is_multicast or result.is_loopback or result.is_reserved or result.packed[0] == 0:
+        raise DocumentError("INVALID_FACT_VALUE", "IPv4 static NAT requires a unicast interface address")
     return result
 
 
@@ -59,7 +61,7 @@ def _profile(document: Mapping[str, Any], plan: EngineIR,
     if router is None or router.ned_type != ROUTER:
         raise DocumentError("NOT_SEMANTICALLY_BOUND", "IPv4 static NAT @1 must be owned by an INET Router")
     data = fact.get("data", {})
-    if data.get("protocol") != "udp":
+    if data != {"protocol": "udp"}:
         raise DocumentError("UNSUPPORTED_NAT_PROFILE", "IPv4 static NAT @1 supports UDP address translation only")
     roles: dict[str, list[str]] = {}
     for reference in fact.get("references", []):
@@ -130,6 +132,28 @@ def _profile(document: Mapping[str, Any], plan: EngineIR,
             "IPv4 static NAT source link does not match the compiled inside gate endpoints",
         )
 
+    # A configured outside address alone does not establish an egress link.
+    outside_links = [link for link in document.get("relations", [])
+                     if link.get("kind") == "network.physical-link"
+                     and outside_port_id in (link["sourceId"], link["targetId"])]
+    if len(outside_links) != 1 or endpoint_key(inside_port) == endpoint_key(outside_port):
+        raise DocumentError("UNSUPPORTED_NAT_TOPOLOGY", "NAT requires a distinct connected outside gate")
+    link = outside_links[0]
+    peer_id = link["targetId"] if link["sourceId"] == outside_port_id else link["sourceId"]
+    peer = ports.get(peer_id, {})
+    props = peer.get("properties", {})
+    binding = props.get("binding", {})
+    if (peer.get("parentId") not in nodes or peer["parentId"] in (router_id, inside_host_id)
+            or props.get("adminState") != "up" or props.get("mediaKind") != "network.ethernet"
+            or binding.get("gate") != "ethg" or type(binding.get("index")) is not int
+            or binding["index"] < 0):
+        raise DocumentError("UNSUPPORTED_NAT_TOPOLOGY", "NAT requires an enabled external Ethernet peer")
+    compiled = [connection for connection in plan.connections if connection.identity == link["id"]]
+    if (len(compiled) != 1 or compiled[0].direction != "bidirectional"
+            or {(end.node_id, end.gate, end.index) for end in (compiled[0].source, compiled[0].target)}
+            != {endpoint_key(outside_port), endpoint_key(peer)}):
+        raise DocumentError("UNSUPPORTED_NAT_TOPOLOGY", "NAT outside link differs from compiled gates")
+
     addresses: dict[str, list[dict[str, Any]]] = {}
     for address_fact in document.get("facts", []):
         if _key(address_fact) == IPV4_ADDRESS:
@@ -157,8 +181,12 @@ def _profile(document: Mapping[str, Any], plan: EngineIR,
             or inside_network.overlaps(outside_network)):
         raise DocumentError("UNSUPPORTED_NAT_TOPOLOGY", "IPv4 static NAT needs equal inside subnets and a nonoverlapping outside subnet")
 
-    if (any(name.casefold() == SETTING_PATH.casefold() for name in router.parameters)
-            or any(setting.path.casefold() == SETTING_PATH.casefold()
+    def conflicts(path: str) -> bool:
+        folded = "." + path.casefold()
+        return folded.endswith((".nattable.config", ".nattable.typename", ".ipv4.typename"))
+
+    if (any(conflicts(name) for name in router.parameters)
+            or any(conflicts(setting.path)
                    and (setting.scope != "module" or setting.module_id == router_id)
                    for setting in plan.settings)):
         raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "typed IPv4 static NAT owns Router NAT-table configuration")
@@ -230,7 +258,7 @@ def source_ipv4_nat_ini_contract(
     outside_port_id = roles["outside-interface"]
     inside_port = elements.get(inside_port_id)
     outside_port = elements.get(outside_port_id)
-    if (inside_port is None or outside_port is None
+    if (inside_port is None or outside_port is None or inside_port_id == outside_port_id
             or inside_port.get("kind") != "network.interface"
             or outside_port.get("kind") != "network.interface"
             or inside_port.get("parentId") != router_id
@@ -242,9 +270,6 @@ def source_ipv4_nat_ini_contract(
     inside_host = next((node for node in plan.nodes if node.identity == inside_host_id), None)
     if inside_host is None or inside_host.ned_type != HOST:
         raise DocumentError("INVALID_BINDING_SOURCE_CONTRACT", "source NAT oracle endpoint is not a StandardHost")
-    if (inside_port_id == outside_port_id
-            or inside_port.get("parentId") != router_id):
-        raise DocumentError("INVALID_BINDING_SOURCE_CONTRACT", "source NAT oracle inside interface is invalid")
     host_ports = [item for item in elements.values()
                   if item.get("kind") == "network.interface"
                   and item.get("parentId") == inside_host_id]
@@ -273,6 +298,18 @@ def source_ipv4_nat_ini_contract(
                  compiled_links[0].target.index),
             } != expected_endpoints):
         raise DocumentError("UNSUPPORTED_NAT_TOPOLOGY", "source NAT oracle link differs from EngineIR")
+
+    external = [rel for rel in document["relations"] if rel["kind"] == "network.physical-link"
+                and outside_port_id in (rel["sourceId"], rel["targetId"])]
+    if len(external) != 1 or gate_endpoint(outside_port) == gate_endpoint(inside_port):
+        raise DocumentError("UNSUPPORTED_NAT_TOPOLOGY", "source NAT oracle needs a distinct external link")
+    cable = external[0]
+    endpoints = [elements[cable[key]] for key in ("sourceId", "targetId")]
+    matches = [c for c in plan.connections if c.identity == cable["id"]]
+    if (len(matches) != 1 or matches[0].direction != "bidirectional"
+            or {gate_endpoint(p) for p in endpoints}
+            != {(e.node_id, e.gate, e.index) for e in (matches[0].source, matches[0].target)}):
+        raise DocumentError("UNSUPPORTED_NAT_TOPOLOGY", "source NAT oracle external link differs from EngineIR")
 
     def address_for(port_id: str) -> tuple[str, ipaddress.IPv4Network]:
         matches = [item for item in document.get("facts", [])
