@@ -29,13 +29,17 @@ def verify_ipv4_egress_acl(root, manifest, document, *, case):
     traffic = one("network.traffic.udp-echo", "client")
     service = one("network.service.udp-echo", "server")
     port = traffic["data"]["destinationPort"]
-    if traffic["data"]["destinationAddress"] != dst or service["data"]["listenPort"] != port:
+    if (type(port) is not int or port != (1235 if case == "permit" else 1234)
+            or src == dst or traffic["data"]["destinationAddress"] != dst
+            or traffic["references"] != [{"role": "destination", "targetId": "server"}]
+            or service["data"]["listenPort"] != port):
         raise ValueError("ACL replay traffic does not match endpoint facts")
     acl = [f for f in facts if f["kind"] == "network.security.ipv4.egress-acl"]
     if case == "no-policy":
         if acl:
             raise ValueError("no-policy control has an ACL")
-    elif (len(acl) != 1 or acl[0]["ownerId"] != "router"
+    elif (len(acl) != 1 or acl[0]["kindVersion"] != 1 or len(acl[0]["references"]) != 2
+          or acl[0]["ownerId"] != "router"
           or acl[0]["data"] != {"protocol": "udp", "destinationPort": 1234,
                                  "action": "discard", "defaultAction": "bypass"}
           or {r["role"]: r["targetId"] for r in acl[0]["references"]}
@@ -72,7 +76,18 @@ def verify_ipv4_egress_acl(root, manifest, document, *, case):
     incoming, outgoing = requests(ingress), requests(egress)
     if len(incoming) != 1 or incoming[0]["udpChecksumValid"] is not True:
         raise ValueError("ACL proof requires one valid request at router ingress")
+    request = incoming[0]
+    if not request["sourcePort"] or len(request["payload"]) != traffic["data"]["messageBytes"]:
+        raise ValueError("ACL request does not match the configured UDP echo payload")
+
+    def responses(rows):
+        return [r for r in rows if r["sourceIPv4"] == dst and r["destinationIPv4"] == src
+                and r["sourcePort"] == port]
+
+    server_side, client_side = responses(egress), responses(ingress)
     if case == "deny":
+        if server_side or client_side:
+            raise ValueError("discarded request has contradictory UDP reply evidence")
         if outgoing:
             raise ValueError("discarded request appeared on router egress")
     else:
@@ -81,10 +96,18 @@ def verify_ipv4_egress_acl(root, manifest, document, *, case):
                 or outgoing[0]["payload"] != incoming[0]["payload"]
                 or outgoing[0]["timeNanoseconds"] < incoming[0]["timeNanoseconds"]):
             raise ValueError("permitted request missing or changed at router egress")
-        replies = [r for r in ingress if r["sourceIPv4"] == dst and r["destinationIPv4"] == src
-                   and r["sourcePort"] == port and r["destinationPort"] == incoming[0]["sourcePort"]]
-        if len(replies) != 1 or replies[0]["payload"] != incoming[0]["payload"]:
-            raise ValueError("permitted request lacks the matching native reply")
+        if len(server_side) != 1 or len(client_side) != 1:
+            raise ValueError("permitted request requires a reply on both router interfaces")
+        server_reply, client_reply = server_side[0], client_side[0]
+        if (any(reply["udpChecksumValid"] is not True
+                or reply["destinationPort"] != request["sourcePort"]
+                or reply["payload"] != request["payload"]
+                for reply in (server_reply, client_reply))
+                or server_reply["captureIndex"] <= outgoing[0]["captureIndex"]
+                or client_reply["captureIndex"] <= request["captureIndex"]
+                or not (outgoing[0]["timeNanoseconds"] <= server_reply["timeNanoseconds"]
+                        <= client_reply["timeNanoseconds"])):
+            raise ValueError("permitted request lacks a valid, causally ordered UDP reply")
     return {"schemaVersion": 1, "case": case, "source": src, "destination": dst,
             "destinationPort": port, "requestAtIngress": True,
             "requestAtEgress": bool(outgoing), "captureSha256": digests,
