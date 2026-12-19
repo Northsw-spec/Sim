@@ -2,6 +2,7 @@
 from dataclasses import replace
 from ipaddress import IPv4Address, IPv4Network
 
+from . import inet_pim_binding as pim
 from .domain import DocumentError
 from .engine_ir import EngineSetting
 
@@ -64,7 +65,10 @@ def _routers(document):
 
 
 def source_nodes(document):
-    return {owner: {"multicastForwarding": True} for owner in _routers(document)}
+    nodes = {owner: {"multicastForwarding": True} for owner in _routers(document)}
+    for owner in pim.policies(document):
+        nodes[owner] = {"multicastForwarding": True, "hasPim": True}
+    return nodes
 
 
 def source_settings(document, plan, inventory):
@@ -78,29 +82,40 @@ def source_settings(document, plan, inventory):
         }
         settings.extend(EngineSetting("module", path, value, module_id=owner)
                         for path, value in fields.items())
+    if pim.policies(document):
+        settings.extend(pim.source_settings(document, inventory, _ports(document, inventory)))
     return tuple(settings)
 
 
 def project(document, plan, inventory):
     routers = _routers(document)
-    if not routers:
+    dense = pim.policies(document)
+    if not routers and not dense:
         return plan
-    addressed = {port["parentId"] for port in _ports(document, inventory).values()}
+    ports = _ports(document, inventory)
+    addressed = {port["parentId"] for port in ports.values()}
     nodes = {n.identity: n for n in plan.nodes}
     settings = list(plan.settings)
-    for owner, data in sorted(routers.items()):
+    for owner in sorted(routers.keys() | dense.keys()):
         node = nodes.get(owner)
-        if node is None or node.ned_type != ROUTER or owner not in addressed or node.parameters.get("hasPim"):
-            raise DocumentError("NOT_SEMANTICALLY_BOUND", "IGMP querier requires an addressed Ethernet router without PIM")
-        if "multicastForwarding" in node.parameters or any(
+        if node is None or node.ned_type != ROUTER or owner not in addressed:
+            raise DocumentError("NOT_SEMANTICALLY_BOUND", "IGMP and PIM require an addressed Ethernet router")
+        if {"multicastForwarding", "hasPim"} & node.parameters.keys() or any(
             (s.scope != "module" or s.module_id == owner) and
-            (s.path.startswith(PREFIX) or s.path == "multicastForwarding") for s in plan.settings
+            (s.path.startswith((PREFIX, "pim.")) or s.path in {"multicastForwarding", "hasPim"}) for s in plan.settings
         ):
-            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "conflicting raw IGMP configuration")
-        nodes[owner] = replace(node, parameters={**node.parameters, "multicastForwarding": True})
+            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "conflicting raw multicast configuration")
+        parameters = {**node.parameters, "multicastForwarding": True}
+        if owner in dense:
+            parameters["hasPim"] = True
+        nodes[owner] = replace(node, parameters=parameters)
+        if owner not in routers:
+            continue
+        data = routers[owner]
         for name, value in (("typename", "Igmpv2"), ("enabled", True),
                             ("queryInterval", {"type": "duration", "value": f"{data['querySeconds']}s"}),
                             ("queryResponseInterval", {"type": "duration", "value": f"{data['responseSeconds']}s"}),
                             ("robustnessVariable", data["robustness"])):
             settings.append(EngineSetting("module", PREFIX + name, value, module_id=owner))
+    settings.extend(pim.render(document, inventory, ports))
     return replace(plan, nodes=tuple(nodes.values()), settings=tuple(settings))

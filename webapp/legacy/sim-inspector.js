@@ -160,6 +160,30 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       }
     }
   }
+  function pimPort(section,port,active){
+    const kind="network.routing.pim-dm";
+    const matches=f=>f.kind===kind&&f.kindVersion===1&&f.ownerId===port.parentId&&
+      f.references.some(r=>r.role==="interface"&&r.targetId===port.id);
+    const current=state.document.facts.find(matches);
+    if(current)action(section,"Stäng av PIM-DM på porten",()=>changeSource(d=>{
+      d.facts=d.facts.filter(f=>!matches(f));
+    }));
+    if(!active)return;
+    const label=document.createElement("label");
+    const refresh=document.createElement("input");
+    refresh.type="checkbox";
+    refresh.checked=current?.data.stateRefresh??false;
+    label.append(refresh," PIM-DM State Refresh");
+    section.append(label);
+    action(section,current?"Uppdatera PIM-DM":"Aktivera PIM-DM på porten",()=>changeSource(d=>{
+      const existing=d.facts.find(matches);
+      if(existing)existing.data.stateRefresh=refresh.checked;
+      else d.facts.push({id:"pim-"+crypto.randomUUID().replaceAll("-",""),
+        kind,kindVersion:1,ownerId:port.parentId,data:{stateRefresh:refresh.checked},
+        references:[{role:"interface",targetId:port.id}]});
+    }));
+  }
+
   function igmpGroups(section,port,active){
     const kind="network.ipv4.igmp-membership";
     const matches=f=>f.kind===kind&&f.kindVersion===1&&f.ownerId===port.id;
@@ -508,6 +532,9 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       if(source.properties?.binding?.nedType==="inet.node.inet.StandardHost"&&
          port.properties.mediaKind==="network.ethernet")
         igmpGroups(section,port,addressFacts.length>0&&port.properties.adminState==="up");
+      if(source.properties?.binding?.nedType==="inet.node.inet.Router"&&
+         port.properties.mediaKind==="network.ethernet")
+        pimPort(section,port,addressFacts.length>0&&port.properties.adminState==="up");
       for(const fact of addressFacts){
         inspectorEditor(section,"IPv4/CIDR",fact.data.address+"/"+fact.data.prefixLength,value=>{
           const parts=new RegExp("^([0-9.]+)/([0-9]{1,2})$").exec(value);
