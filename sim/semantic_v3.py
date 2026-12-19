@@ -125,7 +125,7 @@ def _index_document(value: Any) -> tuple[dict[str, Any], Records, Records, Recor
     doc = _mapping(value, "$")
     _shape(doc, {"schemaVersion", "id", "revision", "elements", "relations", "facts",
                  "simulation", "inetOverrides"}, {"provenance"}, "$")
-    if doc["schemaVersion"] != 3:
+    if type(doc["schemaVersion"]) is not int or doc["schemaVersion"] != 3:
         _error("UNSUPPORTED_SCHEMA", "expected NetworkDocument version 3")
     _id(doc["id"], "$.id")
     if type(doc["revision"]) is not int or doc["revision"] < 0:

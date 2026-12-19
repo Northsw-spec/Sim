@@ -123,6 +123,11 @@ class RepairConstraintsTests(unittest.TestCase):
 
     def test_repair_policy_rejects_path_traversal_and_symbolic_links(self):
         scenario = copy.deepcopy(CATALOG["missing-route"])
+        scenario["repairPolicy"]["schemaVersion"] = 2.0
+        with self.assertRaisesRegex(DocumentError, "INVALID_REPAIR_POLICY"):
+            validate_repair_candidate(scenario, repaired("missing-route"), root=ROOT,
+                                      inventory=INVENTORY)
+        scenario = copy.deepcopy(CATALOG["missing-route"])
         scenario["repairPolicy"]["repairDocument"] = "../../etc/passwd"
         with self.assertRaisesRegex(DocumentError, "INVALID_REPAIR_POLICY"):
             validate_repair_candidate(scenario, repaired("missing-route"), root=ROOT,

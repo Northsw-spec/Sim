@@ -68,6 +68,29 @@ class SourceProvenanceTests(unittest.TestCase):
             (root / "tools/run_scenario.py").write_text("modified source", encoding="utf-8")
             self.assertFalse(source_provenance(root)["sourceStateVerified"])
 
+    def test_package_schema_versions_must_be_integer_json_values(self):
+        for field in ("package", "build", "listing"):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                meta = fake_bundle(root)
+                if field == "package":
+                    meta["schemaVersion"] = 1.0
+                elif field == "build":
+                    build_path = root / "build-info.json"
+                    build = json.loads(build_path.read_text(encoding="utf-8"))
+                    build["schemaVersion"] = 1.0
+                    build_path.write_text(json.dumps(build), encoding="utf-8")
+                else:
+                    listing_path = root / "tools/source_only_manifest.json"
+                    listing = json.loads(listing_path.read_text(encoding="utf-8"))
+                    listing["schemaVersion"] = True
+                    listing_path.write_text(json.dumps(listing), encoding="utf-8")
+                    meta["filesSha256"]["tools/source_only_manifest.json"] = digest(listing_path)
+                (root / "package-manifest.json").write_text(
+                    json.dumps(meta), encoding="utf-8",
+                )
+                self.assertFalse(source_provenance(root)["sourceStateVerified"])
+
     def test_package_rejects_missing_or_symlinked_source(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

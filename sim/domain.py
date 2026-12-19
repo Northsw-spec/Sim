@@ -59,7 +59,7 @@ class DocumentError(ValueError):
 
 def document_seed(document: Mapping[str, Any]) -> int:
     """Return the canonical seed from a validated v3 document."""
-    if document.get("schemaVersion") != SCHEMA_VERSION:
+    if type(document.get("schemaVersion")) is not int or document["schemaVersion"] != SCHEMA_VERSION:
         raise DocumentError("UNSUPPORTED_SCHEMA", "expected NetworkDocument schemaVersion 3")
     simulation = document.get("simulation")
     if not isinstance(simulation, Mapping):
@@ -145,7 +145,7 @@ def validate_document(
 ) -> dict[str, Any]:
     """Validate the single supported NetworkDocument format: canonical v3."""
     doc = _object(document, "$")
-    if doc.get("schemaVersion") != SCHEMA_VERSION:
+    if type(doc.get("schemaVersion")) is not int or doc["schemaVersion"] != SCHEMA_VERSION:
         try:
             check_json_complexity(doc)
         except ValueError as error:

@@ -20,7 +20,9 @@ def validate_expectations(data: Any) -> dict[str, Any]:
     """Fail closed on unknown fields, malformed assertions and invalid values."""
     if not isinstance(data, dict) or set(data) - {"schemaVersion", "assertions", "logContains"}:
         raise ValueError("expectations must be a supported object with no unknown fields")
-    if data.get("schemaVersion") != 1 or not isinstance(data.get("assertions"), list):
+    if (type(data.get("schemaVersion")) is not int
+            or data["schemaVersion"] != 1
+            or not isinstance(data.get("assertions"), list)):
         raise ValueError("expectations require schemaVersion 1 and an assertions list")
     assertions = data["assertions"]
     if len(assertions) > MAX_ASSERTIONS:

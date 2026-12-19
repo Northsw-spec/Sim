@@ -216,7 +216,9 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
         raise EvidenceVerificationError("evidence manifest must be a JSON object")
     manifest_sha256 = hashlib.sha256(manifest_raw).hexdigest()
     inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
-    if manifest.get("schemaVersion") != 3 or manifest.get("verifierVersion") != "r0-5":
+    if (type(manifest.get("schemaVersion")) is not int
+            or manifest["schemaVersion"] != 3
+            or manifest.get("verifierVersion") != "r0-5"):
         raise EvidenceVerificationError("unsupported evidence manifest schema or verifier version")
     run_id = manifest.get("runId")
     if run_id is not None and (not isinstance(run_id, str)

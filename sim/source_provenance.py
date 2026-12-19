@@ -85,12 +85,12 @@ def _verified_package(root: Path) -> dict[str, Any]:
     build = json.loads(build_path.read_text(encoding="utf-8"))
     listing = json.loads(listing_path.read_text(encoding="utf-8"))
     commit = meta.get("sourceCommit")
-    if (meta.get("schemaVersion") != 1
+    if (type(meta.get("schemaVersion")) is not int or meta["schemaVersion"] != 1
             or meta.get("type") != "sim-offline-source"
             or not isinstance(commit, str) or not SHA40.fullmatch(commit)
-            or build.get("schemaVersion") != 1
+            or type(build.get("schemaVersion")) is not int or build["schemaVersion"] != 1
             or build.get("sourceCommit") != commit
-            or listing.get("schemaVersion") != 1
+            or type(listing.get("schemaVersion")) is not int or listing["schemaVersion"] != 1
             or listing.get("type") != "sim-offline-source"):
         raise ValueError("invalid or contradictory source package identity")
     files = listing.get("files")

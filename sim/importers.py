@@ -14,6 +14,7 @@ import json
 import posixpath
 import re
 import zipfile
+import zlib
 from pathlib import PurePosixPath
 from typing import Any
 from xml.parsers import expat
@@ -126,7 +127,7 @@ def _parse_xml(data: bytes, member: str) -> ET.Element:
         return ET.fromstring(data)
     except ImportError:
         raise
-    except expat.ExpatError as error:
+    except (expat.ExpatError, LookupError, UnicodeError) as error:
         raise ImportError("INVALID_XML", f"{member}: {error}") from error
     except ET.ParseError as error:
         raise ImportError("INVALID_XML", f"{member}: {error}") from error
@@ -171,6 +172,9 @@ def _member(archive: zipfile.ZipFile, name: str) -> bytes:
         data = archive.read(name)
     except KeyError as error:
         raise ImportError("MISSING_WORKBOOK_MEMBER", f"workbook is missing {name}") from error
+    except (zipfile.BadZipFile, OSError, RuntimeError, EOFError,
+            NotImplementedError, zlib.error) as error:
+        raise ImportError("INVALID_ARCHIVE", f"workbook member {name} is damaged or unsupported") from error
     if len(data) > MAX_XML_BYTES:
         raise ImportError("XML_TOO_LARGE", f"{name} exceeds the XML size limit")
     return data
@@ -204,7 +208,13 @@ def _flatten_xlsx_cell(cell: ET.Element, shared: list[str], sheet_name: str, row
         except (ValueError, IndexError) as error:
             raise ImportError("INVALID_SHARED_STRING", f"bad shared string index at {sheet_name}!{reference}") from error
     elif kind == "b":
-        value = "TRUE" if value_node.text == "1" else "FALSE"
+        raw_boolean = value_node.text
+        if raw_boolean not in {"0", "1"}:
+            raise ImportError(
+                "INVALID_BOOLEAN_CELL",
+                f"invalid boolean value at {sheet_name}!{reference}",
+            )
+        value = "TRUE" if raw_boolean == "1" else "FALSE"
     else:
         value = value_node.text
     return {"columnIndex": column_index, "value": value, "formula": formula, "location": f"{sheet_name}!{reference}"}
@@ -214,6 +224,17 @@ def _make_table(
     name: str, rows: list[list[dict[str, Any]]], source_sheet: str,
     budget: ImportExpansionBudget | None = None,
 ) -> dict[str, Any]:
+    for row in rows:
+        seen_columns: set[int] = set()
+        for cell in row:
+            column_index = cell.get("columnIndex")
+            if column_index in seen_columns:
+                location = cell.get("location") or "unknown cell"
+                raise ImportError(
+                    "DUPLICATE_CELL_REFERENCE",
+                    f"{name}: multiple cells map to column {column_index} at {location}",
+                )
+            seen_columns.add(column_index)
     nonempty = next((row for row in rows if any(cell.get("value") not in (None, "") or cell.get("formula") for cell in row)), [])
     if not nonempty:
         return {"name": name, "sheet": source_sheet, "headers": [], "rows": []}
@@ -258,7 +279,17 @@ def _inspect_xlsx(data: bytes, budget: ImportExpansionBudget) -> list[dict[str, 
         names = {item.filename for item in archive.infolist()}
         workbook = _parse_xml(_member(archive, "xl/workbook.xml"), "xl/workbook.xml")
         rel_root = _parse_xml(_member(archive, "xl/_rels/workbook.xml.rels"), "xl/_rels/workbook.xml.rels")
-        relationships = {item.attrib.get("Id"): item.attrib.get("Target", "") for item in rel_root.findall("{*}Relationship")}
+        relationships: dict[str, str] = {}
+        for item in rel_root.findall("{*}Relationship"):
+            relationship_id = item.attrib.get("Id")
+            target = item.attrib.get("Target")
+            if (not relationship_id or relationship_id in relationships
+                    or not target or item.attrib.get("TargetMode") == "External"):
+                raise ImportError(
+                    "INVALID_WORKBOOK_RELATIONSHIP",
+                    "workbook relationships must have unique IDs and internal targets",
+                )
+            relationships[relationship_id] = target
         shared: list[str] = []
         if "xl/sharedStrings.xml" in names:
             shared_root = _parse_xml(_member(archive, "xl/sharedStrings.xml"), "xl/sharedStrings.xml")

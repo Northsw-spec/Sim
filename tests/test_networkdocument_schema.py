@@ -10,6 +10,7 @@ from sim.compiler import compile_document
 from sim.domain import DocumentError, document_seed, validate_document
 from sim.engine_ir import EngineIR
 from sim.model_binding import executable_ned_types_for_document, model_types_for_document
+from sim.semantic_v3 import validate_v3
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
@@ -44,6 +45,25 @@ class CanonicalNetworkDocumentTests(unittest.TestCase):
                             entry(source, INVENTORY)
                         self.assertEqual(caught.exception.code, "UNSUPPORTED_SCHEMA")
                         self.assertEqual(caught.exception.path, "$.schemaVersion")
+
+    def test_schema_version_must_be_an_integer_json_value(self):
+        for version in (3.0, True):
+            source = copy.deepcopy(DIRECT_V3)
+            source["schemaVersion"] = version
+            for entry in (validate_document, compile_document):
+                with self.subTest(version=version, entry=entry.__name__):
+                    with self.assertRaises(DocumentError) as caught:
+                        entry(source, INVENTORY)
+                    self.assertEqual(caught.exception.code, "UNSUPPORTED_SCHEMA")
+                    self.assertEqual(caught.exception.path, "$.schemaVersion")
+            with self.subTest(version=version, entry="validate_v3"):
+                with self.assertRaises(DocumentError) as caught:
+                    validate_v3(source, INVENTORY)
+                self.assertEqual(caught.exception.code, "UNSUPPORTED_SCHEMA")
+            with self.subTest(version=version, entry="document_seed"):
+                with self.assertRaises(DocumentError) as caught:
+                    document_seed({"schemaVersion": version, "seed": 7})
+                self.assertEqual(caught.exception.code, "UNSUPPORTED_SCHEMA")
 
     def test_direct_v3_validation_and_compile_are_stable(self):
         source = copy.deepcopy(DIRECT_V3)

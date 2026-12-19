@@ -151,6 +151,8 @@ class RunEvidenceTests(unittest.TestCase):
                   "runId": "not-a-run"}, "malformed"),
                 ({"schemaVersion": 2, "verifierVersion": "r0-4"},
                  "unsupported evidence manifest"),
+                ({"schemaVersion": 3.0, "verifierVersion": "r0-5"},
+                 "unsupported evidence manifest"),
             )
             for manifest, message in cases:
                 with self.subTest(run_id=manifest.get("runId")):

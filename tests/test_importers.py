@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import struct
 import unittest
 import zipfile
 from unittest import mock
@@ -146,6 +147,51 @@ class ImportInspectionTests(unittest.TestCase):
             ))
         self.assertEqual(caught.exception.code, "INVALID_CELL_REFERENCE")
 
+    def test_xlsx_boolean_values_must_use_the_xml_boolean_lexical_values(self):
+        def workbook(value: bytes) -> bytes:
+            return xlsx_fixture(
+                b'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+                b'<row r="1"><c r="A1" t="inlineStr"><is><t>enabled</t></is></c></row>'
+                b'<row r="2"><c r="A2" t="b"><v>' + value + b'</v></c></row>'
+                b'</sheetData></worksheet>'
+            )
+
+        for raw, expected in ((b"0", "FALSE"), (b"1", "TRUE")):
+            with self.subTest(value=raw):
+                table = inspect_document("boolean.xlsx", workbook(raw))["tables"][0]
+                self.assertEqual(table["rows"][0]["values"], [expected])
+
+        for raw in (b"2", b"garbage", b""):
+            with self.subTest(value=raw):
+                with self.assertRaises(ImportError) as caught:
+                    inspect_document("boolean.xlsx", workbook(raw))
+                self.assertEqual(caught.exception.code, "INVALID_BOOLEAN_CELL")
+
+    def test_xlsx_duplicate_cell_references_are_rejected_in_headers_and_data(self):
+        sheet_prefix = (
+            b'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+        )
+        cases = {
+            "header": (
+                b'<row r="1"><c r="A1" t="inlineStr"><is><t>first</t></is></c>'
+                b'<c r="A1" t="inlineStr"><is><t>second</t></is></c></row>'
+                b'<row r="2"><c r="A2" t="inlineStr"><is><t>node</t></is></c></row>'
+            ),
+            "data": (
+                b'<row r="1"><c r="A1" t="inlineStr"><is><t>name</t></is></c></row>'
+                b'<row r="2"><c r="A2" t="inlineStr"><is><t>first</t></is></c>'
+                b'<c r="A2" t="inlineStr"><is><t>second</t></is></c></row>'
+            ),
+        }
+        for label, rows in cases.items():
+            with self.subTest(location=label):
+                with self.assertRaises(ImportError) as caught:
+                    inspect_document(
+                        "duplicate-cell.xlsx",
+                        xlsx_fixture(sheet_prefix + rows + b"</sheetData></worksheet>"),
+                    )
+                self.assertEqual(caught.exception.code, "DUPLICATE_CELL_REFERENCE")
+
     def test_xlsx_duplicate_row_references_cannot_bypass_per_sheet_row_limit(self):
         sheet = (
             b'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
@@ -288,6 +334,12 @@ class ImportInspectionTests(unittest.TestCase):
         with self.assertRaises(ImportError) as bad_zip:
             inspect_document("broken.xlsx", b"not a zip archive")
         self.assertEqual(bad_zip.exception.code, "INVALID_ARCHIVE")
+        bad_encoding = archive({
+            "content.xml": b'<?xml version="1.0" encoding="x-no-such-encoding"?><root/>',
+        })
+        with self.assertRaises(ImportError) as encoding_error:
+            inspect_document("bad-encoding.ods", bad_encoding)
+        self.assertEqual(encoding_error.exception.code, "INVALID_XML")
         bad_xml = archive({
             "xl/workbook.xml": b"<workbook>",
             "xl/_rels/workbook.xml.rels": b"<Relationships/>",
@@ -295,6 +347,58 @@ class ImportInspectionTests(unittest.TestCase):
         with self.assertRaises(ImportError) as xml_error:
             inspect_document("broken.xlsx", bad_xml)
         self.assertEqual(xml_error.exception.code, "INVALID_XML")
+
+    def test_corrupt_zip_member_crc_returns_a_typed_import_error(self):
+        raw = bytearray(archive(
+            {"content.xml": b'<root><data>valid</data></root>'},
+            compression=zipfile.ZIP_STORED,
+        ))
+        location = raw.find(b"valid")
+        self.assertGreaterEqual(location, 0)
+        raw[location] ^= 1
+        with self.assertRaises(ImportError) as caught:
+            inspect_document("corrupt.ods", bytes(raw))
+        self.assertEqual(caught.exception.code, "INVALID_ARCHIVE")
+
+    def test_compression_errors_return_a_typed_import_error(self):
+        raw = bytearray(archive(
+            {"content.xml": b'<root><data>valid</data></root>'},
+            compression=zipfile.ZIP_BZIP2,
+        ))
+        name_length, extra_length = struct.unpack_from("<HH", raw, 26)
+        data_offset = 30 + name_length + extra_length
+        raw[data_offset] ^= 0xFF
+        with self.assertRaises(ImportError) as caught:
+            inspect_document("corrupt-compression.ods", bytes(raw))
+        self.assertEqual(caught.exception.code, "INVALID_ARCHIVE")
+
+    def test_duplicate_xlsx_relationship_ids_are_rejected(self):
+        workbook = (
+            b'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+            b'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            b'<sheets><sheet name="Devices" sheetId="1" r:id="rId1"/>'
+            b'<sheet name="Clients" sheetId="2" r:id="rId1"/></sheets></workbook>'
+        )
+        relationships = (
+            b'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            b'<Relationship Id="rId1" Target="worksheets/sheet1.xml"/>'
+            b'<Relationship Id="rId1" Target="worksheets/sheet2.xml"/>'
+            b'</Relationships>'
+        )
+        sheet = (
+            b'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            b'<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>id</t></is></c>'
+            b'</row></sheetData></worksheet>'
+        )
+        payload = archive({
+            "xl/workbook.xml": workbook,
+            "xl/_rels/workbook.xml.rels": relationships,
+            "xl/worksheets/sheet1.xml": sheet,
+            "xl/worksheets/sheet2.xml": sheet,
+        })
+        with self.assertRaises(ImportError) as caught:
+            inspect_document("duplicate-relationship.xlsx", payload)
+        self.assertEqual(caught.exception.code, "INVALID_WORKBOOK_RELATIONSHIP")
 
 
 if __name__ == "__main__":

@@ -41,6 +41,8 @@ class AssessmentTests(unittest.TestCase):
 
     def test_unrecognized_fields_and_operators_fail_closed(self):
         for data in ({**EXPECTED, "untrusted": True},
+                     {**EXPECTED, "schemaVersion": 1.0},
+                     {**EXPECTED, "schemaVersion": True},
                      {"schemaVersion": 1, "assertions": [{**EXPECTED["assertions"][0], "operator": "exec"}]},
                      {"schemaVersion": 1, "assertions": [{**EXPECTED["assertions"][0], "moduleSuffix": "../tmp"}]}):
             with self.subTest(data=data), self.assertRaises(ValueError):

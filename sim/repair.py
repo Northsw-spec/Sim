@@ -59,7 +59,8 @@ def _validate_v3_repair(
         "allowedChangedFacts", "allowedAddedElements", "allowedRemovedElements",
         "allowedAddedRelations", "allowedRemovedRelations",
     }
-    if set(policy) != required or policy.get("schemaVersion") != 2:
+    if (set(policy) != required or type(policy.get("schemaVersion")) is not int
+            or policy["schemaVersion"] != 2):
         raise DocumentError("INVALID_REPAIR_POLICY", "v3 repair policy uses an unsupported schema")
     list_fields = (
         "allowedAddedFacts", "allowedRemovedFacts", "allowedChangedFacts",
