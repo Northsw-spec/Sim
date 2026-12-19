@@ -62,6 +62,7 @@ from .inet_ospfv3_binding import (
 )
 from . import inet_gptp_binding as gptp
 from . import inet_mrp_binding as mrp
+from . import inet_cfm_binding as cfm
 from .inet_stp_binding import (BINDING_ID as STP_BINDING_ID,
                                project_v3_stp_to_ir, source_stp_node_contract)
 from .inet_vlan_binding import (BINDING_ID as VLAN_BINDING_ID,
@@ -357,8 +358,19 @@ GRAPH_BINDINGS = (
         kinds=frozenset({mrp.KIND + "@1"}), renderer=mrp.project,
         node_parameter_claims=frozenset({"hasMrp"}),
         node_source_contract=mrp.source_nodes,
-        setting_prefixes=frozenset({"mrp."}),
+        setting_claims=frozenset({"mrp.mrpRole", "mrp.uuid0", "mrp.uuid1",
+                                  "mrp.ringPort1", "mrp.ringPort2", "mrp.timingProfile"}),
         setting_source_contract=mrp.source_settings,
+        allowed_setting_scopes=frozenset({"module"}),
+        allowed_setting_node_types=frozenset({mrp.SWITCH}),
+        module_targets_must_own_facts=True,
+    ),
+    GraphBindingContract(
+        id=cfm.BINDING_ID, inet_version=INET_VERSION,
+        kinds=frozenset({cfm.KIND + "@1"}), renderer=cfm.project,
+        requires=frozenset({mrp.BINDING_ID}),
+        setting_claims=frozenset({cfm.ENABLE, cfm.PERIOD}),
+        setting_source_contract=cfm.source_settings,
         allowed_setting_scopes=frozenset({"module"}),
         allowed_setting_node_types=frozenset({mrp.SWITCH}),
         module_targets_must_own_facts=True,

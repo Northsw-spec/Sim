@@ -15,6 +15,7 @@
     "network.ipv6.router-advertisement@1",
     "network.ipv6.slaac-client@1",
     "network.ipv6.static-route@1",
+    "network.layer2.cfm-ccm@1",
     "network.layer2.gptp@1",
     "network.layer2.mrp@1",
     "network.layer2.stp.instance@1",
@@ -684,7 +685,7 @@
       "id": "v3-mixed-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 13,
+      "expectedCases": 14,
       "requiredNegativeIds": [
         "ospf-icmp-area-mismatch",
         "vlan-rstp-icmp-bad-tag"
@@ -695,6 +696,7 @@
         "ripng-transit",
         "eigrp-transit",
         "mrp-ring",
+        "cfm-continuity",
         "igmpv2-membership",
         "gptp-chain",
         "ospf-instance-v2-icmp-positive",
@@ -706,6 +708,7 @@
         "ripng-transit",
         "eigrp-transit",
         "mrp-ring",
+        "cfm-continuity",
         "igmpv2-membership",
         "gptp-chain",
         "ospf-icmp-positive",

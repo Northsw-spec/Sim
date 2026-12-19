@@ -481,6 +481,17 @@ def main() -> int:
         ]}, output=output, engine_root=engine_root, inventory_path=inventory_path,
         timeout=args.timeout,
     ))
+    # The relay counts both MRP and CFM. This measures client control traffic,
+    # not a decoded CCM count or a recovery-time guarantee.
+    continuity = json.loads((ROOT / "examples/cfm-continuity.json").read_text(encoding="utf-8"))
+    reports.append(_verified_case(
+        "cfm-continuity", continuity, {"schemaVersion": 1, "assertions": [
+            {"moduleId": client, "moduleSuffix": "bridging",
+             "scalar": "number of received PDUs from MRP module", "operator": ">=", "value": 100}
+            for client in ("bridge-b", "bridge-c")
+        ]}, output=output, engine_root=engine_root, inventory_path=inventory_path,
+        timeout=args.timeout,
+    ))
     eigrp = json.loads((ROOT / "examples/eigrp-transit.json").read_text(encoding="utf-8"))
     reports.append(_verified_case(
         "eigrp-transit", eigrp, expectations("host-a", negative=False),
@@ -506,7 +517,7 @@ def main() -> int:
     result = {
         "schemaVersion": 1, "suite": "v3-native-inet-mixed-protocols",
         "status": "PASS", "cases": len(reports), "commitSha": reports[0]["commitSha"],
-        "scope": "OSPFv2 @1/@2+IPv4+ICMP (including real multi-area ABR), VLAN+RSTP+IPv4+ICMP with negative controls, gPTP, IGMPv2 PIM-DM/SM cable reception RIPng responses, MRP control frames and EIGRP-routed ICMP",
+        "scope": "OSPFv2 @1/@2+IPv4+ICMP (including real multi-area ABR), VLAN+RSTP+IPv4+ICMP with negative controls, gPTP, IGMPv2 PIM-DM/SM cable reception RIPng responses, MRP/CFM control frames and EIGRP-routed ICMP",
         "results": reports,
     }
     _write(output / "suite-report.json", result)

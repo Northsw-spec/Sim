@@ -438,11 +438,35 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     const doc=state.document;
     const instances=doc.facts.filter(member);
     const manager=instances.find(f=>f.data.manager);
+    const cfmKind="network.layer2.cfm-ccm";
+    const endpoint=f=>f.kind===cfmKind&&f.kindVersion===1;
+    const ccm=document.createElement("select");
+    ccm.add(new Option("Av",""));
+    ccm.add(new Option("3,3 ms","3.3ms"));
+    ccm.add(new Option("10 ms","10ms"));
+    ccm.value=doc.facts.find(endpoint)?.data.interval??"";
+    function updateCfm(d,owners){
+      const previous=new Map(d.facts.filter(endpoint).map(f=>[f.ownerId,f]));
+      d.facts=d.facts.filter(f=>!endpoint(f));
+      if(!ccm.value)return;
+      for(const ownerId of owners){
+        const fact=previous.get(ownerId)??{id:"cfm-"+crypto.randomUUID().replaceAll("-",""),
+          kind:cfmKind,kindVersion:1,ownerId,references:[]};
+        fact.data={interval:ccm.value};
+        d.facts.push(fact);
+      }
+    }
     const panel=document.createElement("fieldset");
     const title=document.createElement("legend");
     title.textContent="MRP · redundant Ethernet-ring";
     panel.append(title);box.append(panel);
     if(manager)paragraph(panel,"Nuvarande ringansvarig är "+manager.ownerId+".");
+    const continuity=document.createElement("label");
+    continuity.append("Ethernet CFM · CCM-intervall på båda ringportarna",ccm);
+    panel.append(continuity);
+    if(manager)action(panel,"Spara bara CFM för befintlig ring",()=>changeSource(d=>{
+      updateCfm(d,d.facts.filter(member).map(f=>f.ownerId));
+    }));
     paragraph(panel,"Välj 3–50 switchar i en sluten ring. När du sparar blir "+source.id+
       " ringansvarig. Övriga valda switchar blir klienter.");
     const domain=document.createElement("input");
@@ -480,6 +504,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
         if(!configs.length)d.elements.push({id:"l2-"+crypto.randomUUID().replaceAll("-",""),
           kind:"network.device",properties:{binding:{engine:"inet",nedType:type,
             nedName:"l2NetworkConfigurator",gateSizes:{},parameters:{}}}});
+        updateCfm(d,selected);
         const previous=new Map(d.facts.filter(member).map(f=>[f.ownerId,f]));
         d.facts=d.facts.filter(f=>!member(f));
         for(const ownerId of selected){
@@ -491,7 +516,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       });
     });
     if(instances.length)action(panel,"Ta bort hela MRP-ringen",()=>changeSource(d=>{
-      d.facts=d.facts.filter(f=>!member(f));
+      d.facts=d.facts.filter(f=>!member(f)&&!endpoint(f));
     }));
   }
 
