@@ -7,6 +7,8 @@
     "network.fault.link-up@1",
     "network.ipv4.address@1",
     "network.ipv4.arp@1",
+    "network.ipv4.igmp-membership@1",
+    "network.ipv4.igmp-querier@1",
     "network.ipv4.static-route@1",
     "network.ipv6.address@1",
     "network.ipv6.link-local@1",
@@ -677,17 +679,19 @@
       "id": "v3-mixed-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 7,
+      "expectedCases": 8,
       "requiredNegativeIds": [
         "ospf-icmp-area-mismatch",
         "vlan-rstp-icmp-bad-tag"
       ],
       "requiredCaseIds": [
+        "igmpv2-membership",
         "gptp-chain",
         "ospf-instance-v2-icmp-positive",
         "ospf-multiarea-abr-icmp-positive"
       ],
       "allCaseIds": [
+        "igmpv2-membership",
         "gptp-chain",
         "ospf-icmp-positive",
         "ospf-icmp-area-mismatch",

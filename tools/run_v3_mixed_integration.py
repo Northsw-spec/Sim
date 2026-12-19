@@ -449,6 +449,16 @@ def main() -> int:
         ]}, output=output, engine_root=engine_root, inventory_path=inventory_path,
         timeout=args.timeout, record_eventlog=True,
     ))
+    # No application traffic. Require native link reception in the IGMP LAN.
+    membership = json.loads((ROOT / "examples/igmpv2-membership.json").read_text(encoding="utf-8"))
+    reports.append(_verified_case(
+        "igmpv2-membership", membership, {"schemaVersion": 1, "assertions": [
+            {"moduleId": node, "moduleSuffix": "ipv4.ip",
+             "scalar": "packetDropNoRouteFound:count", "operator": "=", "value": 0}
+            for node in ("host-a", "router")
+        ]}, output=output, engine_root=engine_root, inventory_path=inventory_path,
+        timeout=args.timeout, record_eventlog=True,
+    ))
     if len({item["commitSha"] for item in reports}) != 1:
         raise RuntimeError("mixed protocol source commit differs across cases")
     if (reports[0]["seed"] != reports[1]["seed"]
@@ -459,7 +469,7 @@ def main() -> int:
     result = {
         "schemaVersion": 1, "suite": "v3-native-inet-mixed-protocols",
         "status": "PASS", "cases": len(reports), "commitSha": reports[0]["commitSha"],
-        "scope": "OSPFv2 @1/@2+IPv4+ICMP (including real multi-area ABR), VLAN+RSTP+IPv4+ICMP with negative controls, and gPTP cable reception",
+        "scope": "OSPFv2 @1/@2+IPv4+ICMP (including real multi-area ABR), VLAN+RSTP+IPv4+ICMP with negative controls, gPTP and IGMPv2 cable reception",
         "results": reports,
     }
     _write(output / "suite-report.json", result)

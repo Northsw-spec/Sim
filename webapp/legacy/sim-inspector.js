@@ -160,6 +160,75 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       }
     }
   }
+  function igmpGroups(section,port,active){
+    const kind="network.ipv4.igmp-membership";
+    const matches=f=>f.kind===kind&&f.kindVersion===1&&f.ownerId===port.id;
+    for(const fact of state.document.facts.filter(matches)){
+      action(section,"Ta bort IGMP-grupp "+fact.data.group,()=>changeSource(d=>{
+        d.facts=d.facts.filter(f=>f.id!==fact.id);
+      }));
+    }
+    if(!active)return;
+    inspectorEditor(section,"IGMPv2-grupp","239.1.1.10",group=>{
+      const bytes=group.split(".");
+      if(bytes.length!==4||bytes.some(b=>!/^(0|[1-9][0-9]{0,2})$/.test(b)||Number(b)>255)||
+         Number(bytes[0])<224||Number(bytes[0])>239||group.startsWith("224.0.0."))
+        throw Error("Ange en multicastadress från 224.0.1.0 till 239.255.255.255.");
+      return changeSource(d=>{
+        if(d.facts.some(f=>matches(f)&&f.data.group===group))
+          throw Error("Porten är redan medlem i gruppen.");
+        d.facts.push({id:"igmp-"+crypto.randomUUID().replaceAll("-",""),kind,kindVersion:1,
+          ownerId:port.id,data:{group},references:[]});
+      });
+    });
+  }
+
+  function igmpQuerier(box,source){
+    const kind="network.ipv4.igmp-querier";
+    const matches=f=>f.kind===kind&&f.kindVersion===1&&f.ownerId===source.id;
+    const current=state.document.facts.find(matches);
+    const panel=document.createElement("fieldset");
+    const title=document.createElement("legend");
+    title.textContent="IGMPv2 · gruppfrågor";
+    panel.append(title);box.append(panel);
+    if(current)action(panel,"Ta bort IGMP-konfiguration",()=>changeSource(d=>{
+      d.facts=d.facts.filter(f=>!matches(f));
+    }));
+    const ports=new Set(state.document.elements.filter(e=>e.kind==="network.interface"&&
+      e.parentId===source.id&&e.properties.mediaKind==="network.ethernet"&&
+      e.properties.adminState==="up").map(e=>e.id));
+    if(!state.document.facts.some(f=>f.kind==="network.ipv4.address"&&ports.has(f.ownerId))){
+      paragraph(panel,"Ange en IPv4-adress på en aktiv Ethernet-port först.");
+      return;
+    }
+    paragraph(panel,"Aktiverar multicast på routern. Inställningarna gäller hela routern.");
+    const fields=[];
+    for(const [key,label,min,max,value] of [
+      ["querySeconds","Frågeintervall (s)",2,3600,125],
+      ["responseSeconds","Maximal svarstid (s)",1,25,10],
+      ["robustness","Robusthetsfaktor",2,10,2]
+    ]){
+      const row=document.createElement("label");
+      const input=document.createElement("input");
+      input.type="number";input.required=true;input.className="control";
+      input.min=String(min);input.max=String(max);
+      input.value=String(current?.data[key]??value);
+      row.append(label,input);panel.append(row);fields.push([key,input]);
+    }
+    action(panel,current?"Uppdatera IGMPv2":"Aktivera IGMPv2-frågor",()=>{
+      if(!fields.every(([,input])=>input.reportValidity()))return;
+      const data=Object.fromEntries(fields.map(([key,input])=>[key,input.valueAsNumber]));
+      if(data.responseSeconds>=data.querySeconds)
+        throw Error("Svarstiden måste vara kortare än frågeintervallet.");
+      return changeSource(d=>{
+        const fact=d.facts.find(matches);
+        if(fact)fact.data=data;
+        else d.facts.push({id:"igmp-"+crypto.randomUUID().replaceAll("-",""),
+          kind,kindVersion:1,ownerId:source.id,data,references:[]});
+      });
+    });
+  }
+
   function arpEditor(box,source){
     const router=source.properties.binding.nedType==="inet.node.inet.Router";
     const matches=f=>f.kind==="network.ipv4.arp"&&f.kindVersion===1&&f.ownerId===source.id;
@@ -426,6 +495,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       sctpEditor(box,source);
     if(source.kind==="network.device"&&["inet.node.inet.StandardHost","inet.node.inet.Router"]
         .includes(source.properties?.binding?.nedType))arpEditor(box,source);
+    if(source.properties?.binding?.nedType==="inet.node.inet.Router")igmpQuerier(box,source);
     const related=state.document.elements.filter(e=>e.parentId===node.id);
     for(const port of related.filter(e=>e.kind==="network.interface")){
       const section=document.createElement("fieldset");section.className="panel-section";
@@ -435,6 +505,9 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
         " · admin: "+port.properties.adminState);
       const addressFacts=state.document.facts.filter(f=>
         f.kind==="network.ipv4.address"&&f.ownerId===port.id);
+      if(source.properties?.binding?.nedType==="inet.node.inet.StandardHost"&&
+         port.properties.mediaKind==="network.ethernet")
+        igmpGroups(section,port,addressFacts.length>0&&port.properties.adminState==="up");
       for(const fact of addressFacts){
         inspectorEditor(section,"IPv4/CIDR",fact.data.address+"/"+fact.data.prefixLength,value=>{
           const parts=new RegExp("^([0-9.]+)/([0-9]{1,2})$").exec(value);
