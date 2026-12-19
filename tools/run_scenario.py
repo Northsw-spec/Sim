@@ -105,9 +105,15 @@ def _set_runner_limits(timeout_seconds: int) -> None:
 
 def _save_process_group(path: Path, pgid: int) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + f".{os.getpid()}.tmp")
-    temporary.write_text(f"{pgid}\n", encoding="ascii")
-    os.replace(temporary, path)
+    fd, temporary = tempfile.mkstemp(prefix=".engine-pgid-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="ascii") as stream:
+            stream.write(f"{pgid}\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
 
 
 def _stop_process_group(process: subprocess.Popen[str]) -> None:
@@ -435,7 +441,7 @@ def main() -> int:
                      )},
             )
             if args.process_pgid_file:
-                _write_process_group_or_reap(process, args.process_pgid_file.resolve())
+                _write_process_group_or_reap(process, args.process_pgid_file)
                 process_group_written = True
             started = time.monotonic()
             next_memory_sample = 0.0
@@ -453,6 +459,13 @@ def main() -> int:
                     timed_out = True
                     _stop_process_group(process)
                     break
+                # The temporary stdout file is outside run_root. Enforce
+                # its separate limit while the engine is still producing data.
+                if os.fstat(output_stream.fileno()).st_size > MAX_ENGINE_LOG_BYTES:
+                    log_truncated = True
+                    resource_limited = True
+                    _stop_process_group(process)
+                    break
                 if engine_run_exceeds_storage_limit(run_root):
                     resource_limited = True
                     _stop_process_group(process)
@@ -467,9 +480,16 @@ def main() -> int:
                 log_truncated = True
                 resource_limited = True
             output_stream.seek(0)
-            log_text = output_stream.read(MAX_ENGINE_LOG_BYTES + 1).decode("utf-8", errors="replace")
+            log_bytes = output_stream.read(MAX_ENGINE_LOG_BYTES)
             if log_truncated:
-                log_text = f"[engine log exceeded {MAX_ENGINE_LOG_BYTES} bytes; run rejected]\n" + log_text[:MAX_ENGINE_LOG_BYTES]
+                prefix = f"[engine log exceeded {MAX_ENGINE_LOG_BYTES} bytes; run rejected]\n".encode()
+                log_bytes = prefix + log_bytes[:MAX_ENGINE_LOG_BYTES - len(prefix)]
+            log_text = log_bytes.decode("utf-8", errors="replace")
+            # U+FFFD may expand invalid input to three UTF-8 bytes.
+            encoded = log_text.encode("utf-8")
+            if len(encoded) > MAX_ENGINE_LOG_BYTES:
+                resource_limited = log_truncated = True
+                log_text = encoded[:MAX_ENGINE_LOG_BYTES].decode("utf-8", errors="ignore")
     except OSError as error:
         log_text, exit_code, timed_out = str(error), None, False
     finally:
@@ -480,7 +500,9 @@ def main() -> int:
         if process_group_written and args.process_pgid_file:
             args.process_pgid_file.unlink(missing_ok=True)
     log_path = run_root / "run.log"
-    log_path.write_text(log_text, encoding="utf-8", errors="replace")
+    with log_path.open("x", encoding="utf-8", errors="replace") as log_stream:
+        log_stream.write(log_text)
+    input_hashes["run.log"] = input_digest(log_text.encode("utf-8", errors="replace"))
     # Final, independently enforced quota boundary. The native process
     # can exit before the supervision loop checks its output at all;
     # include the persisted log before any success status is possible.
@@ -492,7 +514,9 @@ def main() -> int:
     if live_channel:
         try:
             journal = read_bounded_regular_bytes(live_channel / "native-control.tsv", MAX_JOURNAL)
-            (run_root / "native-control.tsv").write_bytes(journal)
+            with (run_root / "native-control.tsv").open("xb") as archive:
+                archive.write(journal)
+            input_hashes["native-control.tsv"] = input_digest(journal)
             last = parse_snapshot(journal.splitlines()[-1], network)
             if last["state"] == "CANCELLED" and exit_code == 0:
                 cancelled = True
