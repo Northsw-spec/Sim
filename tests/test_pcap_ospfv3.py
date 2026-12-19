@@ -18,6 +18,15 @@ def _frame(*, router_id="10.0.0.1", area_id="0.0.0.0", neighbors=(), hop_limit=1
     ospf = header + body
     source = ipaddress.IPv6Address("fe80::1").packed
     destination = ipaddress.IPv6Address("ff02::5").packed
+    pseudo = source + destination + struct.pack("!I3xB", len(ospf), 89)
+    checksum_data = pseudo + ospf
+    if len(checksum_data) % 2:
+        checksum_data += b"\\0"
+    total = sum(value[0] for value in struct.iter_unpack("!H", checksum_data))
+    while total >> 16:
+        total = (total & 0xFFFF) + (total >> 16)
+    checksum = (~total) & 0xFFFF
+    ospf = ospf[:12] + struct.pack("!H", checksum) + ospf[14:]
     ipv6 = struct.pack("!IHBB", 6 << 28, len(ospf), 89, hop_limit) + source + destination
     ethernet = bytes.fromhex("33330000000502000000000186dd") + ipv6 + ospf
     return ethernet + struct.pack("<I", zlib.crc32(ethernet) & 0xFFFFFFFF)
@@ -44,6 +53,13 @@ class OspfV3CaptureTests(unittest.TestCase):
         raw = bytearray(_capture(_frame()))
         raw[-1] ^= 1
         with self.assertRaisesRegex(ValueError, "FCS"):
+            inspect_ospfv3_capture(bytes(raw))
+
+    def test_rejects_invalid_ospfv3_checksum_even_when_fcs_is_valid(self):
+        raw = bytearray(_capture(_frame()))
+        raw[-5] ^= 1
+        raw[-4:] = struct.pack("<I", zlib.crc32(raw[40:-4]) & 0xFFFFFFFF)
+        with self.assertRaisesRegex(ValueError, "pseudo-header checksum"):
             inspect_ospfv3_capture(bytes(raw))
 
 

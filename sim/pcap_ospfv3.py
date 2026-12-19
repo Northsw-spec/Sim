@@ -12,6 +12,15 @@ from .pcap import MAX_CAPTURE_BYTES, MAX_CAPTURE_PACKETS, _MAGIC, inspect_ethern
 from .pcap_ndp import inspect_ndp_capture
 
 
+def _checksum_valid(data: bytes) -> bool:
+    if len(data) % 2:
+        data += b"\\0"
+    total = sum(value[0] for value in struct.iter_unpack("!H", data))
+    while total >> 16:
+        total = (total & 0xFFFF) + (total >> 16)
+    return total == 0xFFFF
+
+
 def inspect_ospfv3_capture(raw: bytes) -> list[dict[str, Any]]:
     """Decode only bounded, unfragmented IPv6 packets with protocol number 89."""
     inspect_ethernet_pcap(raw, require_pinned_inet47_original_fcs=True)
@@ -48,6 +57,10 @@ def inspect_ospfv3_capture(raw: bytes) -> list[dict[str, Any]]:
         destination = ipaddress.IPv6Address(frame[38:54])
         if not source.is_link_local or frame[21] != 1:
             raise ValueError("OSPFv3 packet must use a link-local source and IPv6 hop limit 1")
+        pseudo_header = (source.packed + destination.packed
+                         + struct.pack("!I3xB", packet_size, 89))
+        if not _checksum_valid(pseudo_header + payload):
+            raise ValueError("invalid OSPFv3 IPv6 pseudo-header checksum")
         event: dict[str, Any] = {
             "index": index, "seconds": sec, "fraction": fraction,
             "type": packet_type,

@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 15806)
-Total output lines: 1118
-
 """Real loopback HTTP/API smoke tests with no substitute network engine."""
 from __future__ import annotations
 
@@ -553,7 +550,53 @@ class HttpApiTests(unittest.TestCase):
                  "probeSourceIPv4":"192.168.42.1",
                  "probeDestinationIPv4":"192.168.42.2",
                  "kernelEventlogRequested":True}
-        record={"id":run_id,"status":"ENGINE_TESTE…806 tokens truncated…/runs/{run_id}/icmp-replies")[0],409)
+        record={"id":run_id,"status":"ENGINE_TESTED","manifestPath":str(manifest),
+                "runDirectory":str(folder),"sourceBinding":binding}
+        evidence_manifest=json.loads(manifest.read_text(encoding="utf-8"))
+        evidence_manifest["probeSourceBinding"]=record["sourceBinding"]
+        manifest.write_text(json.dumps(evidence_manifest),encoding="utf-8")
+        self.state.runs[run_id]=record
+        self.state._persist_run(record)
+        proof={"verified":True,"status":"ENGINE_TESTED","commitSha":"test-only-mocked","manifestSha256":hashlib.sha256(manifest.read_bytes()).hexdigest()}
+        # A scalar parser reopening the hashed file would be vulnerable to
+        # replacement between digest verification and interpretation.
+        with (mock.patch("sim.run_observations.verify_evidence",return_value=proof) as verifier,
+              mock.patch("sim.verified_isolated_probe.parse_scalars",
+                         side_effect=AssertionError("reopened verified scalar path"))):
+            self.assertEqual(self.call("GET",f"/api/runs/{run_id}/icmp-replies",
+                                       authenticated=False)[0],401)
+            code,out=self.call("GET",f"/api/runs/{run_id}/icmp-replies")
+            self.assertEqual(code,200)
+            self.assertEqual(out["pingRequestsSent"],60)
+            self.assertEqual(out["pingRepliesObserved"],55)
+            self.assertEqual(out["sourceAppModule"],app)
+            self.assertNotIn("arpObservations",out)
+            self.assertTrue(out["somePingRepliesObserved"])
+            self.assertFalse(out["packetPathVerified"])
+            self.assertFalse(out["rttVerified"])
+            self.assertEqual(out["sourceDocumentSha256"],"a"*64)
+            self.assertEqual(verifier.call_count,1)
+            code,arp=self.call("GET",f"/api/runs/{run_id}/arp-counters")
+            self.assertEqual(code,200)
+            self.assertEqual(arp["claim"],"REAL_INET_ARP_ENDPOINT_COUNTERS_ONLY")
+            self.assertEqual(arp["source"]["status"],"NOT_OBSERVABLE")
+            self.assertFalse(arp["arpSessionVerified"])
+            self.assertEqual(arp["scalarSha256"],out["scalarSha256"])
+            self.assertEqual(verifier.call_count,2)
+            with mock.patch("sim.run_observations.verify_evidence",
+                            return_value={**proof,"manifestSha256":"0"*64}):
+                self.assertEqual(self.call("GET",f"/api/runs/{run_id}/icmp-replies")[0],409)
+                self.assertEqual(self.call("GET",f"/api/runs/{run_id}/arp-counters")[0],409)
+            scalar.write_text(scalar.read_text().replace("55","54"))
+            self.assertEqual(self.call("GET",f"/api/runs/{run_id}/icmp-replies")[0],409)
+            self.assertEqual(self.call("GET",f"/api/runs/{run_id}/arp-counters")[0],409)
+            scalar.write_text(f'scalar {app} "Pings sent" 60\n'
+                              f'scalar {app} "pingRxSeq:count" 55\n',encoding="utf-8")
+            source.write_text(source.read_text().replace("110s","111s"))
+            self.assertEqual(self.call("GET",f"/api/runs/{run_id}/icmp-replies")[0],409)
+            record["sourceBinding"]={**binding,"kind":"LINK_FAULT"}
+            self.state._persist_run(record)
+            self.assertEqual(self.call("GET",f"/api/runs/{run_id}/icmp-replies")[0],409)
 
     def test_kernel_cable_hops_uses_archived_source_and_detects_raw_tamper(self):
         # The independent engine verifier is mocked in this *HTTP contract*
