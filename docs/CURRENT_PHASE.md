@@ -7,17 +7,27 @@
 
 Basen är `main@15f470e85670546fb59a8fb57d0e173a073410f1`. Skyddet dokumenteras i [ruleset 29378914](https://github.com/Northsw-spec/Sim/rules/29378914).
 
-Status är IN_PROGRESS. Draft [PR #6](https://github.com/Northsw-spec/Sim/pull/6) på `feature/p1-integrated-acceptance` är enda aktiva utvecklingsspåret. Ingen merge utan ägarens uttryckliga godkännande. Läs MASTERPROMPT.md och STYRDOKUMENT.md samt kontrollera aktuella brancher, öppna PR:er, skyddsregler och [checkar](https://github.com/Northsw-spec/Sim/pull/6/checks) innan nytt arbete.
+Vid statuskontrollen 2026-12-19 var P1 IN_PROGRESS och Draft [PR #6](https://github.com/Northsw-spec/Sim/pull/6) på `feature/p1-integrated-acceptance` enda aktiva utvecklingsspåret. Läs MASTERPROMPT.md och STYRDOKUMENT.md samt kontrollera aktuella brancher, öppna PR:er, skyddsregler och [checkar](https://github.com/Northsw-spec/Sim/pull/6/checks) innan nytt arbete. Merge får endast ske efter ägarens uttryckliga godkännande och enligt repo-reglerna.
+
+## Verifierad versionsbunden RIPv2-adapter och exact-head-status 2026-12-19
+
+PR #6 stod öppen som Draft på produktkod-HEAD `ccc49c0fba1770cef26ddc0035c91cc169865e3a`. På exakt den SHA passerade de tre obligatoriska PR-workflowfamiljerna: [Static CI 50481787675](https://github.com/Northsw-spec/Sim/actions/runs/50481787675), [Linuxpaketering 50481787628](https://github.com/Northsw-spec/Sim/actions/runs/50481787628) och [pinned OMNeT++/INET 50481787623](https://github.com/Northsw-spec/Sim/actions/runs/50481787623). Main-only-attesteringen var korrekt `SKIPPED` på PR-eventet och räknas inte som PASS.
+
+RIPv2-adaptern är begränsad till två direktanslutna routrar, explicita interface-policyer och varsin StandardHost. Positivt fall skickade och tog emot 6 ICMP-paket; före pingstart fanns `192.168.2.0/24` via `192.168.60.2` på `eth1`. I den kausala NoRIP-kontrollen skickades 6 och togs emot 0, och rutten saknades. Oberoende replay verifierade båda originalkörningarna. Den råa artefakten är [17307128534](https://github.com/Northsw-spec/Sim/actions/runs/50481787623/artifacts/17307128534), SHA-256 `2d990f4288d63470545205824adaa309c677fcf2c8ddfe0bcd432ac29e6a347f`.
+
+Coverage-manifestet anger nu 35 exekverbara faktatyper, 22 källägda sviter och 120 obligatoriska nativefall. Detta beskriver täckningskontraktet; beteendestöd gäller bara namngivna profiler med godkänt bevis på angiven revision. P3 är fortfarande formellt `NOT_STARTED`: RIPv2 och tidigare adapterarbete har lagts till inom ägarbeslutade P1/P2-uppgifter och innebär inte att fas P3 har inletts.
+
+Soak- och långvariga viloprofiler är avvecklade. De riktade proven styrker inte långvarig minnes- eller resursstabilitet och visar inte frånvaro av minnesläckor. PR #6 omfattar 340 filer, 277 commits, 32 955 tillägg och 16 121 borttagningar vid denna granskning. En granskningskarta har lagts till i PR-beskrivningen för att underlätta navigering; den ersätter inte rad-för-rad-granskning.
 
 ## P2 – avgränsat ägarbeslut 2026-12-18
 
-Arbeta vidare i PR #6 med IPv6/NDP, RA/SLAAC och DHCPv6. Den statiska profilen omfattar direkta Ethernet-/64-länkar, explicita statiska unicast-rutter och ICMPv6 Echo. RA/SLAAC-profilen omfattar en direkt Ethernet-länk mellan Router och StandardHost med ett annonserat /64-prefix. Värden får sin globala adress via INET. Native-grinden kräver observerad RA, global DAD och matchande ekotrafik samt ett negativt prov med avstängd autonom flagga. DHCPv6-profilen omfattar link-local Information-request/Reply med DNS-option och negativ kontroll utan DNS-förfrågan. Den separata IA_NA-profilen omfattar direkt Solicit/Advertise/Request/Reply och INET DAD före T1, med ett negativt prov utan erbjudande. En separat version av IA_NA-profilen omfattar T1-förnyelse, T2-rebind och adressutgång under en avgränsad cykel. Relä, prefixdelegering, återförsök och dynamisk IPv6-routning ingår inte. P1 är fortsatt IN_PROGRESS och ingen merge är godkänd.
+Arbeta vidare i PR #6 med IPv6/NDP, RA/SLAAC och DHCPv6. Den statiska profilen omfattar direkta Ethernet-/64-länkar, explicita statiska unicast-rutter och ICMPv6 Echo. RA/SLAAC-profilen omfattar en direkt Ethernet-länk mellan Router och StandardHost med ett annonserat /64-prefix. Värden får sin globala adress via INET. Native-grinden kräver observerad RA, global DAD och matchande ekotrafik samt ett negativt prov med avstängd autonom flagga. DHCPv6-profilen omfattar link-local Information-request/Reply med DNS-option och negativ kontroll utan DNS-förfrågan. Den separata IA_NA-profilen omfattar direkt Solicit/Advertise/Request/Reply och INET DAD före T1, med ett negativt prov utan erbjudande. En separat version av IA_NA-profilen omfattar T1-förnyelse, T2-rebind och adressutgång under en avgränsad cykel. Relä, prefixdelegering, återförsök och dynamisk IPv6-routning ingår inte. Vid beslutet 2026-12-18 var P1 fortsatt IN_PROGRESS och ingen merge godkänd.
 
 ## Arkitektur och verifiering
 
-NetworkDocument v3 är enda produktdokumentet. ViewLayout är separat. Versionsbundna adaptrar äger protokollsemantik och native-root-applikationernas källkopplingar. Compile-manifestet ska identifiera varje faktiskt konfigurerad applikationsplats och avvisa saknade eller dubbla ägare. OMNeT++/INET är enda simuleringsmotorn. Kompilerad konfiguration är inget bevis för observerat paketbeteende.
+NetworkDocument v3 är enda produktdokumentet. ViewLayout är separat. Versionsbundna adaptrar äger protokollsemantik och native-root-applikationernas källkopplingar. Compile-manifestet identifierar varje faktiskt konfigurerad applikationsplats och avvisar saknade eller dubbla ägare. OMNeT++/INET är enda simuleringsmotorn. Kompilerad konfiguration är inget bevis för observerat paketbeteende.
 
-På ägarens beslut är långvariga upprepnings- och viloprofiler borttagna från projekt och CI. Behåll riktade positiva och negativa produktprov, riktig motorverifiering, oberoende replay och verkliga UI-/Linux-prov. Skyddsregler ändras inte. Redovisa endast faktiskt utförda kontroller på exakt SHA. §6.1 är PARTIAL tills relevanta grindar verifierats. Historisk evidens finns i [P1_INTEGRATED_ACCEPTANCE.md](P1_INTEGRATED_ACCEPTANCE.md) och gäller respektive revision.
+På ägarens beslut är långvariga upprepnings- och viloprofiler borttagna från projekt och CI. Behåll riktade positiva och negativa produktprov, riktig motorverifiering, oberoende replay och verkliga UI-/Linux-prov. Skyddsregler ändras inte. Redovisa endast faktiskt utförda kontroller på exakt SHA. På exact HEAD `ccc49c0` passerade de aktuella Static-, Linux- och native-grindarna. §6.1 förblir PARTIAL för de egenskaper som inte styrks av dessa avgränsade kontroller, däribland långvarig minnes- och resursstabilitet. Historisk evidens finns i [P1_INTEGRATED_ACCEPTANCE.md](P1_INTEGRATED_ACCEPTANCE.md) och gäller respektive revision.
 
 ## Baslinje vid granskningens start 2026-12-18
 
@@ -27,13 +37,13 @@ Den fulla kodgranskningen fann att en äldre elvafallsmatris dubblade den nuvara
 
 Ägaren godkände DNS som nästa versionsbundna adapter i samma PR. Produktkod-HEAD `173399b5f8180d6ea9fbd9334d3d119021bca356` byggdes mot pinned INET och passerade positivt A-svar, NXDOMAIN samt oberoende PCAP-replay i [pinned native-körningen](https://github.com/Northsw-spec/Sim/actions/runs/50401117988). Samma SHA passerade [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/50401118093) och [Linuxpaketering](https://github.com/Northsw-spec/Sim/actions/runs/50401117970). Profilens gränser och frånvaro av generell DNS-konformitet står kvar. Detta ändrar inte automatiskt P1/P2-status eller godkänner merge.
 
-## Verifierad versionsbunden eBGPv4-adapter 2026-12-19
+## Historisk checkpoint: verifierad versionsbunden eBGPv4-adapter 2026-12-19
 
 Exakt PR-head `5c5e3db618b7737751cbde7b38a0d62ba9df9d7f` passerade [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/50418438403), [Linuxpaketering](https://github.com/Northsw-spec/Sim/actions/runs/50418438378) och [pinned OMNeT++/INET](https://github.com/Northsw-spec/Sim/actions/runs/50418438391). Den native BGP-grinden ingick i den godkända native-körningen och verifierade OPEN/UPDATE, ICMP före/under/efter peer-länkbortfall, route install/withdraw/reinstall och oberoende replay av INET:s hashbundna routingtabell. En efterföljande källändring i samma PR avvisar lika `connectRetryTime`-värden och har en riktad negativ regression. Det nya exact-head-utfallet ska läsas från [PR #6 live-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks). Tidigare PASS flyttas inte till en ny SHA.
 
-Adaptern stöder endast två direktanslutna eBGPv4-routrar på Ethernet-/30 och ett explicit anslutet IPv4-prefix per router. I INET 4.7.0 måste typat `routerId` matcha lokal peer-interfaceadress eftersom IPv4 BGP Identifier skapas från TCP-sessionens lokala adress. Peer-fakta måste ha olika `connectRetryTime`, vilket undviker samtidiga aktiva återförsök som INET 4.7.0 inte löser. iBGP, policyfilter, multipath, redistribution, alternativ failoverväg, IPv6/MP-BGP och generell BGP/RFC-konformitet ingår inte. P1 förblir aktiv, P3 markeras inte som formellt startad, och PR:n förblir Draft utan mergegodkännande.
+Adaptern stöder endast två direktanslutna eBGPv4-routrar på Ethernet-/30 och ett explicit anslutet IPv4-prefix per router. I INET 4.7.0 måste typat `routerId` matcha lokal peer-interfaceadress eftersom IPv4 BGP Identifier skapas från TCP-sessionens lokala adress. Peer-fakta måste ha olika `connectRetryTime`, vilket undviker samtidiga aktiva återförsök som INET 4.7.0 inte löser. iBGP, policyfilter, multipath, redistribution, alternativ failoverväg, IPv6/MP-BGP och generell BGP/RFC-konformitet ingår inte. Vid den eBGP-checkpointen förblev P1 aktiv, P3 var inte formellt startad och PR:n var Draft utan mergegodkännande.
 
-DNS-revisionen `173399b5f8180d6ea9fbd9334d3d119021bca356` hade 32 faktatyper, 20 native-sviter och 117 namngivna nativefall. eBGPv4 tillför en typ, en svit och ett fall. Det aktuella källkontraktet omfattar därmed 33 faktatyper, 21 sviter och 118 fall. Den redundanta äldre 11-fallsmatrisen togs bort. Inga Soak-profiler eller Soak-grindar är aktiva.
+Vid DNS-checkpointen `173399b5f8180d6ea9fbd9334d3d119021bca356` var täckningen 32 faktatyper, 20 native-sviter och 117 namngivna fall. eBGPv4 lade till en typ, en svit och ett fall, vilket gav 33/21/118 vid den checkpointen. RIPv2 har därefter lagt till två faktatyper, en svit och två fall. Det aktuella coverage-kontraktet är 35 faktatyper, 22 sviter och 120 fall enligt manifestet. RIPv2-beteende verifierades separat på exact HEAD ovan. Den redundanta äldre 11-fallsmatrisen är borttagen. Inga Soak-profiler eller Soak-grindar är aktiva.
 
 Utbyggnadsgränsen har ett syntetiskt källschema och adapterprov i
 `tests/test_semantic_layer_architecture.py`. Provet omfattar
@@ -49,6 +59,8 @@ eller adapter. Det syntetiska provet bevisar inte IPv6/NDP. IPv6:s avgränsade d
 | P2-IPV6-NDP | IN_PROGRESS | Ethernet-/64, statiska IPv6-rutter, ICMPv6 Echo, NDP, avgränsad RA/SLAAC och DHCPv6 DNS-information samt IA_NA med förnyelse och rebind |
 | P3-PROTOCOL-BREADTH | NOT_STARTED | Prioriterade ytterligare protokoll |
 | P4-SCALE-RELEASE | NOT_STARTED | Avgränsade skalnings-, säkerhets- och leveransprov |
+
+P3-statusen anger formell fasordning, inte frånvaro av adapterkod. Protokolladaptrar som införts genom uttryckliga P1/P2-beslut stannar i dessa faser tills en separat P3-övergång beslutas.
 
 ## Permanent Git-policy: `main` + högst en tillfällig utvecklingsbranch
 

@@ -1,5 +1,9 @@
 # STYRDOKUMENT — GENOMFÖRANDE, KVALITET OCH BESLUT FÖR SIM
 
+> **Senaste arbetsbeslut 2026-12-19:** Åtgärda granskningsfynd inom befintliga PR #6 och behåll enda PR-/branch-spåret. Ägaren har gett villkorat tillstånd att mergea PR #6 endast om arkitektur- och leveransbedömningen visar att det är lämpligt och tillämpliga exact-head-grindar passerar. Detta ändrar inte P1-status, fasövergång eller branchskydd. Äldre daterade uppgifter om att merge ännu inte godkänts beskriver statusen vid respektive beslut; den permanenta regeln att aldrig mergea utan uttryckligt ägartillstånd gäller fortsatt.
+>
+
+
 > **Ägarbeslut 2026-12-18**
 > Fortsätt IPv6/NDP, RA/SLAAC och avgränsad DHCPv6 i befintliga PR #6. P1 förblir pågående och inga merge- eller skyddsändringar är godkända.
 > Den avgränsade IPv6-profilen omfattar Ethernet-StandardHost och Router, explicita /64-adresser, statiska unicast-rutter, NDP och ICMPv6 Echo. En separat RA/SLAAC-profil omfattar en direkt router–värd-länk med annonserat /64-prefix. DHCPv6 omfattar separata direkta profiler för link-local DNS-information och IA_NA med DAD, T1-förnyelse, T2-rebind och adressutgång i en avgränsad cykel. Relä, prefixdelegering, återförsök och dynamisk IPv6-routning ingår inte. Native-evidens gäller endast verifierad revision.
