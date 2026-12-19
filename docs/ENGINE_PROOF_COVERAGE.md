@@ -68,14 +68,17 @@ test-file names.
   NXDOMAIN negative control. The profile uses one configured server and one
   client on a directly linked /24. Recursion, caching, zone transfer,
   non-A record types and TCP fallback remain outside its contract.
-- One bounded eBGPv4 route-cycle case is required in PR #6: two directly
+- One bounded eBGPv4 route-cycle case passed its native proof on product-code
+  HEAD `5c5e3db618b7737751cbde7b38a0d62ba9df9d7f`: two directly
   connected routers on Ethernet-/30, one connected advertised IPv4 prefix per
   router, native OPEN/UPDATE scalars and traffic probes before, during and
   after a source-authored peer-link outage. Independent replay checks the
   hash-bound INET routing-table log for route install, withdrawal and
-  reinstallation. This case is not supported or verified until the exact-head
-  native workflow and replay pass. iBGP, policy filters, multipath,
-  redistribution, alternate-path failover and IPv6/MP-BGP are out of scope.
+  reinstallation. INET 4.7.0 requires typed `routerId` to match each local
+  peering-interface IPv4 address. A follow-up fail-closed check rejects equal
+  peer `connectRetryTime` values to avoid simultaneous active-open collisions.
+  iBGP, policy filters, multipath, redistribution, alternate-path failover,
+  IPv6/MP-BGP and general BGP/RFC conformance are out of scope.
 
 The static audit checks the exact set of registered fact kinds and
 required suite IDs before any expensive engine run. The native
@@ -115,7 +118,7 @@ cases do not imply a complete lease lifecycle. Relay, multi-server,
 general lease expiry remains outside the accepted DHCPv4 scope. Separate DHCPv6 information, pre-T1 IA_NA and bounded renewal/rebind/expiry profiles have their own native evidence cases.
 Cisco IOS, FortiOS, MPLS and other unregistered product functions remain
 unsupported unless separately implemented and accepted in the canonical
-product flow. The in-progress eBGPv4 case above does not imply general BGP
+product flow. The bounded eBGPv4 proof above does not imply general BGP
 support.
 
 ## Permanent architectural policy

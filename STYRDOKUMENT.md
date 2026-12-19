@@ -7,7 +7,7 @@
 >
 > **Fortsättningsbeslut 2026-12-18:** Den avgränsade DNS A/UDP-adaptern är implementerad i befintliga PR #6 och positivt A-svar samt NXDOMAIN har passerat native-körning och oberoende PCAP-replay på produktkod-HEAD `173399b5f8180d6ea9fbd9334d3d119021bca356`. Kontrollerna finns i [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/50401118093), [Linuxpaketering](https://github.com/Northsw-spec/Sim/actions/runs/50401117970) och [pinned OMNeT++/INET](https://github.com/Northsw-spec/Sim/actions/runs/50401117988). Profilen avser en direkt Ethernet-/24-länk. Ingen generell DNS- eller RFC-konformitet påstås.
 >
-> **Fortsättningsbeslut 2026-12-19:** Nästa versionsbundna adapter i samma PR #6 är avgränsad till två direktanslutna eBGPv4-routrar på Ethernet-/30, ett explicit anslutet IPv4-prefix per router och uttryckliga AS-, router-ID- och timerfakta. Källadapter, riktade regressioner och bevisgrind är implementerade. Den native-grind som ännu ska passera kräver OPEN/UPDATE, route-inlärning, routeborttagning vid peer-länkavbrott och återinlärning efter återställning, paketprober före/under/efter samt oberoende replay av INET:s routingtabell. Inget BGP-beteende markeras som verifierat före exact-head CI och replay. iBGP, policyfilter, multipath, redistribution, alternativ failoverväg, IPv6/MP-BGP och generell RFC-konformitet ingår inte. Detta ändrar inte P1-status, mergevillkor eller fasövergång.
+> **Fortsättningsbeslut 2026-12-19:** Den versionsbundna eBGPv4-adaptern i samma PR #6 är avgränsad till två direktanslutna routrar på Ethernet-/30, ett explicit anslutet IPv4-prefix per router och typade AS-, router-ID- och timerfakta. Riktad native-verifiering av OPEN/UPDATE, paketen före/under/efter peer-länkavbrott, route withdrawal/recovery samt oberoende replay av INET:s routingtabell passerade på produktkod-HEAD `5c5e3db618b7737751cbde7b38a0d62ba9df9d7f`. INET 4.7.0 hämtar IPv4 OPEN-identifieraren från lokal TCP-interfaceadress, så typat `routerId` måste matcha den. En efterföljande fail-closed-kontroll kräver olika `connectRetryTime` mellan peers, med en riktad negativ regression. Kontrollera PR-checkarna för full exact-head-status för den senaste källändringen. Detta styrker endast den namngivna profilen, inte iBGP, policyfilter, multipath, redistribution, alternativ failoverväg, IPv6/MP-BGP eller generell RFC-konformitet. P1 och fasstatus ändras inte. Ingen merge godkänns.
 > Detta beslut ändrar inte P1/P2-fasstatus, branchskydd eller mergevillkor.
 
 > **Verifieringspolicy 2026-12-18**
@@ -32,8 +32,8 @@
 >
 > **Statusreferens, inte en separat snapshot:** Läs [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och [live PR-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks) för aktuell revision, motorstatus och öppna grindar. NetworkDocument v1/v2-saneringen och produktintegreringen av IPv4-idempotens är genomförda enligt den senaste dokumenterade produktbaslinjen; endast verifierade profiler och deras respektive commit får beskrivas som godkända. P1 förblir `IN_PROGRESS`, §6.1 `PARTIAL`. Historisk evidens finns i P1-dokumentationen och PR-historiken.
 
-**Version:** 1.15
-**Datum:** 2026-12-18
+**Version:** 1.16
+**Datum:** 2026-12-19
 **Gäller för:** `Northsw-spec/Sim`; PR #3 integrerad i `main` 2026-12-12, tidigare feature-branch borttagen.
 **Status:** bindande arbets- och leveransstyrning. **Läs alltid [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) först** för faktisk arbetsfas, aktuell PR, öppna grindar och nästa åtgärd; bekräfta sedan GitHub live. Äldre PR-instruktioner är historiska.
 
@@ -45,7 +45,7 @@
 
 **Ägarens prioritering 2026-12-17.** Renovera produktkoden före fortsatt utbyggnad och längre stabilitetsprov. Arbeta i befintliga Draft PR #6 på `feature/p1-integrated-acceptance`. P1 förblir pågående. Planen ger ingen automatisk rätt att mergea, ändra main, skapa en ny PR eller försvaga obligatoriska grindar. Läs även MASTERPROMPT.md och docs/CURRENT_PHASE.md.
 
-**Ägarens fortsättningsbeslut 2026-12-18 och 2026-12-19.** DNS A/UDP är native-verifierad med positivt A-svar, NXDOMAIN och oberoende PCAP-replay på produktkod-HEAD `173399b5f8180d6ea9fbd9334d3d119021bca356`. Nästa adapter är nu vald till den begränsade eBGPv4-profilen som definieras ovan och utvecklas i samma PR #6. Den nya BGP-profilen väntar på exact-head native-verifiering. P1 förblir IN_PROGRESS; detta godkänner inte merge eller fasövergång.
+**Ägarens fortsättningsbeslut 2026-12-18 och 2026-12-19.** DNS A/UDP är native-verifierad med positivt A-svar, NXDOMAIN och oberoende PCAP-replay på produktkod-HEAD `173399b5f8180d6ea9fbd9334d3d119021bca356`. Den begränsade eBGPv4-profilen är native-verifierad på `5c5e3db618b7737751cbde7b38a0d62ba9df9d7f` med OPEN/UPDATE, route withdrawal/recovery, ICMP-fasprober och oberoende routingtabell-replay. Kvarvarande begränsningar finns i denna fil och `docs/PROTOCOL_ARCHITECTURE.md`. P1 förblir IN_PROGRESS. Detta godkänner inte merge eller fasövergång.
 
 ### Mål och utgångsläge
 
@@ -198,7 +198,7 @@ Stoppa berörd förändring vid risk för dataförlust, säkerhetsregression, fa
 - `sim/protocol_contracts.py` äger adapterkontrakt, globalt exklusivt NED/INI-ägarskap, beroende-DAG och kapabilitetsmetadata. Även inaktiva registreringar ska valideras för felaktiga deklarationer, oregistrerade beroenden och cykler.
 - `sim/protocol_projection.py` äger isolerad produktprojektion, frysta källorakel, strikt typjämförelse, oföränderliga gamla effekter och misslyckande vid otillåten mutation. Den får inte importera några protokollspecifika INET-adaptrar eller produktens konkreta register.
 - `sim/binding_registry.py` deklarerar endast konkreta versionerade produktadaptrar och behåller den befintliga bakåtkompatibla ingången. Nya funktioner kräver ägda `network.*@version`-fakta, verklig native-motorbevisning, negativa tester, uppdaterad källproveniens, offlinepaket och CI.
-- Viktiga framtida familjer som ytterligare IPv6-funktioner, utbyggd DHCP, NAT/ACL, QoS och WLAN får tillkomma enligt detta enda produktflöde. DNS A/UDP har native-evidens på den dokumenterade revisionen. eBGPv4-arbetet i aktuell PR saknar ännu exact-head native-bevis. Förteckningen är en prioriteringsriktning, inte ett påstående om fullständigt protokollstöd.
+- Viktiga framtida familjer som ytterligare IPv6-funktioner, utbyggd DHCP, NAT/ACL, QoS och WLAN får tillkomma enligt detta enda produktflöde. DNS A/UDP och den avgränsade eBGPv4-profilen har native-evidens på sina dokumenterade revisioner. Detta påstår inte generell DNS- eller BGP-konformitet. Förteckningen är en prioriteringsriktning, inte ett påstående om fullständigt protokollstöd.
 
 Konkret modulkontrakt och tilläggsprocess: `docs/PROTOCOL_ARCHITECTURE.md`.
 
@@ -428,7 +428,7 @@ Detta gäller Codex exekveringsmiljö. Det ändrar inte Sim-produktens retention
 
 **P2 (PÅGÅR, avgränsade IPv6/NDP-, RA/SLAAC- och DHCPv6-profiler):** första prioriterade större protokollfamiljen IPv6/ICMPv6/NDP genom samma neutral v3/fakta/adapter/EngineIR/native-motor som befintlig produkt. Nytt protokoll får inte innehålla egen Python-paketsimulering, andra tidsmotorer eller gissade konfigurationer. Kräver positiva och negativa native-evidensfall med observerat beteende, inte endast `ENGINE_TESTED`.
 
-**P3 (formellt VÄNTAR):** DNS A/UDP-källadapterns positiva A- och NXDOMAIN-fall passerade pinned INET och oberoende raw-PCAP-replay på produktkod-HEAD `173399b5f8180d6ea9fbd9334d3d119021bca356`. Den begränsade eBGPv4-adaptern är vald och byggs som ett avgränsat arkitekturprov inom den aktiva P1-PR:n; den har ännu inget native-stödspåstående och markeras inte som fasövergång. Om exact-head native-grind och replay passerar täcks endast den direkta två-AS-/30-profilen med ett anslutet prefix per router samt route withdrawal/recovery. iBGP, policyfilter, multipath, redistribution, alternativ failoverväg, IPv6/MP-BGP och generell BGP/RFC-konformitet ingår inte. **P4 (VÄNTAR):** skalning, säkerhet och robust kostnadsfri icke-kommersiell leverans. Kommersiell licens-/distributionsutbyggnad är inte planerad.
+**P3 (formellt VÄNTAR):** DNS A/UDP-källadapterns positiva A- och NXDOMAIN-fall passerade pinned INET och oberoende raw-PCAP-replay på produktkod-HEAD `173399b5f8180d6ea9fbd9334d3d119021bca356`. eBGPv4-adapterns begränsade två-AS-/30-profil med ett anslutet prefix per router har separat native-stödbevis på `5c5e3db618b7737751cbde7b38a0d62ba9df9d7f`, inklusive route withdrawal/recovery och oberoende replay. Profilen kräver router-ID lika med lokal peer-interfaceadress i INET 4.7.0 och skilda peer-återförsökstimers. iBGP, policyfilter, multipath, redistribution, alternativ failoverväg, IPv6/MP-BGP och generell BGP/RFC-konformitet ingår inte. Verifieringen startar inte P3 och ändrar inte fasstatus. **P4 (VÄNTAR):** skalning, säkerhet och robust kostnadsfri icke-kommersiell leverans. Kommersiell licens-/distributionsutbyggnad är inte planerad.
 
 **Vid varje uppdragsstart:** kontrollera `main`-HEAD, alla öppna PR, aktuell statusfil, workflow-villkor, check-jobbs verkliga exekvering, exit-kriterier och blockerare. **Vid varje övergång:** uppdatera enbart den kanoniska statusfilen + tillämpliga referenser i samma PR; anteckna testade SHA och länkar; lämna en enda nästa huvudåtgärd. G0–G6 och import-Fas A/B/C är separata kvalitets-/produktgrindar, inte dagens aktuella arbetsfas.
 

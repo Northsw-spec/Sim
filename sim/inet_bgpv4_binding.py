@@ -233,6 +233,12 @@ def _model(document: Mapping[str, Any], plan: EngineIR) -> list[dict[str, Any]]:
                 or peer["localAddress"] != item["peerAddress"]
                 or peer["asNumber"] == item["asNumber"]):
             raise DocumentError("INVALID_BGP_BINDING", "BGP peer facts must describe one reciprocal eBGP session")
+        if (_seconds(item["timers"]["connectRetryTime"], "connectRetryTime")
+                == _seconds(peer["timers"]["connectRetryTime"], "connectRetryTime")):
+            raise DocumentError(
+                "UNSUPPORTED_BGP_PROFILE",
+                "INET 4.7.0 eBGP peers require distinct connectRetryTime values to avoid simultaneous active opens",
+            )
         advertised = ipaddress.IPv4Network(item["advertisedNetwork"])
         for address_fact in document["facts"]:
             if _key(address_fact) != IPV4_KIND:

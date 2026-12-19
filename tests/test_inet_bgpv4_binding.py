@@ -112,6 +112,13 @@ class BgpV4BindingTests(unittest.TestCase):
             self.compile(source)
 
         source = bgp_direct_pair_document()
+        facts_by_id = {item["id"]: item for item in source["facts"]}
+        facts_by_id["bgp-router-a"]["data"]["connectRetryTime"] = "3s"
+        facts_by_id["bgp-router-b"]["data"]["connectRetryTime"] = "3000ms"
+        with self.assertRaisesRegex(DocumentError, "distinct connectRetryTime values"):
+            self.compile(source)
+
+        source = bgp_direct_pair_document()
         fact = next(item for item in source["facts"] if item["id"] == "bgp-router-a")
         fact["data"]["routerId"] = "1.1.1.1"
         with self.assertRaisesRegex(DocumentError, "BGP Identifier from the peer-interface"):

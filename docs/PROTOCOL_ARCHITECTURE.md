@@ -346,8 +346,11 @@ påstående att alla kombinationer fungerar.
 
 Nedan finns områden med begränsat eller framtida stöd. Registrerad källkod
 eller ett NED-namn är inte ett påstående om native verifiering. DNS A/UDP
-har en separat native-verifierad revision. eBGPv4-källadaptern och dess
-proof-harness finns i PR #6 och inväntar exact-head native-bevis.
+har en separat native-verifierad revision. Den avgränsade eBGPv4-profilen
+passerade native-grind och oberoende replay på produktkod-HEAD
+`5c5e3db618b7737751cbde7b38a0d62ba9df9d7f`. En efterföljande fail-closed
+validering av peer-timers har en riktad regression. Aktuell exact-head-status
+finns i [PR #6 live-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks).
 
 | Produktområde | Nödvändigt arkitekturarbete | Särskilt viktigt bevis |
 |---|---|---|
@@ -356,7 +359,7 @@ proof-harness finns i PR #6 och inväntar exact-head native-bevis.
 | DNS | `dns-server@2` och `dns-query@1`, A-post med positivt svar eller NXDOMAIN på en direkt Ethernet-/IPv4-länk | Exact-HEAD native A- och NXDOMAIN-fall med kontrollerad råpaketreplay; recursion, cache, andra posttyper och TCP fallback ingår inte |
 | ARP/NDP | Exponerade men inte fabricerade cache-/neighbor-observationer | Faktiska cachetillstånd, broadcast/unicast och timeouts |
 | OSPFv2/v3 utökat | Flera områden, redistribution, adjacens, kostnader | Negativa adjacensfall och omkonvergens |
-| BGPv4 @1, proof pending i PR #6 | Exakt två direktanslutna eBGP-routrar på Ethernet-/30, ett explicit anslutet prefix per router, unika router-ID:n samt typade AS-nummer och timers | Exact-head native OPEN/UPDATE, ICMP före/under/efter peer-länkbortfall, route install/withdraw/reinstall och oberoende replay av INET-routingtabell. iBGP, policyfilter, multipath, redistribution, alternativ failoverväg och IPv6/MP-BGP ingår inte |
+| BGPv4 @1, bounded native-profil | Exakt två direktanslutna eBGP-routrar på Ethernet-/30, ett explicit anslutet prefix per router och typade AS-nummer, router-ID:n och timers. INET 4.7.0 kräver router-ID lika med lokal peer-interfaceadress. Peers måste ha olika `connectRetryTime`-värden. | Native OPEN/UPDATE, ICMP före/under/efter peer-länkbortfall, route install/withdraw/reinstall och oberoende replay av INET-routingtabell passerade på `5c5e3db`. Aktuell exact-head CI finns i PR-checkarna. iBGP, policyfilter, multipath, redistribution, alternativ failoverväg, IPv6/MP-BGP och generell RFC-konformitet ingår inte |
 | L2, VLAN, STP, LACP | Dynamiska trunks, loopar, aggregat, MAC-tabeller | Fysiska porttillstånd, broadcastkontroll och loopskydd |
 | NAT/PAT och ACL | Typed match/order/actions, protokollriktning och state | Paket före/efter översättning, blockerade flöden |
 | QoS och köer | Klassificering, scheduler, shaping, ködimensioner | Observerad fördröjning, drop och fairness |

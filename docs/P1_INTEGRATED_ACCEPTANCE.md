@@ -1,5 +1,24 @@
 > Historisk evidens per angiven revision. Äldre Soak-resultat och grindar gäller inte aktuell styrning. Se CURRENT_PHASE.md för nuvarande status.
 
+## Versionsbunden eBGPv4-profil
+
+I Draft PR #6 har en avgränsad `network.routing.bgpv4.instance@1`-adapter
+verifierats med pinned INET 4.7.0 på produktkod-HEAD
+`5c5e3db618b7737751cbde7b38a0d62ba9df9d7f`. Det native route-cycle-provet
+använde två direktlänkade routrar på Ethernet-/30, ett anslutet annonserat
+IPv4-prefix per router, OPEN/UPDATE-observationer, ICMP-prober före/under/efter
+peer-länkavbrott samt oberoende replay av den hashbundna routingtabellen.
+Observerad route installerades, drogs tillbaka och installerades igen.
+
+En efterföljande källvalidering avvisar lika `connectRetryTime`-värden mellan
+peers, eftersom INET 4.7.0 kan kollidera vid samtidiga aktiva återförsök.
+Denna ändring har en riktad negativ regression. Det senaste exact-head-resultatet
+ska kontrolleras i [PR #6-checkarna](https://github.com/Northsw-spec/Sim/pull/6/checks).
+Adaptern kräver också att typat `routerId` matchar lokal peer-interfaceadress,
+vilket följer INET 4.7.0:s IPv4 OPEN-identifierare. iBGP, policyfilter,
+multipath, redistribution, alternativ failoverväg, IPv6/MP-BGP och generell
+BGP/RFC-konformitet ingår inte. Detta ändrar inte P1/P2-status och godkänner inte merge.
+
 # P1 – integrerad acceptans
 
 ## Aktiv bedömning efter native-root- och compile-manifest-korrigering
