@@ -15,12 +15,14 @@
     "network.layer2.stp.instance@1",
     "network.layer2.vlan.policy@1",
     "network.routing.bgpv4.instance@1",
-    "network.routing.ripv2.instance@1",
-    "network.routing.ripv2.interface@1",
     "network.routing.ospfv2.area@1",
     "network.routing.ospfv2.instance@1",
     "network.routing.ospfv2.instance@2",
     "network.routing.ospfv2.interface@1",
+    "network.routing.ospfv3.instance@1",
+    "network.routing.ospfv3.interface@1",
+    "network.routing.ripv2.instance@1",
+    "network.routing.ripv2.interface@1",
     "network.service.dhcp-client@3",
     "network.service.dhcp-server@3",
     "network.service.dhcpv6-information-client@1",
@@ -42,7 +44,6 @@
   "proofSourceSuiteIds": [
     "v3-bgp-evidence",
     "v3-compound-evidence",
-    "v3-ripv2-evidence",
     "v3-dhcp-product-evidence",
     "v3-dhcpv6-evidence",
     "v3-dns-evidence",
@@ -50,7 +51,9 @@
     "v3-ipv6-evidence",
     "v3-mixed-evidence",
     "v3-multiapp-evidence",
+    "v3-ospfv3-evidence",
     "v3-ppp-evidence",
+    "v3-ripv2-evidence",
     "v3-tcp-evidence",
     "v3-udp-evidence",
     "v3-wlan-infrastructure-evidence"
@@ -102,6 +105,220 @@
         "typed-v3-ospfv2-nested-routers",
         "typed-v3-ospfv2-area-mismatch"
       ]
+    },
+    {
+      "id": "v3-ospfv3-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": [
+        "typed-v3-ospfv3-route"
+      ],
+      "requiredNegativeIds": [
+        "typed-v3-ospfv3-area-mismatch"
+      ],
+      "allCaseIds": [
+        "typed-v3-ospfv3-route",
+        "typed-v3-ospfv3-area-mismatch"
+      ],
+      "requiredSourceByCase": {
+        "typed-v3-ospfv3-route": {
+          "documentId": "typed-v3-ospfv3-route",
+          "seed": 2718,
+          "simTimeLimit": "24s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.ospfv3.instance",
+              "kindVersion": 1,
+              "ownerId": "router-a",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ospfv3.instance",
+              "kindVersion": 1,
+              "ownerId": "router-b",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ospfv3.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ospfv3.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-eth1",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ospfv3.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ospfv3.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-eth1",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-host-a-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-eth1",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-eth1",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-host-b-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.static-route",
+              "kindVersion": 1,
+              "ownerId": "host-a",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.static-route",
+              "kindVersion": 1,
+              "ownerId": "host-b",
+              "count": 1
+            },
+            {
+              "kind": "network.traffic.icmpv6",
+              "kindVersion": 1,
+              "ownerId": "host-a",
+              "count": 1
+            }
+          ],
+          "events": []
+        },
+        "typed-v3-ospfv3-area-mismatch": {
+          "documentId": "typed-v3-ospfv3-area-mismatch",
+          "seed": 2718,
+          "simTimeLimit": "24s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.ospfv3.instance",
+              "kindVersion": 1,
+              "ownerId": "router-a",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ospfv3.instance",
+              "kindVersion": 1,
+              "ownerId": "router-b",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ospfv3.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ospfv3.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-eth1",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ospfv3.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ospfv3.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-eth1",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-host-a-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-eth1",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-eth1",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-host-b-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.static-route",
+              "kindVersion": 1,
+              "ownerId": "host-a",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.static-route",
+              "kindVersion": 1,
+              "ownerId": "host-b",
+              "count": 1
+            },
+            {
+              "kind": "network.traffic.icmpv6",
+              "kindVersion": 1,
+              "ownerId": "host-a",
+              "count": 1
+            }
+          ],
+          "events": []
+        }
+      }
     },
     {
       "id": "v3-rstp-evidence",
@@ -787,8 +1004,12 @@
       "report": "suite-report.json",
       "format": "results",
       "expectedCases": 1,
-      "requiredCaseIds": ["typed-v3-bgpv4-direct-ebgp-route-cycle"],
-      "allCaseIds": ["typed-v3-bgpv4-direct-ebgp-route-cycle"],
+      "requiredCaseIds": [
+        "typed-v3-bgpv4-direct-ebgp-route-cycle"
+      ],
+      "allCaseIds": [
+        "typed-v3-bgpv4-direct-ebgp-route-cycle"
+      ],
       "requiredSourceByCase": {
         "typed-v3-bgpv4-direct-ebgp-route-cycle": {
           "documentId": "typed-v3-bgpv4-direct-ebgp-route-cycle",

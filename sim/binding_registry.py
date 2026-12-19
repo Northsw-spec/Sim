@@ -41,6 +41,12 @@ from .inet_ospfv2_binding import (BINDING_ID as OSPF_BINDING_ID,
                                 COMPOSITION_GUARDS as OSPF_COMPOSITION_GUARDS,
                                 project_v3_ospfv2_to_ir,
                                 source_ospfv2_ini_contract)
+from .inet_ospfv3_binding import (
+    BINDING_ID as OSPFV3_BINDING_ID, KINDS as OSPFV3_KINDS,
+    ROUTER as OSPFV3_ROUTER, ROUTING_CONFIG as OSPFV3_ROUTING_CONFIG,
+    INTERFACE_CONFIG as OSPFV3_INTERFACE_CONFIG, CHECKSUM_MODE as OSPFV3_CHECKSUM_MODE,
+    project_v3_ospfv3_to_ir, source_ospfv3_ini_contract,
+)
 from .inet_stp_binding import (BINDING_ID as STP_BINDING_ID,
                                project_v3_stp_to_ir, source_stp_node_contract)
 from .inet_vlan_binding import (BINDING_ID as VLAN_BINDING_ID,
@@ -246,6 +252,18 @@ GRAPH_BINDINGS = (
         allowed_setting_scopes=frozenset({"pattern"}),
         allowed_setting_patterns=frozenset({"**"}),
         composition_guards=OSPF_COMPOSITION_GUARDS,
+    ),
+    GraphBindingContract(
+        id=OSPFV3_BINDING_ID, inet_version=INET_VERSION,
+        kinds=OSPFV3_KINDS, renderer=project_v3_ospfv3_to_ir,
+        requires=frozenset({IPV6_BINDING_ID}),
+        setting_claims=frozenset({OSPFV3_ROUTING_CONFIG, OSPFV3_INTERFACE_CONFIG,
+                                  OSPFV3_CHECKSUM_MODE}),
+        setting_source_contract=source_ospfv3_ini_contract,
+        allowed_setting_scopes=frozenset({"module"}),
+        allowed_setting_node_types=frozenset({OSPFV3_ROUTER}),
+        module_targets_must_own_facts=True,
+        activation_node_types=frozenset({OSPFV3_ROUTER}),
     ),
     GraphBindingContract(
         id=STP_BINDING_ID, inet_version=INET_VERSION,

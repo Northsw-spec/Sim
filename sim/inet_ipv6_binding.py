@@ -20,6 +20,9 @@ BINDING_ID = "inet-4.7.0-ipv6-onlink-v1"
 CONFIGURATOR = "inet.networklayer.configurator.ipv6.Ipv6NetworkConfigurator"
 HOST = "inet.node.inet.StandardHost"
 ROUTER = "inet.node.inet.Router"
+OSPFV3_ROUTER = "inet.node.ospfv3.Ospfv3Router"
+IPV6_ROUTER_TYPES = frozenset({ROUTER, OSPFV3_ROUTER})
+IPV6_ENDPOINT_TYPES = frozenset({HOST, *IPV6_ROUTER_TYPES})
 KIND = "network.ipv6.address"
 POLICY = {
     "assignAddresses": True, "assignAddressesToHosts": True,
@@ -40,9 +43,9 @@ def _profile(document: Mapping[str, Any], plan: EngineIR, inventory: Mapping[str
     nodes = {n.identity: n for n in plan.nodes}
     elements = {e["id"]: e for e in document["elements"]}
     ports = {e["id"]: e for e in document["elements"] if e["kind"] == "network.interface"}
-    if any(n.ned_type not in {HOST, ROUTER, CONFIGURATOR,
+    if any(n.ned_type not in IPV6_ENDPOINT_TYPES | {CONFIGURATOR,
             "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator"} for n in plan.nodes):
-        raise DocumentError("NOT_SEMANTICALLY_BOUND", "IPv6 profile supports only hosts, routers and configurators")
+        raise DocumentError("NOT_SEMANTICALLY_BOUND", "IPv6 profile supports only registered hosts, routers and configurators")
     addresses = {}
     used = set()
     for fact in facts:
@@ -51,8 +54,8 @@ def _profile(document: Mapping[str, Any], plan: EngineIR, inventory: Mapping[str
             raise DocumentError("NOT_SEMANTICALLY_BOUND", "IPv6 needs an enabled interface")
         host = nodes.get(port["parentId"])
         props = port["properties"]
-        if host is None or host.ned_type not in {HOST, ROUTER} or props["mediaKind"] != "network.ethernet":
-            raise DocumentError("NOT_SEMANTICALLY_BOUND", "IPv6 profile requires Ethernet StandardHost or Router")
+        if host is None or host.ned_type not in IPV6_ENDPOINT_TYPES or props["mediaKind"] != "network.ethernet":
+            raise DocumentError("NOT_SEMANTICALLY_BOUND", "IPv6 profile requires a registered Ethernet host or router")
         binding = props["binding"]
         contract = resolve_port(host.ned_type, binding.get("gate"), "network.ethernet", inventory)
         index = binding.get("index")
@@ -99,7 +102,7 @@ def _profile(document: Mapping[str, Any], plan: EngineIR, inventory: Mapping[str
         destination = ipaddress.IPv6Network(fact["data"]["destination"], strict=True)
         gateway = ipaddress.IPv6Address(fact["data"]["nextHop"])
         connected = ipaddress.IPv6Network((addresses[port][2], 64), strict=False)
-        if (gateway != peer_address or nodes[peer_host].ned_type != ROUTER
+        if (gateway != peer_address or nodes[peer_host].ned_type not in IPV6_ROUTER_TYPES
                 or destination.network_address.is_multicast or destination.network_address.is_link_local
                 or destination == connected or (owner, destination) in destinations):
             raise DocumentError("INVALID_IPV6_PROFILE",
@@ -107,7 +110,7 @@ def _profile(document: Mapping[str, Any], plan: EngineIR, inventory: Mapping[str
         destinations.add((owner, destination))
         routes.append((owner, addresses[port][1], destination, gateway, fact["data"].get("metric")))
     _guard(plan, config, {value[0] for value in addresses.values()})
-    routers = {n.identity for n in plan.nodes if n.ned_type == ROUTER}
+    routers = {n.identity for n in plan.nodes if n.ned_type in IPV6_ROUTER_TYPES}
     return config.identity, plan.resolved_ned_names()[2][config.identity], addresses, routes, routers
 
 
@@ -168,8 +171,10 @@ def source_ipv6_ini_contract(document: Mapping[str, Any], plan: EngineIR,
     settings.append(EngineSetting("module", "config", {
         "type": "xml", "value": ET.tostring(root, encoding="unicode", short_empty_elements=True),
     }, module_id=config_id))
+    nodes = {node.identity: node for node in plan.nodes}
     settings.extend(EngineSetting("module", "hasIpv6", True, module_id=host)
-                    for host in sorted({v[0] for v in addresses.values()}))
+                    for host in sorted({v[0] for v in addresses.values()})
+                    if nodes[host].ned_type != OSPFV3_ROUTER)
     settings.extend(EngineSetting("module", "ipv6.configurator.networkConfiguratorModule",
                                   path, module_id=host)
                     for host in sorted({v[0] for v in addresses.values()}))
@@ -206,8 +211,10 @@ def project_v3_ipv6_to_ir(document: dict[str, Any], plan: EngineIR,
     additions.append(EngineSetting("module", "config", {
         "type": "xml", "value": ET.tostring(xml, encoding="unicode", short_empty_elements=True),
     }, module_id=config_id))
+    nodes = {node.identity: node for node in plan.nodes}
     for host in sorted(set(row[0] for row in addresses.values())):
-        additions.append(EngineSetting("module", "hasIpv6", True, module_id=host))
+        if nodes[host].ned_type != OSPFV3_ROUTER:
+            additions.append(EngineSetting("module", "hasIpv6", True, module_id=host))
     for host in sorted(set(row[0] for row in addresses.values())):
         additions.append(EngineSetting("module", "ipv6.configurator.networkConfiguratorModule",
                                        path, module_id=host))

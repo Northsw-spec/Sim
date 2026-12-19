@@ -29,6 +29,7 @@ from tools.typed_v3_dhcp_product_fixture import (
     typed_v3_dhcp_dual_t1_document,
 )
 from tools.typed_v3_tcp_fixture import typed_tcp_vlan_document
+from tools.typed_v3_ospfv3_fixture import ospfv3_document
 from tools.typed_v3_fault_fixture import (
     timed_link_failure_document, direct_link_document, parallel_link_document,
     high_volume_direct_link_document, high_volume_direct_link_expectations,
@@ -48,13 +49,23 @@ class EngineProofCoverageContracts(unittest.TestCase):
         suites = validate_contract(MANIFEST)
         # Requiring named protocol suites is a stronger invariant than
         # freezing the count when capabilities expand.
-        self.assertEqual(len(suites), 22)
+        self.assertEqual(len(suites), 23)
         dns = next(x for x in suites if x["id"] == "v3-dns-evidence")
         self.assertEqual(dns["expectedCases"], 2)
         self.assertEqual(dns["requiredCaseIds"], ["dns-a-positive"])
         self.assertEqual(dns["requiredNegativeIds"], ["dns-a-nxdomain"])
         self.assertEqual(dns["allCaseIds"], ["dns-a-positive", "dns-a-nxdomain"])
         self.assertIn("v3-dns-evidence", MANIFEST["proofSourceSuiteIds"])
+        ospfv3 = next(x for x in suites if x["id"] == "v3-ospfv3-evidence")
+        self.assertEqual(ospfv3["expectedCases"], 2)
+        self.assertEqual(ospfv3["requiredCaseIds"], ["typed-v3-ospfv3-route"])
+        self.assertEqual(ospfv3["requiredNegativeIds"], ["typed-v3-ospfv3-area-mismatch"])
+        self.assertEqual(
+            {"network.routing.ospfv3.instance@1", "network.routing.ospfv3.interface@1"}
+            & set(MANIFEST["requiredBoundFactKinds"]),
+            {"network.routing.ospfv3.instance@1", "network.routing.ospfv3.interface@1"},
+        )
+        self.assertIn("v3-ospfv3-evidence", MANIFEST["proofSourceSuiteIds"])
         self.assertEqual(
             ["network.service.dns-server@2", "network.traffic.dns-query@1"],
             sorted(kind for kind in MANIFEST["requiredBoundFactKinds"]
@@ -808,8 +819,8 @@ class EngineProofCoverageContracts(unittest.TestCase):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 120)
-        self.assertEqual(len(MANIFEST["suites"]), 22)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 122)
+        self.assertEqual(len(MANIFEST["suites"]), 23)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):
                 expected = suite["allCaseIds"]
@@ -1071,6 +1082,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
             dns_document(),
             bgp_direct_pair_document(),
             ripv2_direct_pair_document(),
+            ospfv3_document(),
         )
         observed = set()
         for doc in documents:

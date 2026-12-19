@@ -38,9 +38,11 @@ independent replay before status is upgraded.
 ## Required CI acceptance
 
 The current source contract registers
-**35 executable fact kinds**, **22 source-owned suites** and
-**120 mandatory native cases**. These numbers define required evidence and
-do not certify an unverified revision. Each suite has named case identities,
+**37 executable fact kinds**, **23 source-owned suites** and
+**122 mandatory native cases**. The two OSPFv3 @1 cases are newly registered
+release requirements. Their native evidence remains pending on PR #7's
+updated exact HEAD. These numbers define required evidence and do not certify
+an unverified revision. Each suite has named case identities,
 an original source document, reproducible native output and an
 independent verification report. The authoritative numbers and
 identities are machine-readable in the manifest, not inferred from

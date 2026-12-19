@@ -644,6 +644,26 @@
       },
       "roles": {}
     },
+    "network.routing.ospfv3.instance@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["processId", "routerId"],
+      "fields": {
+        "processId": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "routerId": {"type": "ipv4"}
+      },
+      "roles": {}
+    },
+    "network.routing.ospfv3.interface@1": {
+      "ownerKinds": ["network.interface"],
+      "required": ["areaId", "networkType", "routerPriority", "cost"],
+      "fields": {
+        "areaId": {"type": "ipv4"},
+        "networkType": {"type": "string", "enum": ["broadcast"]},
+        "routerPriority": {"type": "integer", "minimum": 0, "maximum": 255},
+        "cost": {"type": "integer", "minimum": 1, "maximum": 65535}
+      },
+      "roles": {}
+    },
     "network.service.udp-echo@1": {
       "ownerKinds": [
         "network.device"
