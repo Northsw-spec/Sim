@@ -15,6 +15,10 @@ portar med explicit gateindex och IPv4-adress.
 
 Adaptern äger `Router.hasRip` samt samtliga `rip.*`-parametrar, inklusive
 RIPv2-läge, UDP-port 520 och den fullständiga `ripConfig`-XML-konfigurationen.
+Interface-selektorerna skrivs med INETs indexerade NED-namn, till exempel
+`eth[1]`. INET matchar dessa mot modulnamnet för nätverksgränssnittet; det
+visningsnamn som visas som `eth1` matchar inte den selektorn och skulle lämna
+RIP avstängt på porten.
 Källoraklet bygger förväntade settings separat från renderaren. IPv4-adaptern
 förblir en uttrycklig förutsättning. Den gemensamma kompilatorn och INI-
 renderaren får ingen RIP-gren.

@@ -34,8 +34,14 @@ class RipV2BindingTests(unittest.TestCase):
         self.assertIn(
             'mode=\\"SplitHorizonPoisonedReverse\\"', generated.ini_source,
         )
-        self.assertIn('names=\\"eth1\\" metric=\\"1\\" mode=\\"SplitHorizonPoisonedReverse\\"',
+        self.assertIn('names=\\"eth[1]\\" metric=\\"1\\" mode=\\"SplitHorizonPoisonedReverse\\"',
                       generated.ini_source)
+        rip_configs = "\\n".join(
+            line for line in generated.ini_source.splitlines()
+            if ".rip.ripConfig =" in line
+        )
+        self.assertEqual(rip_configs.count(".rip.ripConfig ="), 2)
+        self.assertNotIn('names=\\"eth1\\"', rip_configs)
         self.assertNotIn("inet.node.rip.RipRouter", generated.ned_source)
         binding = next(item for item in describe_graph_capabilities()
                        if item["id"] == "inet-4.7.0-ripv2-direct-router-pair-v1")

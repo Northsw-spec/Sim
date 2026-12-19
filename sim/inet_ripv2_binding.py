@@ -286,7 +286,11 @@ def _profile(document: Mapping[str, Any], plan: EngineIR,
             binding = port["properties"]["binding"]
             interfaces.append({
                 "port": port["id"],
-                "name": "eth" + str(binding["index"]),
+                # INET's Rip adapter uses InterfaceMatcher against the NED
+                # module full name (eth[0]), not NetworkInterface's display
+                # name (eth0). A bare eth0 selector silently leaves Rip's
+                # interface mode at NO_RIP.
+                "name": "eth[" + str(binding["index"]) + "]",
                 "metric": policy_by_port[port["id"]]["metric"],
                 "mode": policy_by_port[port["id"]]["mode"],
             })
