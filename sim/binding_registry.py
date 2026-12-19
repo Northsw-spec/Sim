@@ -61,6 +61,7 @@ from .inet_ospfv3_binding import (
     project_v3_ospfv3_to_ir, source_ospfv3_ini_contract,
 )
 from . import inet_gptp_binding as gptp
+from . import inet_mrp_binding as mrp
 from .inet_stp_binding import (BINDING_ID as STP_BINDING_ID,
                                project_v3_stp_to_ir, source_stp_node_contract)
 from .inet_vlan_binding import (BINDING_ID as VLAN_BINDING_ID,
@@ -350,6 +351,17 @@ GRAPH_BINDINGS = (
         setting_prefixes=frozenset({"gptp."}),
         setting_source_contract=gptp.source_settings,
         allowed_setting_scopes=frozenset({"module", "global"}),
+    ),
+    GraphBindingContract(
+        id=mrp.BINDING_ID, inet_version=INET_VERSION,
+        kinds=frozenset({mrp.KIND + "@1"}), renderer=mrp.project,
+        node_parameter_claims=frozenset({"hasMrp"}),
+        node_source_contract=mrp.source_nodes,
+        setting_prefixes=frozenset({"mrp."}),
+        setting_source_contract=mrp.source_settings,
+        allowed_setting_scopes=frozenset({"module"}),
+        allowed_setting_node_types=frozenset({mrp.SWITCH}),
+        module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
         id=STP_BINDING_ID, inet_version=INET_VERSION,

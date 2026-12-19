@@ -432,6 +432,69 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     });
   }
 
+  function mrpEditor(box,source){
+    const kind="network.layer2.mrp";
+    const member=f=>f.kind===kind&&f.kindVersion===1;
+    const doc=state.document;
+    const instances=doc.facts.filter(member);
+    const manager=instances.find(f=>f.data.manager);
+    const panel=document.createElement("fieldset");
+    const title=document.createElement("legend");
+    title.textContent="MRP · redundant Ethernet-ring";
+    panel.append(title);box.append(panel);
+    if(manager)paragraph(panel,"Nuvarande ringansvarig är "+manager.ownerId+".");
+    paragraph(panel,"Välj 3–50 switchar i en sluten ring. När du sparar blir "+source.id+
+      " ringansvarig. Övriga valda switchar blir klienter.");
+    const domain=document.createElement("input");
+    domain.type="number";domain.min="1";domain.max="65535";domain.required=true;
+    domain.value=String(manager?.data.domain??1);
+    const profile=document.createElement("select");
+    for(const ms of [10,30,200,500])profile.add(new Option(ms+" ms",String(ms)));
+    profile.value=String(manager?.data.recoveryMs??200);
+    for(const [name,field] of [["Domän",domain],["Återställningsprofil",profile]]){
+      const label=document.createElement("label");
+      label.append(name,field);panel.append(label);
+    }
+    const choices=[];
+    for(const node of doc.elements){
+      if(node.kind!=="network.device"||node.properties.binding?.nedType!=="inet.node.ethernet.EthernetSwitch")continue;
+      const label=document.createElement("label");
+      const input=document.createElement("input");
+      input.type="checkbox";input.disabled=node.id===source.id;
+      input.checked=input.disabled||!instances.length||instances.some(f=>f.ownerId===node.id);
+      label.append(input," "+(node.properties.label||node.id)+(input.disabled?" (MRM)":""));
+      panel.append(label,document.createElement("br"));
+      choices.push([node.id,input]);
+    }
+    action(panel,"Spara MRP-ring",()=>{
+      if(!domain.reportValidity())return;
+      const selected=new Set(choices.filter(([,input])=>input.checked).map(([id])=>id));
+      if(selected.size<3||selected.size>50)throw Error("Välj 3–50 switchar.");
+      return changeSource(d=>{
+        if(d.facts.some(f=>f.kind==="network.layer2.stp.instance"&&selected.has(f.ownerId)))
+          throw Error("STP och MRP kan inte styra samma switch.");
+        const type="inet.linklayer.configurator.common.L2NetworkConfigurator";
+        const configs=d.elements.filter(e=>e.properties?.binding?.nedType===type);
+        if(configs.length>1||configs.some(e=>e.properties.binding.nedName!=="l2NetworkConfigurator"))
+          throw Error("MRP kräver en enda L2-konfigurator med namnet l2NetworkConfigurator.");
+        if(!configs.length)d.elements.push({id:"l2-"+crypto.randomUUID().replaceAll("-",""),
+          kind:"network.device",properties:{binding:{engine:"inet",nedType:type,
+            nedName:"l2NetworkConfigurator",gateSizes:{},parameters:{}}}});
+        const previous=new Map(d.facts.filter(member).map(f=>[f.ownerId,f]));
+        d.facts=d.facts.filter(f=>!member(f));
+        for(const ownerId of selected){
+          const fact=previous.get(ownerId)??{id:"mrp-"+crypto.randomUUID().replaceAll("-",""),
+            kind,kindVersion:1,ownerId,references:[]};
+          fact.data={manager:ownerId===source.id,domain:domain.valueAsNumber,recoveryMs:Number(profile.value)};
+          d.facts.push(fact);
+        }
+      });
+    });
+    if(instances.length)action(panel,"Ta bort hela MRP-ringen",()=>changeSource(d=>{
+      d.facts=d.facts.filter(f=>!member(f));
+    }));
+  }
+
   function timingTreeEditor(box,source){
     const kind="network.layer2.gptp";
     const member=f=>f.kind===kind&&f.kindVersion===1;
@@ -642,6 +705,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     });
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.ethernet.EthernetSwitch"){
       spanningTreeEditor(box,source);
+      mrpEditor(box,source);
       timingTreeEditor(box,source);
     }
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.inet.StandardHost")

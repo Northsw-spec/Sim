@@ -668,6 +668,16 @@
       "fields": {"grandmaster": {"type": "boolean"}},
       "roles": {}
     },
+    "network.layer2.mrp@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["manager", "domain", "recoveryMs"],
+      "fields": {
+        "manager": {"type": "boolean"},
+        "domain": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "recoveryMs": {"type": "integer", "minimum": 10, "maximum": 500}
+      },
+      "roles": {}
+    },
     "network.layer2.stp.instance@1": {
       "ownerKinds": [
         "network.device"

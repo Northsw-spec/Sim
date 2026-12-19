@@ -16,6 +16,7 @@
     "network.ipv6.slaac-client@1",
     "network.ipv6.static-route@1",
     "network.layer2.gptp@1",
+    "network.layer2.mrp@1",
     "network.layer2.stp.instance@1",
     "network.layer2.vlan.policy@1",
     "network.nat.ipv4.static-map@1",
@@ -683,7 +684,7 @@
       "id": "v3-mixed-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 12,
+      "expectedCases": 13,
       "requiredNegativeIds": [
         "ospf-icmp-area-mismatch",
         "vlan-rstp-icmp-bad-tag"
@@ -693,6 +694,7 @@
         "pim-sm-transit",
         "ripng-transit",
         "eigrp-transit",
+        "mrp-ring",
         "igmpv2-membership",
         "gptp-chain",
         "ospf-instance-v2-icmp-positive",
@@ -703,6 +705,7 @@
         "pim-sm-transit",
         "ripng-transit",
         "eigrp-transit",
+        "mrp-ring",
         "igmpv2-membership",
         "gptp-chain",
         "ospf-icmp-positive",
