@@ -52,5 +52,6 @@ till `NoRIP`. Oberoende replay jämför den verkliga INET-routingtabellens
 installerade rutten vid pingstart respektive dess frånvaro.
 
 Adapterregistrering och genererad INI är inte bevis för protokollbeteende.
-Exakt-head-resultat och eventuella kvarstående begränsningar redovisas i
-`docs/CURRENT_PHASE.md` och `docs/ENGINE_PROOF_COVERAGE.md`.
+Aktuellt exact-head-resultat redovisas i live [PR #6](https://github.com/Northsw-spec/Sim/pull/6)
+och dess checkar. Den här profilen och `docs/ENGINE_PROOF_COVERAGE.md`
+definierar adaptergränsen. `docs/CURRENT_PHASE.md` styr fasstatus och ägarskap.

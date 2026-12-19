@@ -7,10 +7,11 @@ from tools.typed_v3_bgp_fixture import bgp_direct_pair_document
 
 
 def ripv2_direct_pair_document(*, disable_router_a_peer: bool = False) -> dict:
-    """Two RIPv2 routers exchange their attached /24s over explicit Ethernet.
+    """Build the direct-router-pair profile and its causal NoRIP control.
 
-    The negative control changes only router A's peer-interface RIP mode.
-    Host default routes remain explicit and unchanged in both documents.
+    In the positive profile, both routers exchange their attached /24s over
+    explicit Ethernet. The negative control changes only router A's
+    peer-interface RIP mode. Host default routes remain explicit and unchanged.
     """
     identity = ("typed-v3-ripv2-peer-interface-disabled" if disable_router_a_peer
                 else "typed-v3-ripv2-direct-pair-positive")
