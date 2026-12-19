@@ -11690,6 +11690,18 @@
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     },
     {
+      "cppSource": "sim/observers/cpp/SimSmtp.cc",
+      "cppSourceSha256": "b80ce11bdb6721d240e1c1e0477bcbf4d8fbe70cc050b7d768a80ef825f642c4",
+      "extension": "SimSmtp",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimSmtp.ned",
+      "nedSourceSha256": "ecf80ff37254b70bba02a58c9b0877a7ef9463142a40c3296eaf37f9914ebbd7",
+      "scope": "SMTP over IPv4 TCP. One unauthenticated transaction per server, one mailbox, single ASCII text line. No TLS, relay or persistent storage.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimSmtp",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimSip.cc",
       "cppSourceSha256": "438c0d07351624f0ffeeadf8ab7425b2b3e95b584edc6018ea1cbde7b4146e89",
       "extension": "SimSip",

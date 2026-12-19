@@ -98,6 +98,7 @@ from . import inet_syslog_binding as syslog
 from . import inet_tftp_binding as tftp
 from . import inet_stun_binding as stun
 from . import inet_http_binding as http
+from . import inet_smtp_binding as smtp
 from . import inet_sip_binding as sip
 from . import inet_rtp_binding as rtp
 from . import inet_mdns_binding as mdns
@@ -333,6 +334,15 @@ GRAPH_BINDINGS = (
         setting_source_contract=http.source_settings,
         allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
         product_types=frozenset({http.APP}),
+    ),
+    GraphBindingContract(
+        id=smtp.BINDING_ID, inet_version=INET_VERSION, kinds=smtp.KINDS,
+        renderer=smtp.project, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True, app_source_contract=smtp.source_apps,
+        setting_source_contract=smtp.source_settings,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+        product_types=frozenset({smtp.APP}),
     ),
     GraphBindingContract(
         id=sip.BINDING_ID, inet_version=INET_VERSION, kinds=sip.KINDS,
