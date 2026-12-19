@@ -316,13 +316,22 @@ def main() -> int:
                                  record_eventlog=args.record_eventlog,
                                  record_pcap=args.record_pcap,
                                  record_wifi_pcap=args.record_wifi_pcap)
+    unknown = {row["moduleId"] for row in expectations["assertions"]} - set(generated.module_names)
+    if unknown:
+        parser.error(f"assertions reference modules missing from the compiled model: {sorted(unknown)}")
     label = re.sub(r"[^A-Za-z0-9_-]+", "-", str(document.get("id", "network"))).strip("-_")[:40] or "network"
-    run_root = output_root / f"scenario-{label}-{stamp}"
-    suffix = 0
-    while run_root.exists():
-        suffix += 1
-        run_root = output_root / f"scenario-{label}-{stamp}-{suffix}"
-    run_root.mkdir()
+    # mkdir is the reservation. Concurrent CLI launches can share both the
+    # document name and the second-resolution timestamp.
+    for suffix in range(1_000_000):
+        tail = f"-{suffix}" if suffix else ""
+        run_root = output_root / f"scenario-{label}-{stamp}{tail}"
+        try:
+            run_root.mkdir(mode=0o700)
+        except FileExistsError:
+            continue
+        break
+    else:
+        parser.error("no available run directory for this scenario and timestamp")
     source_document_archive = run_root / "source-document.json"
     source_expectations_archive = run_root / "source-expectations.json"
     source_document_archive.write_bytes(source_document_bytes)
