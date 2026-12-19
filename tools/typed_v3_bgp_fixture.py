@@ -41,7 +41,7 @@ def bgp_direct_pair_document() -> dict:
             "id": "bgp-router-a", "kind": "network.routing.bgpv4.instance",
             "kindVersion": 1, "ownerId": "router-a",
             "data": {
-                "asNumber": 64512, "routerId": "1.1.1.1",
+                "asNumber": 64512, "routerId": "192.168.60.1",
                 "advertisedNetwork": "192.168.1.0/24",
                 # INET 4.7.0's BGP FSM has no collision detection for two
                 # simultaneous active opens. Stagger the peers' retry timers
@@ -60,7 +60,7 @@ def bgp_direct_pair_document() -> dict:
             "id": "bgp-router-b", "kind": "network.routing.bgpv4.instance",
             "kindVersion": 1, "ownerId": "router-b",
             "data": {
-                "asNumber": 64513, "routerId": "2.2.2.2",
+                "asNumber": 64513, "routerId": "192.168.60.2",
                 "advertisedNetwork": "192.168.2.0/24",
                 "connectRetryTime": "3s", "holdTime": "9s",
                 "keepAliveTime": "3s", "startDelay": "1s",

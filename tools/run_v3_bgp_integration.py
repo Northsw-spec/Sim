@@ -11,7 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from sim.verified_bgp_routes import verify_bgp_route_transitions
+from sim.verified_bgp_routes import (
+    verify_bgp_open_identifiers, verify_bgp_route_transitions,
+)
 from tools.run_v3_mixed_integration import _verified_case
 from tools.typed_v3_bgp_fixture import bgp_direct_pair_document, bgp_expectations
 
@@ -53,6 +55,9 @@ def main() -> int:
         raise RuntimeError("BGP native run did not archive exactly one original manifest")
     manifest = json.loads(manifests[0].read_text(encoding="utf-8"))
     case["bgpObservations"] = verify_bgp_route_transitions(
+        manifests[0].parent, manifest, document,
+    )
+    case["bgpOpenIdentifierObservations"] = verify_bgp_open_identifiers(
         manifests[0].parent, manifest, document,
     )
     report = {"schemaVersion": 1, "status": "PASS", "cases": 1,

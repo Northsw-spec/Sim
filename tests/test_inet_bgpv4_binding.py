@@ -11,7 +11,9 @@ import unittest
 from sim.binding_registry import describe_graph_capabilities
 from sim.compiler import compile_document
 from sim.domain import DocumentError
-from sim.verified_bgp_routes import verify_bgp_route_transitions
+from sim.verified_bgp_routes import (
+    verify_bgp_open_identifiers, verify_bgp_route_transitions,
+)
 from tools.typed_v3_bgp_fixture import bgp_direct_pair_document
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,7 +35,7 @@ class BgpV4BindingTests(unittest.TestCase):
         self.assertIn('Network address=\\"192.168.1.0\\"', generated.ini_source)
         self.assertIn('Network address=\\"192.168.2.0\\"', generated.ini_source)
         self.assertIn('Session id=\\"1\\"', generated.ini_source)
-        self.assertIn('bgp.routerId = "1.1.1.1"', generated.ini_source)
+        self.assertIn('bgp.routerId = "192.168.60.1"', generated.ini_source)
         self.assertIn("bgp.connectRetryTime = 3s", generated.ini_source)
         self.assertIn("bgp.connectRetryTime = 15s", generated.ini_source)
         self.assertNotIn("inet.node.bgp.BgpRouter", generated.ned_source)
@@ -110,6 +112,12 @@ class BgpV4BindingTests(unittest.TestCase):
             self.compile(source)
 
         source = bgp_direct_pair_document()
+        fact = next(item for item in source["facts"] if item["id"] == "bgp-router-a")
+        fact["data"]["routerId"] = "1.1.1.1"
+        with self.assertRaisesRegex(DocumentError, "BGP Identifier from the peer-interface"):
+            self.compile(source)
+
+        source = bgp_direct_pair_document()
         address = next(item for item in source["facts"] if item["id"] == "ip-router-a-eth1")
         address["data"]["prefixLength"] = 24
         with self.assertRaisesRegex(DocumentError, "directly connected Ethernet /30"):
@@ -126,9 +134,9 @@ class BgpV4BindingTests(unittest.TestCase):
     def test_route_replay_requires_hash_bound_install_withdrawal_and_reinstall(self):
         document = bgp_direct_pair_document()
         rows = (
-            "+R #1 0.4s Net.R1 2.2.2.2 192.168.2.0/24 192.168.60.2 eth1\n"
-            "-R #2 16s Net.R1 2.2.2.2 192.168.2.0/24 192.168.60.2 eth1\n"
-            "+R #3 30.5s Net.R1 2.2.2.2 192.168.2.0/24 192.168.60.2 eth1\n"
+            "+R #1 2.5s Net.R1 192.168.60.1 192.168.2.0/24 192.168.60.2 eth1\n"
+            "-R #2 23.50003193s Net.R1 192.168.60.1 192.168.2.0/24 192.168.60.2 eth1\n"
+            "+R #3 38.50009477s Net.R1 192.168.60.1 192.168.2.0/24 192.168.60.2 eth1\n"
         ).encode("utf-8")
         with tempfile.TemporaryDirectory() as temporary:
             scenario = Path(temporary)
@@ -140,8 +148,11 @@ class BgpV4BindingTests(unittest.TestCase):
                 "results/native.rt": hashlib.sha256(rows).hexdigest(),
             }}
             observations = verify_bgp_route_transitions(scenario, manifest, document)
-            self.assertEqual(observations["routePresentAtProbeWindows"], {
+            self.assertEqual(observations["routePresentAtPhaseSamples"], {
                 "before": True, "during": False, "after": True,
+            })
+            self.assertEqual(observations["routeSampleAtSeconds"], {
+                "before": "12", "during": "26.5", "after": "41",
             })
             self.assertEqual(
                 [item["operation"] for item in observations["transitions"]],
@@ -153,9 +164,9 @@ class BgpV4BindingTests(unittest.TestCase):
     def test_route_replay_requires_reinstallation_before_post_restore_probe(self):
         document = bgp_direct_pair_document()
         rows = (
-            "+R #1 0.4s Net.R1 2.2.2.2 192.168.2.0/24 192.168.60.2 eth1\n"
-            "-R #2 16s Net.R1 2.2.2.2 192.168.2.0/24 192.168.60.2 eth1\n"
-            "+R #3 41.5s Net.R1 2.2.2.2 192.168.2.0/24 192.168.60.2 eth1\n"
+            "+R #1 2.5s Net.R1 192.168.60.1 192.168.2.0/24 192.168.60.2 eth1\n"
+            "-R #2 23.50003193s Net.R1 192.168.60.1 192.168.2.0/24 192.168.60.2 eth1\n"
+            "+R #3 41.5s Net.R1 192.168.60.1 192.168.2.0/24 192.168.60.2 eth1\n"
         ).encode("utf-8")
         with tempfile.TemporaryDirectory() as temporary:
             scenario = Path(temporary)
@@ -166,8 +177,33 @@ class BgpV4BindingTests(unittest.TestCase):
             manifest = {"rawFilesSha256": {
                 "results/native.rt": hashlib.sha256(rows).hexdigest(),
             }}
-            with self.assertRaisesRegex(ValueError, "outage windows"):
+            with self.assertRaisesRegex(ValueError, "phase samples"):
                 verify_bgp_route_transitions(scenario, manifest, document)
+
+    def test_native_bgp_open_identifiers_match_typed_source_and_raw_hash(self):
+        document = bgp_direct_pair_document()
+        raw_log = (
+            "BgpOpenMessage myAS = 64512 bgpIdentifier = 192.168.60.1\n"
+            "BgpOpenMessage myAS = 64513 bgpIdentifier = 192.168.60.2\n"
+        ).encode("utf-8")
+        with tempfile.TemporaryDirectory() as temporary:
+            scenario = Path(temporary)
+            log_path = scenario / "run.log"
+            log_path.write_bytes(raw_log)
+            manifest = {"rawFilesSha256": {
+                "run.log": hashlib.sha256(raw_log).hexdigest(),
+            }}
+            result = verify_bgp_open_identifiers(scenario, manifest, document)
+            self.assertEqual(result["observedIdentityPairs"], [
+                {"asNumber": 64512, "routerId": "192.168.60.1"},
+                {"asNumber": 64513, "routerId": "192.168.60.2"},
+            ])
+
+            log_path.write_bytes(raw_log.replace(b"192.168.60.2", b"192.168.60.99"))
+            manifest["rawFilesSha256"]["run.log"] = hashlib.sha256(
+                log_path.read_bytes()).hexdigest()
+            with self.assertRaisesRegex(ValueError, "do not match the typed source"):
+                verify_bgp_open_identifiers(scenario, manifest, document)
 
 
 if __name__ == "__main__":

@@ -146,6 +146,15 @@ def _model(document: Mapping[str, Any], plan: EngineIR) -> list[dict[str, Any]]:
             )
         if router_id.is_unspecified or router_id.is_multicast or router_id.is_loopback:
             raise DocumentError("INVALID_FACT_VALUE", "BGP routerId must be a nonzero unicast IPv4 address")
+        # INET 4.7.0's BgpSession::sendOpenMessage() sets an IPv4 OPEN's
+        # BGP Identifier from the TCP socket's local address. Its routerId
+        # parameter does not select the identifier for IPv4 sessions.
+        if router_id != local_address:
+            raise DocumentError(
+                "UNSUPPORTED_BGP_PROFILE",
+                "INET 4.7.0 derives the IPv4 BGP Identifier from the peer-interface address; "
+                "typed routerId must match that address",
+            )
         if any(row["routerId"] == str(router_id) for row in normalized):
             raise DocumentError("DUPLICATE_FACT", "BGP router IDs must be unique in the peer pair")
 
