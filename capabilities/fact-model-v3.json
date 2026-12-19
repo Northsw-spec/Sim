@@ -195,6 +195,32 @@
         }
       }
     },
+    "network.nat.ipv4.static-map@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["protocol"],
+      "fields": {
+        "protocol": {"type": "string", "enum": ["udp"]}
+      },
+      "roles": {
+        "inside-host": {
+          "targetKinds": ["network.device"],
+          "minimum": 1,
+          "maximum": 1
+        },
+        "inside-interface": {
+          "targetKinds": ["network.interface"],
+          "sameOwner": true,
+          "minimum": 1,
+          "maximum": 1
+        },
+        "outside-interface": {
+          "targetKinds": ["network.interface"],
+          "sameOwner": true,
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
     "network.layer2.vlan@1": {
       "ownerKinds": [],
       "required": [

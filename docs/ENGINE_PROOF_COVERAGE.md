@@ -38,11 +38,15 @@ independent replay before status is upgraded.
 ## Required CI acceptance
 
 The current source contract registers
-**37 executable fact kinds**, **23 source-owned suites** and
-**122 mandatory native cases**. The two OSPFv3 @1 cases are newly registered
-release requirements. Their native evidence remains pending on PR #7's
-updated exact HEAD. These numbers define required evidence and do not certify
-an unverified revision. Each suite has named case identities,
+**38 executable fact kinds**, **24 source-owned suites** and
+**124 mandatory native cases**. The OSPFv3 @1 suite passed on exact PR #7
+HEAD `98b3715fb492e1d821c255b5c7bcf21248a9c547`, including native cases and
+independent packet replay. The static IPv4 UDP NAT @1 suite adds one positive
+translation case and one matched no-translation control. Its behavioral status
+is revision-specific and must be read from PR #7's exact-head native workflow.
+These counts define required evidence and do not certify behavior outside each
+profile. Each suite has named case identities, an original source document,
+reproducible native output and an independent verification report. Each suite has named case identities,
 an original source document, reproducible native output and an
 independent verification report. The authoritative numbers and
 identities are machine-readable in the manifest, not inferred from
@@ -70,6 +74,7 @@ test-file names.
   NXDOMAIN negative control. The profile uses one configured server and one
   client on a directly linked /24. Recursion, caching, zone transfer,
   non-A record types and TCP fallback remain outside its contract.
+- Two bounded IPv4 static UDP address-map cases. One Router maps an explicitly addressed single inside StandardHost to its outside address across one routed path. The positive case replays inside and outside PCAP bytes for both request and reply translation. The matched no-map control requires the private source address to remain untranslated and a native upstream no-route counter. The address-wide UDP rules preserve ports. TCP, dynamic or stateful NAT, PAT, ACLs, multiple mappings and broad RFC conformance are outside the contract. See `docs/TYPED_IPV4_NAT_BINDING.md`.
 - One bounded eBGPv4 route-cycle case passed its native proof on product-code
   HEAD `5c5e3db618b7737751cbde7b38a0d62ba9df9d7f`: two directly
   connected routers on Ethernet-/30, one connected advertised IPv4 prefix per

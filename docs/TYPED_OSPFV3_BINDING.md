@@ -1,6 +1,6 @@
 # INET 4.7.0 OSPFv3 adapter contract
 
-**Status:** Implemented in PR #7 as a bounded product adapter. Native behavior remains unverified until the updated exact PR head passes the pinned OMNeT++/INET workflow and independent evidence replay.
+**Status:** Implemented as a bounded product adapter in PR #7. The positive route case and area-mismatch control, including independent raw-PCAP replay, passed on exact PR HEAD `98b3715fb492e1d821c255b5c7bcf21248a9c547` in [pinned OMNeT++/INET run 50515315056](https://github.com/Northsw-spec/Sim/actions/runs/50515315056). This evidence is tied to that SHA. Any later revision requires its own exact-head checks before its status is reported.
 
 ## Versioned facts
 

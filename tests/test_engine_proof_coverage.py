@@ -30,6 +30,7 @@ from tools.typed_v3_dhcp_product_fixture import (
 )
 from tools.typed_v3_tcp_fixture import typed_tcp_vlan_document
 from tools.typed_v3_ospfv3_fixture import ospfv3_document
+from tools.typed_v3_nat_fixture import ipv4_nat_document
 from tools.typed_v3_fault_fixture import (
     timed_link_failure_document, direct_link_document, parallel_link_document,
     high_volume_direct_link_document, high_volume_direct_link_expectations,
@@ -49,7 +50,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         suites = validate_contract(MANIFEST)
         # Requiring named protocol suites is a stronger invariant than
         # freezing the count when capabilities expand.
-        self.assertEqual(len(suites), 23)
+        self.assertEqual(len(suites), 24)
         dns = next(x for x in suites if x["id"] == "v3-dns-evidence")
         self.assertEqual(dns["expectedCases"], 2)
         self.assertEqual(dns["requiredCaseIds"], ["dns-a-positive"])
@@ -66,6 +67,12 @@ class EngineProofCoverageContracts(unittest.TestCase):
             {"network.routing.ospfv3.instance@1", "network.routing.ospfv3.interface@1"},
         )
         self.assertIn("v3-ospfv3-evidence", MANIFEST["proofSourceSuiteIds"])
+        nat = next(x for x in suites if x["id"] == "v3-nat-evidence")
+        self.assertEqual(nat["expectedCases"], 2)
+        self.assertEqual(nat["requiredCaseIds"], ["nat-static-udp-positive"])
+        self.assertEqual(nat["requiredNegativeIds"], ["nat-static-udp-no-translation"])
+        self.assertIn("network.nat.ipv4.static-map@1", MANIFEST["requiredBoundFactKinds"])
+        self.assertIn("v3-nat-evidence", MANIFEST["proofSourceSuiteIds"])
         self.assertEqual(
             ["network.service.dns-server@2", "network.traffic.dns-query@1"],
             sorted(kind for kind in MANIFEST["requiredBoundFactKinds"]
@@ -819,8 +826,8 @@ class EngineProofCoverageContracts(unittest.TestCase):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 122)
-        self.assertEqual(len(MANIFEST["suites"]), 23)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 124)
+        self.assertEqual(len(MANIFEST["suites"]), 24)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):
                 expected = suite["allCaseIds"]
@@ -1083,6 +1090,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
             bgp_direct_pair_document(),
             ripv2_direct_pair_document(),
             ospfv3_document(),
+            ipv4_nat_document(),
         )
         observed = set()
         for doc in documents:

@@ -812,6 +812,28 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 observations = verify_dns_capture(original.parent, _json(original), document)
                 if case.get("dnsObservations") != observations:
                     _fail("DNS report differs from independently replayed native packets")
+            if name == "v3-nat-evidence":
+                from sim.pcap_ipv4_nat import verify_ipv4_static_udp_nat
+                from tools.typed_v3_nat_fixture import (
+                    ipv4_nat_document, nat_observation_contract,
+                )
+                from tools.run_v3_nat_integration import expectations
+                positive = identity == "nat-static-udp-positive"
+                if identity not in {"nat-static-udp-positive", "nat-static-udp-no-translation"}:
+                    _fail("unknown IPv4 static NAT evidence case")
+                document = _json(folder / identity / "document.json")
+                expected_doc = ipv4_nat_document(translation_enabled=positive)
+                expected_assertions = expectations(translation_enabled=positive)
+                if (document != expected_doc
+                        or _json(folder / identity / "expectations.json") != expected_assertions):
+                    _fail("IPv4 static NAT source or assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                observations = verify_ipv4_static_udp_nat(
+                    original.parent, _json(original), document,
+                    nat_observation_contract(), translation_enabled=positive,
+                )
+                if case.get("natObservations") != observations:
+                    _fail("IPv4 static NAT report differs from independently replayed packet bytes")
             if name == "v3-bgp-evidence":
                 from sim.verified_bgp_routes import (
                     verify_bgp_open_identifiers, verify_bgp_route_transitions,

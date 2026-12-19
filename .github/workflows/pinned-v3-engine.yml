@@ -205,6 +205,12 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-ospfv3-evidence" \
             --timeout 45
+      - name: Run bounded IPv4 static UDP address-map and no-map proof
+        run: |
+          python3 tools/run_v3_nat_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-nat-evidence" \
+            --timeout 45
       - name: Run real v3-typed RSTP ring with compiled C++ observer and evidence replay
         run: |
           python3 tools/run_v3_stp_integration.py \

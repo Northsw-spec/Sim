@@ -1,6 +1,6 @@
 # STYRDOKUMENT — GENOMFÖRANDE, KVALITET OCH BESLUT FÖR SIM
 
-> **Aktuell statusuppdatering den 2026-12-19.** PR #6 mergades till `main@ba3560b40fe81958831dad29b1c3b9c134641ba5` efter villkorat ägarbeslut och godkända exact-head-kontroller. P1 är fortsatt IN_PROGRESS och P3 NOT_STARTED. PR #7 är den enda aktiva Draft-PR:n. Den omfattar en releaseattesteringsrättning och en begränsad, versionsbunden OSPFv3-adapter. PR #7:s tidigare HEAD `d72cc3778566d79085d71e77da36218ea61e4ab4` passerade Static CI, Linuxpaketering och pinned OMNeT++/INET innan OSPFv3-koden lades till. De nya ändringarna kräver exact-head-kontroller och native råbevis. Main-only-attesteringen måste verifieras på en senare push till main. PR:n förblir Draft och merge eller fasändring kräver uttryckligt ägarbeslut. Se [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md).
+> **Aktuell statusuppdatering den 2026-12-19.** PR #6 mergades till `main@ba3560b40fe81958831dad29b1c3b9c134641ba5` efter villkorat ägarbeslut och godkända exact-head-kontroller. P1 är fortsatt `IN_PROGRESS` och P3 `NOT_STARTED`. PR #7 är enda öppna Draft-PR:n. De tre obligatoriska arbetsflödena passerade på OSPFv3-HEAD `98b3715fb492e1d821c255b5c7bcf21248a9c547`. Samma PR har nu utökats med en begränsad statisk IPv4 UDP-adressöversättning och obligatoriska positiva/negativa nativefall. Kontrollera alltid PR #7:s live-checkar för status på aktuell SHA. Main-only-attestering körs inte på PR-event. PR:n förblir Draft och merge eller fasändring kräver uttryckligt ägarbeslut. Se [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md).
 >
 
 

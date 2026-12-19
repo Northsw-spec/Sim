@@ -83,6 +83,8 @@ class V3ScenarioProvenanceTests(unittest.TestCase):
             "sim/inet_icmp_traffic_binding.py", "sim/inet_ospfv2_binding.py",
             "sim/inet_ospfv3_binding.py", "sim/pcap_ospfv3.py",
             "tools/typed_v3_ospfv3_fixture.py", "tools/run_v3_ospfv3_integration.py",
+            "sim/inet_ipv4_nat_binding.py", "sim/pcap_ipv4_nat.py", "sim/pcap_udp.py",
+            "tools/typed_v3_nat_fixture.py", "tools/run_v3_nat_integration.py",
             "sim/inet_stp_binding.py", "sim/inet_vlan_binding.py",
             "sim/runtime_interactions.py",
         )

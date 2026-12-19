@@ -37,6 +37,13 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
         self.assertIn("tests/test_pcap_ospfv3.py", manifest["files"])
         self.assertIn("tools/run_v3_ospfv3_integration.py", manifest["files"])
         self.assertIn("tools/typed_v3_ospfv3_fixture.py", manifest["files"])
+        self.assertIn("sim/inet_ipv4_nat_binding.py", manifest["files"])
+        self.assertIn("sim/pcap_udp.py", manifest["files"])
+        self.assertIn("sim/pcap_ipv4_nat.py", manifest["files"])
+        self.assertIn("tests/test_inet_ipv4_nat_binding.py", manifest["files"])
+        self.assertIn("tests/test_pcap_udp.py", manifest["files"])
+        self.assertIn("tools/run_v3_nat_integration.py", manifest["files"])
+        self.assertIn("tools/typed_v3_nat_fixture.py", manifest["files"])
         self.assertIn("sim/run_lifecycle.py", manifest["files"])
         self.assertIn("sim/run_evidence_store.py", manifest["files"])
         self.assertIn("sim/run_observations.py", manifest["files"])
@@ -51,16 +58,17 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
                 encoding="utf-8"
             )
         )
-        self.assertEqual(len(required["suites"]), 23)
+        self.assertEqual(len(required["suites"]), 24)
         wlan = next(s for s in required["suites"] if s["id"] == "v3-wlan-infrastructure-evidence")
         self.assertEqual(wlan["expectedCases"], 2)
-        self.assertEqual(sum(s["expectedCases"] for s in required["suites"] if s != wlan), 120)
+        self.assertEqual(sum(s["expectedCases"] for s in required["suites"] if s != wlan), 122)
         self.assertEqual(sum(len(s.get("observationOnlyIds", []))
                              for s in required["suites"]), 9)
         for suite in required["suites"]:
             self.assertIn(suite["id"], workflow)
         self.assertIn("run_v3_dhcp_product_integration.py", workflow)
         self.assertIn("run_v3_bgp_integration.py", workflow)
+        self.assertIn("run_v3_nat_integration.py", workflow)
         static = (ROOT / ".github/workflows/static-ci.yml").read_text(
             encoding="utf-8"
         )
