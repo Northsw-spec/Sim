@@ -11666,6 +11666,18 @@
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     },
     {
+      "cppSource": "sim/observers/cpp/SimStun.cc",
+      "cppSourceSha256": "379427f81b211c1ce8416fefcb9e41e0adbba2d4b4d8791b7016b45ff0010d99",
+      "extension": "SimStun",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimStun.ned",
+      "nedSourceSha256": "a6efc51c2e3e412928799c8a9781ec411acea30acffba35e1962828895ecc986",
+      "scope": "Unauthenticated STUN Binding over IPv4 UDP. One request transaction with retries and XOR-MAPPED-ADDRESS response. No ICE, TURN or NAT classification.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimStun",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimMdns.cc",
       "cppSourceSha256": "d445e54e169e0b42496a545bc5f350220ab175280b7c51bcecc9582a4375bb19",
       "extension": "SimMdns",

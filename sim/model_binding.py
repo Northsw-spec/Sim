@@ -22,6 +22,7 @@ PRODUCT_EXTENSION_SOURCES = {
     "SimSnmp": ("SimSnmp",),
     "SimSyslog": ("SimSyslog",),
     "SimTftp": ("SimTftp",),
+    "SimStun": ("SimStun",),
     "SimMdns": ("SimMdns",),
     "SimBfd": ("SimBfd",),
 }
