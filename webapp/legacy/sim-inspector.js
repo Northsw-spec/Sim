@@ -1412,6 +1412,72 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     });
   }
 
+  function telnetEditor(box,host){
+    const server="network.service.telnet-server",client="network.traffic.telnet-session";
+    const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
+      (f.kind===client&&f.kindVersion===1));
+    const current=facts.find(f=>f.ownerId===host.id);
+    const servers=facts.filter(f=>f.kind===server&&f.ownerId!==host.id&&
+      !facts.some(c=>c.id!==current?.id&&c.references.some(r=>r.targetId===f.ownerId)));
+    const target=f=>f?.references.find(r=>r.role==="destination")?.targetId;
+    const panel=document.createElement("fieldset");
+    panel.className="panel-section";
+    const title=document.createElement("legend");
+    title.textContent="Telnet · NVT · TCP";panel.append(title);box.append(panel);
+    function field(label,control){
+      const row=document.createElement("label");row.textContent=label;
+      control.className="control";row.append(control);panel.append(row);return control;
+    }
+    function save(kind,data,references){
+      return changeSource(d=>{
+        const fact={id:current?.id??"telnet-"+crypto.randomUUID().replaceAll("-",""),
+          kind,kindVersion:1,ownerId:host.id,data,references};
+        if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
+        else d.facts.push(fact);
+      });
+    }
+    if(current){
+      if(facts.some(f=>target(f)===host.id))paragraph(panel,"Ta bort eller flytta anslutna klienter innan du tar bort servern.");
+      else action(panel,"Ta bort Telnet",()=>changeSource(d=>{d.facts=d.facts.filter(f=>f.id!==current.id);}));
+    }
+    function port(label,value){
+      const input=field(label,document.createElement("input"));
+      Object.assign(input,{type:"number",min:1,max:65535,step:1,required:true,value});
+      return input;
+    }
+    function textField(label,value){
+      const input=field(label,document.createElement("input"));
+      Object.assign(input,{value,required:true,maxLength:256,pattern:"[ -~]{1,256}"});
+      return input;
+    }
+    if(current?.kind!==client){
+      const banner=textField("Välkomsttext (ASCII)",current?.data.banner??"Sim terminal");
+      const listen=port("Serverport",current?.data.localPort??23);
+      action(panel,current?"Uppdatera Telnet-server":"Skapa Telnet-server",()=>{
+        if(listen.reportValidity()&&banner.reportValidity())return save(server,
+          {localPort:listen.valueAsNumber,banner:banner.value},[]);
+      });
+    }
+    if(current?.kind===server)return;
+    if(!servers.length){paragraph(panel,"Skapa en Telnet-server på en annan värd för att simulera en terminalsession.");return;}
+    const peer=field("Telnet-server",document.createElement("select"));
+    for(const f of servers)peer.add(new Option(f.ownerId+" · TCP "+f.data.localPort,f.ownerId));
+    if(current)peer.value=target(current);
+    const local=port("Klientens källport",current?.data.localPort??50000);
+    const start=field("Anslutningstidpunkt",document.createElement("input"));
+    start.value=current?.data.startTime??"1s";
+    const line=textField("Textrad (ASCII)",current?.data.lineText??"Hello Sim");
+    const echo=field("Acceptera fjärreko",document.createElement("input"));
+    echo.type="checkbox";echo.checked=current?.data.remoteEcho??true;
+    paragraph(panel,"Texten skickas i klartext i simuleringen. Inga kommandon körs.");
+    action(panel,current?"Uppdatera Telnet-klient":"Skapa Telnet-klient",()=>{
+      if(!local.reportValidity()||!line.reportValidity())return;
+      if(!peer.value||!start.value.trim())throw Error("Välj server och ange starttid.");
+      return save(client,{localPort:local.valueAsNumber,lineText:line.value,remoteEcho:echo.checked,startTime:start.value.trim()},
+        [{role:"destination",targetId:peer.value}]);
+    });
+  }
+
   function httpEditor(box,host){
     const server="network.service.http-server",client="network.traffic.http-get";
     const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
@@ -2046,7 +2112,7 @@ function ntpEditor(box,host){
       timingTreeEditor(box,source);
     }
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.inet.StandardHost")
-      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);tftpEditor(box,source);stunEditor(box,source);httpEditor(box,source);ldapEditor(box,source);ftpEditor(box,source);coapEditor(box,source);modbusEditor(box,source);mqttEditor(box,source);smtpEditor(box,source);sipEditor(box,source);rtpEditor(box,source);mdnsEditor(box,source);llmnrEditor(box,source);ssdpEditor(box,source);bfdEditor(box,source);}
+      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);tftpEditor(box,source);stunEditor(box,source);httpEditor(box,source);telnetEditor(box,source);ldapEditor(box,source);ftpEditor(box,source);coapEditor(box,source);modbusEditor(box,source);mqttEditor(box,source);smtpEditor(box,source);sipEditor(box,source);rtpEditor(box,source);mdnsEditor(box,source);llmnrEditor(box,source);ssdpEditor(box,source);bfdEditor(box,source);}
     if(source.kind==="network.device"&&["inet.node.inet.StandardHost","inet.node.inet.Router"]
         .includes(source.properties?.binding?.nedType))arpEditor(box,source);
     if(source.properties?.binding?.nedType==="inet.node.inet.Router"){

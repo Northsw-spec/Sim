@@ -11690,6 +11690,18 @@
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     },
     {
+      "cppSource": "sim/observers/cpp/SimTelnet.cc",
+      "cppSourceSha256": "5b85c8bf482bae6eba3526d8264188a1bd51860a94b4dde82997a2604f69b064",
+      "extension": "SimTelnet",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimTelnet.ned",
+      "nedSourceSha256": "f2931bd2dd479afc50431a40e258fa563fafaffabc7d0e0245df6143fa39ea33",
+      "scope": "Telnet over IPv4 TCP, server SGA and ECHO negotiation, ASCII banner and one NVT line. No login or command execution.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimTelnet",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimLdap.cc",
       "cppSourceSha256": "06ee7e3b4808dd42f69c371d609230bb04e5abe0bde94f210ec48c4bef8133f1",
       "extension": "SimLdap",
