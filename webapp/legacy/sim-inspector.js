@@ -1222,6 +1222,69 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     });
   }
 
+  function ldapEditor(box,host){
+    const server="network.service.ldap-server",client="network.traffic.ldap-search";
+    const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
+      (f.kind===client&&f.kindVersion===1));
+    const current=facts.find(f=>f.ownerId===host.id);
+    const servers=facts.filter(f=>f.kind===server&&f.ownerId!==host.id&&
+      !facts.some(c=>c.id!==current?.id&&c.references.some(r=>r.targetId===f.ownerId)));
+    const target=f=>f?.references.find(r=>r.role==="destination")?.targetId;
+    const panel=document.createElement("fieldset");
+    panel.className="panel-section";
+    const title=document.createElement("legend");
+    title.textContent="LDAPv3 · anonym bindning · TCP";panel.append(title);box.append(panel);
+    function field(label,control){
+      const row=document.createElement("label");row.textContent=label;
+      control.className="control";row.append(control);panel.append(row);return control;
+    }
+    function save(kind,data,references){
+      return changeSource(d=>{
+        const fact={id:current?.id??"ldap-"+crypto.randomUUID().replaceAll("-",""),
+          kind,kindVersion:1,ownerId:host.id,data,references};
+        if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
+        else d.facts.push(fact);
+      });
+    }
+    if(current){
+      if(facts.some(f=>target(f)===host.id))paragraph(panel,"Ta bort eller flytta anslutna klienter innan du tar bort servern.");
+      else action(panel,"Ta bort LDAP",()=>changeSource(d=>{d.facts=d.facts.filter(f=>f.id!==current.id);}));
+    }
+    function port(label,value){
+      const input=field(label,document.createElement("input"));
+      Object.assign(input,{type:"number",min:1,max:65535,step:1,required:true,value});
+      return input;
+    }
+    const dn=field("Postens DN eller klientens sökbas",document.createElement("input"));
+    dn.value=current?.data.baseDn??"cn=router,dc=lab,dc=test";
+    dn.required=true;dn.maxLength=48;
+    if(current?.kind!==client){
+      const text=field("Beskrivning (ASCII)",document.createElement("input"));
+      text.value=current?.data.description??"Branch router";
+      text.required=true;text.maxLength=40;text.pattern="[ -~]{1,40}";
+      const listen=port("Serverport",current?.data.localPort??389);
+      action(panel,current?"Uppdatera LDAP-server":"Skapa LDAP-server",()=>{
+        if(listen.reportValidity()&&text.reportValidity()&&dn.reportValidity())return save(server,
+          {localPort:listen.valueAsNumber,baseDn:dn.value,description:text.value},[]);
+      });
+    }
+    if(current?.kind===server)return;
+    if(!servers.length){paragraph(panel,"Skapa en LDAP-server på en annan värd för att slå upp en katalogpost.");return;}
+    const peer=field("LDAP-server",document.createElement("select"));
+    for(const f of servers)peer.add(new Option(f.ownerId+" · TCP "+f.data.localPort,f.ownerId));
+    if(current)peer.value=target(current);
+    const local=port("Klientens källport",current?.data.localPort??50000);
+    const start=field("Anslutningstidpunkt",document.createElement("input"));
+    start.value=current?.data.startTime??"1s";
+    paragraph(panel,"En okänd sökbas ger LDAP-kod 32 (noSuchObject). En uppslagning per server.");
+    action(panel,current?"Uppdatera LDAP-klient":"Skapa LDAP-klient",()=>{
+      if(!local.reportValidity()||!dn.reportValidity())return;
+      if(!peer.value||!start.value.trim())throw Error("Välj server och ange starttid.");
+      return save(client,{localPort:local.valueAsNumber,baseDn:dn.value,startTime:start.value.trim()},
+        [{role:"destination",targetId:peer.value}]);
+    });
+  }
+
   function httpEditor(box,host){
     const server="network.service.http-server",client="network.traffic.http-get";
     const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
@@ -1856,7 +1919,7 @@ function ntpEditor(box,host){
       timingTreeEditor(box,source);
     }
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.inet.StandardHost")
-      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);tftpEditor(box,source);stunEditor(box,source);httpEditor(box,source);ftpEditor(box,source);coapEditor(box,source);modbusEditor(box,source);mqttEditor(box,source);smtpEditor(box,source);sipEditor(box,source);rtpEditor(box,source);mdnsEditor(box,source);bfdEditor(box,source);}
+      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);tftpEditor(box,source);stunEditor(box,source);httpEditor(box,source);ldapEditor(box,source);ftpEditor(box,source);coapEditor(box,source);modbusEditor(box,source);mqttEditor(box,source);smtpEditor(box,source);sipEditor(box,source);rtpEditor(box,source);mdnsEditor(box,source);bfdEditor(box,source);}
     if(source.kind==="network.device"&&["inet.node.inet.StandardHost","inet.node.inet.Router"]
         .includes(source.properties?.binding?.nedType))arpEditor(box,source);
     if(source.properties?.binding?.nedType==="inet.node.inet.Router"){

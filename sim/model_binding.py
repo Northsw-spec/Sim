@@ -24,6 +24,7 @@ PRODUCT_EXTENSION_SOURCES = {
     "SimTftp": ("SimTftp",),
     "SimStun": ("SimStun",),
     "SimHttp": ("SimHttp",),
+    "SimLdap": ("SimLdap",),
     "SimFtp": ("SimFtp",),
     "SimCoap": ("SimCoap",),
     "SimModbus": ("SimModbus",),

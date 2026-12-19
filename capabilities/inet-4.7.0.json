@@ -11690,6 +11690,18 @@
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     },
     {
+      "cppSource": "sim/observers/cpp/SimLdap.cc",
+      "cppSourceSha256": "06ee7e3b4808dd42f69c371d609230bb04e5abe0bde94f210ec48c4bef8133f1",
+      "extension": "SimLdap",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimLdap.ned",
+      "nedSourceSha256": "bf9ce1f10988bfd2e3da7a5cb8314ca5c8dd9f1cd732860846a7736be47f57e0",
+      "scope": "LDAPv3 over IPv4 TCP. Anonymous bind, one baseObject lookup of description, success or noSuchObject, unbind. Short BER lengths only. No TLS, credentials or subtree searches.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimLdap",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimFtp.cc",
       "cppSourceSha256": "9f45be04632b0d62769478e83f1839696941c1ef2a385dfd0c2dd34a516b90ca",
       "extension": "SimFtp",
