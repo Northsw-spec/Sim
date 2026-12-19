@@ -43,7 +43,10 @@ def bgp_direct_pair_document() -> dict:
             "data": {
                 "asNumber": 64512, "routerId": "1.1.1.1",
                 "advertisedNetwork": "192.168.1.0/24",
-                "connectRetryTime": "3s", "holdTime": "9s",
+                # INET 4.7.0's BGP FSM has no collision detection for two
+                # simultaneous active opens. Stagger the peers' retry timers
+                # so the first retry can be accepted by the passive listener.
+                "connectRetryTime": "15s", "holdTime": "9s",
                 "keepAliveTime": "3s", "startDelay": "1s",
                 "externalPeerStartDelayOffset": "0.5s",
             },

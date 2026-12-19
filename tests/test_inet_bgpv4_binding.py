@@ -35,6 +35,7 @@ class BgpV4BindingTests(unittest.TestCase):
         self.assertIn('Session id=\\"1\\"', generated.ini_source)
         self.assertIn('bgp.routerId = "1.1.1.1"', generated.ini_source)
         self.assertIn("bgp.connectRetryTime = 3s", generated.ini_source)
+        self.assertIn("bgp.connectRetryTime = 15s", generated.ini_source)
         self.assertNotIn("inet.node.bgp.BgpRouter", generated.ned_source)
         capabilities = describe_graph_capabilities()
         binding = next(item for item in capabilities
