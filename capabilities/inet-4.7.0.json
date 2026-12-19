@@ -11690,6 +11690,18 @@
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     },
     {
+      "cppSource": "sim/observers/cpp/SimFtp.cc",
+      "cppSourceSha256": "9f45be04632b0d62769478e83f1839696941c1ef2a385dfd0c2dd34a516b90ca",
+      "extension": "SimFtp",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimFtp.ned",
+      "nedSourceSha256": "518e2f7a123e1dcb9afafde0e7ad81ced36ae1d5931d2d7f72b9932df1d5764a",
+      "scope": "FTP over IPv4 TCP. Anonymous USER, TYPE I, EPSV, one RETR and QUIT. Separate data connection, synthetic binary file, no filesystem access, uploads or TLS.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimFtp",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimCoap.cc",
       "cppSourceSha256": "7b5af53d4a772df82e61bb1780f736aa2b4e79db77c00125f94461d0c529755f",
       "extension": "SimCoap",

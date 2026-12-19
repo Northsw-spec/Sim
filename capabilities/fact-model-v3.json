@@ -627,6 +627,27 @@
       },
       "roles": {"destination": {"targetKinds": ["network.device"], "minimum": 1, "maximum": 1}}
     },
+    "network.service.ftp-server@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["localPort", "dataPort", "path", "bodyBytes"],
+      "fields": {
+        "dataPort": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "path": {"type": "string"},
+        "bodyBytes": {"type": "integer", "minimum": 0, "maximum": 262144},
+        "localPort": {"type": "integer", "minimum": 1, "maximum": 65535}},
+      "roles": {}
+    },
+    "network.traffic.ftp-retr@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["localPort", "dataPort", "path", "startTime"],
+      "fields": {
+        "localPort": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "dataPort": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "path": {"type": "string"},
+        "startTime": {"type": "duration"}
+      },
+      "roles": {"destination": {"targetKinds": ["network.device"], "minimum": 1, "maximum": 1}}
+    },
     "network.service.http-server@1": {
       "ownerKinds": ["network.device"],
       "required": ["localPort", "path", "bodyBytes"],

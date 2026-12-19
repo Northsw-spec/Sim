@@ -98,6 +98,7 @@ from . import inet_syslog_binding as syslog
 from . import inet_tftp_binding as tftp
 from . import inet_stun_binding as stun
 from . import inet_http_binding as http
+from . import inet_ftp_binding as ftp
 from . import inet_coap_binding as coap
 from . import inet_modbus_binding as modbus
 from . import inet_mqtt_binding as mqtt
@@ -337,6 +338,15 @@ GRAPH_BINDINGS = (
         setting_source_contract=http.source_settings,
         allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
         product_types=frozenset({http.APP}),
+    ),
+    GraphBindingContract(
+        id=ftp.BINDING_ID, inet_version=INET_VERSION, kinds=ftp.KINDS,
+        renderer=ftp.project, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True, app_source_contract=ftp.source_apps,
+        setting_source_contract=ftp.source_settings,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+        product_types=frozenset({ftp.APP}),
     ),
     GraphBindingContract(
         id=coap.BINDING_ID, inet_version=INET_VERSION, kinds=coap.KINDS,
