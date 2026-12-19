@@ -21,7 +21,7 @@ Uppföljningen pågår i [Draft PR #7](https://github.com/Northsw-spec/Sim/pull/
 
 ## Historisk status före PR #6-merge 2026-12-19
 
-Vid statuskontrollen före merge var P1 IN_PROGRESS och Draft [PR #6](https://github.com/Northsw-spec/Sim/pull/6) på `feature/p1-integrated-acceptance` enda aktiva utvecklingsspåret. Merge genomfördes senare efter ägarens villkorade beslut och godkända exact-head-kontroller.
+Vid statuskontrollen före merge var `main` på `15f470e85670546fb59a8fb57d0e173a073410f1`. P1 IN_PROGRESS och Draft [PR #6](https://github.com/Northsw-spec/Sim/pull/6) på `feature/p1-integrated-acceptance` var då det enda aktiva utvecklingsspåret. Den bas-SHA:n blev parent till mergecommitten ovan och beskriver inte aktuell `main`. PR #6:s [historiska checkar](https://github.com/Northsw-spec/Sim/pull/6/checks) gäller endast respektive PR-head. Merge genomfördes senare efter ägarens villkorade beslut och godkända exact-head-kontroller.
 
 ## Historisk exact-head-verifiering av RIPv2 före PR #6-merge 2026-12-19
 
