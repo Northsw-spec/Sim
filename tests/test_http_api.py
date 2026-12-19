@@ -458,9 +458,9 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(response["discoveredDeclarationCount"], 1274)
         self.assertEqual(response["productModules"][0]["status"], "BINDING_IMPLEMENTED")
         declared = response["graphBindingContracts"]
-        self.assertEqual(len(declared), 18)
+        self.assertEqual(len(declared), 19)
         self.assertEqual(
-            len({kind for contract in declared for kind in contract["factKinds"]}), 37
+            len({kind for contract in declared for kind in contract["factKinds"]}), 38
         )
         self.assertEqual(
             declared, sorted(declared, key=lambda contract: contract["id"])
@@ -471,7 +471,7 @@ class HttpApiTests(unittest.TestCase):
         ))
         self.assertTrue({
             "network.service.dhcp-client@3", "network.wlan.infrastructure@1",
-            "network.routing.ospfv3.instance@1", "network.routing.ospfv3.interface@1",
+            "network.routing.ospfv3.instance@1", "network.routing.ospfv3.interface@1", "network.nat.ipv4.static-map@1",
         } <= {kind for contract in declared for kind in contract["factKinds"]})
         self.assertEqual(
             self.call("GET", "/api/capabilities", authenticated=False)[0], 401
