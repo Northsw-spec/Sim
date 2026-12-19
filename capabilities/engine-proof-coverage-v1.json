@@ -20,6 +20,7 @@
     "network.layer2.vlan.policy@1",
     "network.nat.ipv4.static-map@1",
     "network.routing.bgpv4.instance@1",
+    "network.routing.eigrp@1",
     "network.routing.ospfv2.area@1",
     "network.routing.ospfv2.instance@1",
     "network.routing.ospfv2.instance@2",
@@ -682,7 +683,7 @@
       "id": "v3-mixed-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 11,
+      "expectedCases": 12,
       "requiredNegativeIds": [
         "ospf-icmp-area-mismatch",
         "vlan-rstp-icmp-bad-tag"
@@ -691,6 +692,7 @@
         "pim-dm-transit",
         "pim-sm-transit",
         "ripng-transit",
+        "eigrp-transit",
         "igmpv2-membership",
         "gptp-chain",
         "ospf-instance-v2-icmp-positive",
@@ -700,6 +702,7 @@
         "pim-dm-transit",
         "pim-sm-transit",
         "ripng-transit",
+        "eigrp-transit",
         "igmpv2-membership",
         "gptp-chain",
         "ospf-icmp-positive",

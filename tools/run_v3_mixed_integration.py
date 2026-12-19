@@ -471,6 +471,11 @@ def main() -> int:
             ]}, output=output, engine_root=engine_root, inventory_path=inventory_path,
             timeout=args.timeout, record_eventlog=True,
         ))
+    eigrp = json.loads((ROOT / "examples/eigrp-transit.json").read_text(encoding="utf-8"))
+    reports.append(_verified_case(
+        "eigrp-transit", eigrp, expectations("host-a", negative=False),
+        output=output, engine_root=engine_root, inventory_path=inventory_path, timeout=args.timeout,
+    ))
     ripng = json.loads((ROOT / "examples/ripng-transit.json").read_text(encoding="utf-8"))
     reports.append(_verified_case(
         "ripng-transit", ripng, {"schemaVersion": 1, "assertions": [
@@ -491,7 +496,7 @@ def main() -> int:
     result = {
         "schemaVersion": 1, "suite": "v3-native-inet-mixed-protocols",
         "status": "PASS", "cases": len(reports), "commitSha": reports[0]["commitSha"],
-        "scope": "OSPFv2 @1/@2+IPv4+ICMP (including real multi-area ABR), VLAN+RSTP+IPv4+ICMP with negative controls, gPTP, IGMPv2 PIM-DM/SM cable reception and RIPng responses",
+        "scope": "OSPFv2 @1/@2+IPv4+ICMP (including real multi-area ABR), VLAN+RSTP+IPv4+ICMP with negative controls, gPTP, IGMPv2 PIM-DM/SM cable reception RIPng responses and EIGRP-routed ICMP",
         "results": reports,
     }
     _write(output / "suite-report.json", result)

@@ -282,6 +282,60 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     });
   }
 
+  function eigrpEditor(box,source){
+    const kind="network.routing.eigrp";
+    const matches=f=>f.kind===kind&&f.kindVersion===1&&f.ownerId===source.id;
+    const doc=state.document;
+    const current=doc.facts.find(matches);
+    const panel=document.createElement("fieldset");
+    const title=document.createElement("legend");
+    title.textContent="EIGRP · IPv4";
+    panel.append(title);box.append(panel);
+    if(current)action(panel,"Stäng av EIGRP",()=>changeSource(d=>{
+      d.facts=d.facts.filter(f=>!matches(f));
+    }));
+    const ports=doc.elements.filter(e=>e.kind==="network.interface"&&e.parentId===source.id);
+    const addresses=new Map(doc.facts.filter(f=>f.kind==="network.ipv4.address")
+      .map(f=>[f.ownerId,f.data]));
+    if(!ports.length||ports.some(p=>p.properties.mediaKind!=="network.ethernet"||
+        p.properties.adminState!=="up"||!addresses.has(p.id))){
+      paragraph(panel,"Alla routerportar behöver vara aktiva Ethernet-portar med IPv4-adress.");
+      return;
+    }
+    paragraph(panel,"Använd samma AS-nummer på grannroutrar. En passiv port annonserar sitt nät via övriga portar utan att söka grannar.");
+    const fields=[];
+    for(const [key,name,max,initial] of [["asNumber","AS-nummer",65535,100],
+        ["maximumPaths","Max antal vägar",255,4],["variance","Varians",128,1]]){
+      const label=document.createElement("label");
+      const input=document.createElement("input");
+      input.type="number";input.required=true;input.min="1";input.max=String(max);
+      input.value=String(current?.data[key]??initial);input.className="control";
+      label.append(name,input);panel.append(label);fields.push([key,input]);
+    }
+    const choices=ports.map(port=>{
+      const label=document.createElement("label");
+      const input=document.createElement("input");
+      input.type="checkbox";
+      input.checked=current?.references.some(r=>r.targetId===port.id)??false;
+      const ip=addresses.get(port.id);
+      label.append(input," Passiv · "+port.id+" ("+ip.address+"/"+ip.prefixLength+")");
+      panel.append(label,document.createElement("br"));
+      return [port.id,input];
+    });
+    action(panel,current?"Uppdatera EIGRP":"Aktivera EIGRP",()=>{
+      if(!fields.every(([,input])=>input.reportValidity()))return;
+      const data=Object.fromEntries(fields.map(([key,input])=>[key,input.valueAsNumber]));
+      const references=choices.filter(([,input])=>input.checked)
+        .map(([targetId])=>({role:"passive",targetId}));
+      return changeSource(d=>{
+        const fact=d.facts.find(matches);
+        if(fact)Object.assign(fact,{data,references});
+        else d.facts.push({id:"eigrp-"+crypto.randomUUID().replaceAll("-",""),
+          kind,kindVersion:1,ownerId:source.id,data,references});
+      });
+    });
+  }
+
   function igmpQuerier(box,source){
     const kind="network.ipv4.igmp-querier";
     const matches=f=>f.kind===kind&&f.kindVersion===1&&f.ownerId===source.id;
@@ -594,7 +648,10 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       sctpEditor(box,source);
     if(source.kind==="network.device"&&["inet.node.inet.StandardHost","inet.node.inet.Router"]
         .includes(source.properties?.binding?.nedType))arpEditor(box,source);
-    if(source.properties?.binding?.nedType==="inet.node.inet.Router")igmpQuerier(box,source);
+    if(source.properties?.binding?.nedType==="inet.node.inet.Router"){
+      eigrpEditor(box,source);
+      igmpQuerier(box,source);
+    }
     const related=state.document.elements.filter(e=>e.parentId===node.id);
     for(const port of related.filter(e=>e.kind==="network.interface")){
       const section=document.createElement("fieldset");section.className="panel-section";

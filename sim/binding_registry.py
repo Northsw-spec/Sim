@@ -31,6 +31,7 @@ from .inet_ipv4_nat_binding import (
     project_v3_ipv4_nat_to_ir, source_ipv4_nat_ini_contract,
 )
 from . import inet_arp_binding as arp
+from . import inet_eigrp_binding as eigrp
 from . import inet_igmp_binding as igmp
 from .inet_ipv4_acl_binding import (
     BINDING_ID as IPV4_ACL_ID, KIND as IPV4_ACL_KIND, ROUTER as IPV4_ACL_ROUTER,
@@ -166,6 +167,18 @@ GRAPH_BINDINGS = (
         setting_source_contract=igmp.source_settings,
         allowed_setting_scopes=frozenset({"module"}),
         allowed_setting_node_types=frozenset({igmp.ROUTER}),
+        module_targets_must_own_facts=True,
+    ),
+    GraphBindingContract(
+        id=eigrp.BINDING_ID, inet_version=INET_VERSION,
+        kinds=frozenset({eigrp.KIND + "@1"}), renderer=eigrp.project,
+        requires=frozenset({IPV4_BINDING_ID}),
+        node_parameter_claims=frozenset({"hasEigrp"}),
+        node_source_contract=eigrp.source_nodes,
+        setting_claims=frozenset({eigrp.CONFIG, eigrp.TABLE6}),
+        setting_source_contract=eigrp.source_settings,
+        allowed_setting_scopes=frozenset({"module"}),
+        allowed_setting_node_types=frozenset({eigrp.ROUTER}),
         module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
