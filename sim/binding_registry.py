@@ -30,6 +30,11 @@ from .inet_ipv4_nat_binding import (
     ROUTER as IPV4_NAT_ROUTER, SETTING_PATH as IPV4_NAT_SETTING_PATH,
     project_v3_ipv4_nat_to_ir, source_ipv4_nat_ini_contract,
 )
+from .inet_ipv4_acl_binding import (
+    BINDING_ID as IPV4_ACL_ID, KIND as IPV4_ACL_KIND, ROUTER as IPV4_ACL_ROUTER,
+    ENABLE as IPV4_ACL_ENABLE, CONFIG as IPV4_ACL_CONFIG,
+    project_v3_ipv4_acl, source_ipv4_acl_settings,
+)
 from .inet_ipv6_binding import (BINDING_ID as IPV6_BINDING_ID, CONFIGURATOR as IPV6_CONFIG,
                                 POLICY as IPV6_POLICY, project_v3_ipv6_to_ir,
                                 source_ipv6_ini_contract)
@@ -140,6 +145,16 @@ GRAPH_BINDINGS = (
         setting_source_contract=source_ipv4_ini_contract,
         activation_node_types=frozenset({CONFIGURATOR}),
         allowed_setting_scopes=frozenset({"module", "global"}),
+    ),
+    GraphBindingContract(
+        id=IPV4_ACL_ID, inet_version=INET_VERSION,
+        kinds=frozenset({IPV4_ACL_KIND}), renderer=project_v3_ipv4_acl,
+        requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({IPV4_ACL_ENABLE, IPV4_ACL_CONFIG}),
+        setting_source_contract=source_ipv4_acl_settings,
+        allowed_setting_scopes=frozenset({"module"}),
+        allowed_setting_node_types=frozenset({IPV4_ACL_ROUTER}),
+        module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
         id=IPV4_NAT_BINDING_ID, inet_version=INET_VERSION,

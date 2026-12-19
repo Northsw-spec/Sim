@@ -5,7 +5,13 @@
 
 ## P1 – integrerad acceptans
 
-## Aktuell status 2026-12-19
+## Pågående arbete i PR #7
+
+PR #7 är öppen som Draft på `fix/main-release-artifact-layout`. Produktkod `9b338b5c816a3fd7d8d254c13a9ef34803533087` och dokumentrevision `02ef899fc39aa053bceeee8687cee9474eebbac9` passerade de tre obligatoriska arbetsflödena. NAT:s två fall och OSPFv3 verifierades i den pinnade native-körningen. Se [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/50528448031), [Linux](https://github.com/Northsw-spec/Sim/actions/runs/50528448028) och [native](https://github.com/Northsw-spec/Sim/actions/runs/50528448040).
+
+Nästa avgränsade profil är IPv4 UDP egress ACL @1. Den använder INET 4.7.0:s utgående IPsec-policyhook för en discard-regel med bypass som standard. Tre native-fall och oberoende PCAP-replay krävs. Implementeringens status är **PARTIAL** tills aktuell SHA har passerat native-grinden. Kraven är nu 39 faktatyper, 25 sviter och 127 fall. Kontrollera [live-checkarna](https://github.com/Northsw-spec/Sim/pull/7/checks). P1 förblir IN_PROGRESS och P3 NOT_STARTED. Ingen merge eller fasövergång är godkänd.
+
+## Historisk NAT-status 2026-12-19
 
 Basen är `main@ba3560b40fe81958831dad29b1c3b9c134641ba5`. PR #6 squash-mergades till denna SHA efter godkända exact-head-kontroller. P1 är fortfarande `IN_PROGRESS`, P3 är `NOT_STARTED`, och ruleset 29378914 är oförändrat.
 

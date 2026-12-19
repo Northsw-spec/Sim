@@ -50,7 +50,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         suites = validate_contract(MANIFEST)
         # Requiring named protocol suites is a stronger invariant than
         # freezing the count when capabilities expand.
-        self.assertEqual(len(suites), 24)
+        self.assertEqual(len(suites), 25)
         dns = next(x for x in suites if x["id"] == "v3-dns-evidence")
         self.assertEqual(dns["expectedCases"], 2)
         self.assertEqual(dns["requiredCaseIds"], ["dns-a-positive"])
@@ -826,8 +826,8 @@ class EngineProofCoverageContracts(unittest.TestCase):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 124)
-        self.assertEqual(len(MANIFEST["suites"]), 24)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 127)
+        self.assertEqual(len(MANIFEST["suites"]), 25)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):
                 expected = suite["allCaseIds"]
@@ -1063,6 +1063,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
                 audit_engine(MANIFEST, Path(root), COMMIT)
 
     def test_every_registered_fact_kind_has_a_named_positive_source_fixture(self):
+        from tools.typed_v3_acl_fixture import ipv4_acl_document
         from tools.typed_v3_wireless_fixture import infrastructure_wlan_document
         from tools.typed_v3_ipv6_fixture import ipv6_document, ipv6_routed_document, ipv6_slaac_document
         from tools.typed_v3_dhcpv6_fixture import dhcpv6_document, dhcpv6_na_document, dhcpv6_lease_document
@@ -1091,6 +1092,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
             ripv2_direct_pair_document(),
             ospfv3_document(),
             ipv4_nat_document(),
+            ipv4_acl_document("permit"),
         )
         observed = set()
         for doc in documents:

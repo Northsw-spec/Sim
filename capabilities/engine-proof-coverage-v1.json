@@ -24,6 +24,7 @@
     "network.routing.ospfv3.interface@1",
     "network.routing.ripv2.instance@1",
     "network.routing.ripv2.interface@1",
+    "network.security.ipv4.egress-acl@1",
     "network.service.dhcp-client@3",
     "network.service.dhcp-server@3",
     "network.service.dhcpv6-information-client@1",
@@ -43,6 +44,7 @@
     "network.wlan.infrastructure@1"
   ],
   "proofSourceSuiteIds": [
+    "v3-acl-evidence",
     "v3-bgp-evidence",
     "v3-compound-evidence",
     "v3-dhcp-product-evidence",
@@ -61,6 +63,24 @@
     "v3-wlan-infrastructure-evidence"
   ],
   "suites": [
+    {
+      "id": "v3-acl-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 3,
+      "requiredCaseIds": [
+        "acl-udp-deny",
+        "acl-udp-permit"
+      ],
+      "requiredNegativeIds": [
+        "acl-udp-no-policy"
+      ],
+      "allCaseIds": [
+        "acl-udp-deny",
+        "acl-udp-permit",
+        "acl-udp-no-policy"
+      ]
+    },
     {
       "id": "v3-bgp-evidence",
       "report": "suite-report.json",

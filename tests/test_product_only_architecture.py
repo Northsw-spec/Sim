@@ -58,10 +58,10 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
                 encoding="utf-8"
             )
         )
-        self.assertEqual(len(required["suites"]), 24)
+        self.assertEqual(len(required["suites"]), 25)
         wlan = next(s for s in required["suites"] if s["id"] == "v3-wlan-infrastructure-evidence")
         self.assertEqual(wlan["expectedCases"], 2)
-        self.assertEqual(sum(s["expectedCases"] for s in required["suites"] if s != wlan), 122)
+        self.assertEqual(sum(s["expectedCases"] for s in required["suites"] if s != wlan), 125)
         self.assertEqual(sum(len(s.get("observationOnlyIds", []))
                              for s in required["suites"]), 9)
         for suite in required["suites"]:
@@ -69,6 +69,7 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
         self.assertIn("run_v3_dhcp_product_integration.py", workflow)
         self.assertIn("run_v3_bgp_integration.py", workflow)
         self.assertIn("run_v3_nat_integration.py", workflow)
+        self.assertIn("run_v3_acl_integration.py", workflow)
         static = (ROOT / ".github/workflows/static-ci.yml").read_text(
             encoding="utf-8"
         )

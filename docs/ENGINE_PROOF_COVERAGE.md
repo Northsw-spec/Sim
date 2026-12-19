@@ -38,12 +38,13 @@ independent replay before status is upgraded.
 ## Required CI acceptance
 
 The current source contract registers
-**38 executable fact kinds**, **24 source-owned suites** and
-**124 mandatory native cases**. The OSPFv3 @1 suite passed on exact PR #7
+**39 executable fact kinds**, **25 source-owned suites** and
+**127 mandatory native cases**. The OSPFv3 @1 suite passed on exact PR #7
 HEAD `98b3715fb492e1d821c255b5c7bcf21248a9c547`, including native cases and
 independent packet replay. The static IPv4 UDP NAT @1 suite adds one positive
 translation case and one matched no-translation control. Its behavioral status
 is revision-specific and must be read from PR #7's exact-head native workflow.
+The IPv4 UDP egress ACL @1 suite adds deny, permit and no-policy controls. Its native outcome is bound to the exact PR revision.
 These counts define required evidence and do not certify behavior outside each
 profile. Each suite has named case identities, an original source document,
 reproducible native output and an independent verification report. Each suite has named case identities,

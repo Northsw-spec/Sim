@@ -812,6 +812,23 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 observations = verify_dns_capture(original.parent, _json(original), document)
                 if case.get("dnsObservations") != observations:
                     _fail("DNS report differs from independently replayed native packets")
+            if name == "v3-acl-evidence":
+                from sim.pcap_ipv4_acl import verify_ipv4_egress_acl
+                from tools.typed_v3_acl_fixture import ipv4_acl_document
+                from tools.run_v3_acl_integration import CASES, expectations
+                labels = {label: mode for mode, label in CASES.items()}
+                if identity not in labels:
+                    _fail("unknown IPv4 ACL proof case")
+                mode = labels[identity]
+                document = _json(folder / identity / "document.json")
+                if (document != ipv4_acl_document(mode)
+                        or _json(folder / identity / "expectations.json") != expectations(mode)):
+                    _fail("IPv4 ACL source or assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                observations = verify_ipv4_egress_acl(
+                    original.parent, _json(original), document, case=mode)
+                if case.get("aclObservations") != observations:
+                    _fail("IPv4 ACL report differs from independently replayed packets")
             if name == "v3-nat-evidence":
                 from sim.pcap_ipv4_nat import verify_ipv4_static_udp_nat
                 from tools.typed_v3_nat_fixture import (
