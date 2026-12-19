@@ -744,6 +744,64 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     }));
   }
 
+  function rtpEditor(box,host){
+    const server="network.service.rtp-receiver",client="network.traffic.rtp-pcmu";
+    const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
+      (f.kind===client&&f.kindVersion===1));
+    const current=facts.find(f=>f.ownerId===host.id);
+    const servers=facts.filter(f=>f.kind===server&&f.ownerId!==host.id&&
+      !facts.some(c=>c.id!==current?.id&&c.references.some(r=>r.targetId===f.ownerId)));
+    const target=f=>f?.references.find(r=>r.role==="destination")?.targetId;
+    const panel=document.createElement("fieldset");
+    panel.className="panel-section";
+    const title=document.createElement("legend");
+    title.textContent="RTP · PCMU · 20 ms · UDP";panel.append(title);box.append(panel);
+    function field(label,control){
+      const row=document.createElement("label");row.textContent=label;
+      control.className="control";row.append(control);panel.append(row);return control;
+    }
+    function save(kind,data,references){
+      return changeSource(d=>{
+        const fact={id:current?.id??"rtp-"+crypto.randomUUID().replaceAll("-",""),
+          kind,kindVersion:1,ownerId:host.id,data,references};
+        if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
+        else d.facts.push(fact);
+      });
+    }
+    if(current){
+      if(facts.some(f=>target(f)===host.id))paragraph(panel,"Ta bort eller flytta anslutna sändare innan du tar bort mottagaren.");
+      else action(panel,"Ta bort RTP",()=>changeSource(d=>{d.facts=d.facts.filter(f=>f.id!==current.id);}));
+    }
+    function port(label,value){
+      const input=field(label,document.createElement("input"));
+      Object.assign(input,{type:"number",min:1,max:65535,step:1,required:true,value});
+      return input;
+    }
+    if(current?.kind!==client){
+      const listen=port("Mottagarport",current?.data.localPort??5004);
+      action(panel,current?"Uppdatera RTP-mottagare":"Skapa RTP-mottagare",()=>{
+        if(listen.reportValidity())return save(server,{localPort:listen.valueAsNumber},[]);
+      });
+    }
+    if(current?.kind===server)return;
+    if(!servers.length){paragraph(panel,"Skapa en RTP-mottagare på en annan värd för att ta emot ljudpaket.");return;}
+    const peer=field("RTP-mottagare",document.createElement("select"));
+    for(const f of servers)peer.add(new Option(f.ownerId+" · UDP "+f.data.localPort,f.ownerId));
+    if(current)peer.value=target(current);
+    const local=port("Sändarport",current?.data.localPort??5006);
+    const start=field("Första paketet",document.createElement("input"));
+    start.value=current?.data.startTime??"1s";
+    const count=port("Antal paket (50 per sekund)",current?.data.packetCount??250);
+    count.max=30000;
+    paragraph(panel,"G.711 μ-law, 8 kHz. Mottagaren mäter jitter och luckor i sekvensen.");
+    action(panel,current?"Uppdatera RTP-sändare":"Skapa RTP-sändare",()=>{
+      if(!local.reportValidity()||!count.reportValidity())return;
+      if(!peer.value||!start.value.trim())throw Error("Välj mottagare och ange starttid.");
+      return save(client,{localPort:local.valueAsNumber,packetCount:count.valueAsNumber,startTime:start.value.trim()},
+        [{role:"destination",targetId:peer.value}]);
+    });
+  }
+
   function stunEditor(box,host){
     const server="network.service.stun-server",client="network.traffic.stun-binding";
     const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
@@ -1312,7 +1370,7 @@ function ntpEditor(box,host){
       timingTreeEditor(box,source);
     }
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.inet.StandardHost")
-      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);tftpEditor(box,source);stunEditor(box,source);mdnsEditor(box,source);bfdEditor(box,source);}
+      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);tftpEditor(box,source);stunEditor(box,source);rtpEditor(box,source);mdnsEditor(box,source);bfdEditor(box,source);}
     if(source.kind==="network.device"&&["inet.node.inet.StandardHost","inet.node.inet.Router"]
         .includes(source.properties?.binding?.nedType))arpEditor(box,source);
     if(source.properties?.binding?.nedType==="inet.node.inet.Router"){
