@@ -146,7 +146,7 @@ def _save_and_open_matrix(page, origin: str, access_key: str,
     inspector = page.locator(".right-panel .dropdown-card").filter(
         has_text="Inspektör / egenskaper")
     if not inspector.evaluate("element => element.open"):
-        inspector.locator("summary").click()
+        inspector.locator(":scope > summary").click()
 
 
 def _exercise_pair(page, *, title: str, server_kind: str, client_kind: str,
