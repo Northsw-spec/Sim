@@ -18,6 +18,7 @@ PRODUCT_EXTENSION_SOURCES = {
     "SimCheckedDhcp": ("CheckedDhcpServer", "Rfc2131DhcpClient"),
     "SimDhcpv6": ("SimDhcpv6Information", "SimDhcpv6IaNa"),
     "SimDns": ("SimDns",),
+    "SimTftp": ("SimTftp",),
 }
 
 # Compound and inherited ND NED declarations share the IA_NA native source.

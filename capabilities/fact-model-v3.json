@@ -52,6 +52,19 @@
       },
       "roles": {}
     },
+    "network.service.tftp-server@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["fileName", "fileText"],
+      "fields": {"fileName": {"type": "string"}, "fileText": {"type": "string"}},
+      "roles": {"interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1}}
+    },
+    "network.traffic.tftp-read@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["fileName", "startTime"],
+      "fields": {"fileName": {"type": "string"}, "startTime": {"type": "duration"}},
+      "roles": {"interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1},
+                "destination": {"targetKinds": ["network.device"], "minimum": 1, "maximum": 1}}
+    },
     "network.service.dns-server@2": {
       "ownerKinds": ["network.device"],
       "required": ["listenPort", "recordName", "recordAddress", "recordTtl"],

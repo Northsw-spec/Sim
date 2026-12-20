@@ -11606,6 +11606,18 @@
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     },
     {
+      "cppSource": "sim/observers/cpp/SimTftp.cc",
+      "cppSourceSha256": "7d6c5d7b56ff9b8c2583db02270dee10b87b57c6cbc8f8f2c08fa4bb997872b5",
+      "extension": "SimTftp",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimTftp.ned",
+      "nedSourceSha256": "9f17f113201b4c338afc40a1cc2aadfd7560ea5f9fa352e5a7d95e60c1d14d5b",
+      "scope": "Bounded TFTP octet reads over IPv4 on one direct Ethernet /24 link. One server and one client, printable ASCII content, no writes or option negotiation.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimTftp",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimDns.cc",
       "cppSourceSha256": "a6a09d4eca2e29a522725fa2e6a4f6a87e3d46249b581fa03885f60c0eeb456d",
       "extension": "SimDns",

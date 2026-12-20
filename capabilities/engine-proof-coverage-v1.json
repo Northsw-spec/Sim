@@ -34,11 +34,13 @@
     "network.service.dhcpv6-na-server@1",
     "network.service.dhcpv6-na-server@2",
     "network.service.dns-server@2",
+    "network.service.tftp-server@1",
     "network.service.tcp-echo@1",
     "network.service.udp-echo@1",
     "network.traffic.dns-query@1",
     "network.traffic.icmp@2",
     "network.traffic.icmpv6@1",
+    "network.traffic.tftp-read@1",
     "network.traffic.tcp-session@1",
     "network.traffic.udp-echo@1",
     "network.wlan.infrastructure@1"
@@ -58,6 +60,7 @@
     "v3-ospfv3-evidence",
     "v3-ppp-evidence",
     "v3-ripv2-evidence",
+    "v3-tftp-evidence",
     "v3-tcp-evidence",
     "v3-udp-evidence",
     "v3-wlan-infrastructure-evidence"
@@ -237,6 +240,15 @@
         "source-sink-slower-control",
         "dual-source-mux-slow-control"
       ]
+    },
+    {
+      "id": "v3-tftp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 3,
+      "requiredCaseIds": ["tftp-small-positive", "tftp-boundary-positive"],
+      "requiredNegativeIds": ["tftp-file-missing"],
+      "allCaseIds": ["tftp-small-positive", "tftp-boundary-positive", "tftp-file-missing"]
     },
     {
       "id": "v3-dns-evidence",

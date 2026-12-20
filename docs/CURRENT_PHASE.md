@@ -7,6 +7,8 @@
 
 ## Pågående arbete i PR #7
 
+TFTP @1 införs som en avgränsad IPv4/UDP-profil för läsning i octet-läge på en direkt Ethernet-länk. Native-grinden kräver ett litet svar, ett 512-byte-fall med avslutande tomt datablock och en kontroll för saknad fil. Oberoende replay kontrollerar RRQ, DATA, ACK, ERROR och transferidentifierare. Skrivning, optionsförhandling och återhämtning vid paketförlust ingår inte. Resultat gäller endast exakt HEAD i [live-checkarna](https://github.com/Northsw-spec/Sim/pull/7/checks). P1 förblir IN_PROGRESS och PR:n är Draft.
+
 PR #7 är öppen som Draft på `fix/main-release-artifact-layout`. Produktkod `9b338b5c816a3fd7d8d254c13a9ef34803533087` och dokumentrevision `02ef899fc39aa053bceeee8687cee9474eebbac9` passerade de tre obligatoriska arbetsflödena. NAT:s två fall och OSPFv3 verifierades i den pinnade native-körningen. Se [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/50528448031), [Linux](https://github.com/Northsw-spec/Sim/actions/runs/50528448028) och [native](https://github.com/Northsw-spec/Sim/actions/runs/50528448040).
 
 Nästa avgränsade profil är IPv4 UDP egress ACL @1. Den använder INET 4.7.0:s utgående IPsec-policyhook för en discard-regel med bypass som standard. Tre native-fall och oberoende PCAP-replay krävs. Implementeringens status är **PARTIAL** tills aktuell SHA har passerat native-grinden. Kraven är nu 39 faktatyper, 25 sviter och 127 fall. Kontrollera [live-checkarna](https://github.com/Northsw-spec/Sim/pull/7/checks). P1 förblir IN_PROGRESS och P3 NOT_STARTED. Ingen merge eller fasövergång är godkänd.

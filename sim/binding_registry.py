@@ -80,6 +80,10 @@ from .inet_dhcp_binding import (
     PRODUCT_NED_TYPES as DHCP_PRODUCT_TYPES, project_v3_dhcp_to_ir,
     source_dhcp_app_contract,
 )
+from .inet_tftp_binding import (
+    BINDING_ID as TFTP_BINDING_ID, KINDS as TFTP_KINDS, PRODUCT_TYPES as TFTP_PRODUCT_TYPES,
+    project_v3_tftp_to_ir, source_tftp_apps, source_tftp_settings,
+)
 from .inet_dns_binding import (
     BINDING_ID as DNS_BINDING_ID, KINDS as DNS_KINDS, PRODUCT_TYPES as DNS_PRODUCT_TYPES,
     project_v3_dns_to_ir, source_dns_apps, source_dns_settings,
@@ -220,6 +224,15 @@ GRAPH_BINDINGS = (
         allowed_setting_scopes=frozenset({"module"}),
         module_targets_must_own_facts=True,
         product_types=DHCP_PRODUCT_TYPES,
+    ),
+    GraphBindingContract(
+        id=TFTP_BINDING_ID, inet_version=INET_VERSION, kinds=TFTP_KINDS,
+        renderer=project_v3_tftp_to_ir, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True, app_source_contract=source_tftp_apps,
+        setting_source_contract=source_tftp_settings,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+        product_types=TFTP_PRODUCT_TYPES,
     ),
     GraphBindingContract(
         id=DNS_BINDING_ID, inet_version=INET_VERSION, kinds=DNS_KINDS,
