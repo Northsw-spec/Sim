@@ -34,7 +34,10 @@ def source_apps(document):
             if target in assigned:
                 raise DocumentError("INVALID_RTP_PROFILE", "Use a separate RTP receiver for each stream")
             assigned.add(target)
-            if kind in (RTCP, IPFIX, NETFLOW):
+            if kind == SENDER:
+                # A plain stream also has a known source, without a reporting socket.
+                controls[target] = dict(controlPeer=addresses[owner], mediaPeerPort=data["localPort"])
+            else:
                 src, dst = data["senderControlPort"], data["receiverControlPort"]
                 media_port = endpoints[target][1]["data"]["localPort"]
                 if src == data["localPort"] or dst == media_port:

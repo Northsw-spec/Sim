@@ -246,9 +246,10 @@ class SimRtp final : public ApplicationBase, public UdpSocket::ICallback {
             receiver = par("receiver").boolValue();
             netflow = par("netflowSourceId").intValue() != 0;
             flowExport = netflow || par("observationDomain").intValue() != 0;
+            if (par("mediaPeerPort").intValue())
+                controlPeer = L3Address(Ipv4Address(par("controlPeer").stringValue()));
             if (par("controlPort").intValue()) {
                 report = new cMessage(flowExport ? "flow-export" : "rtcp-report");
-                controlPeer = L3Address(Ipv4Address(par("controlPeer").stringValue()));
                 if (receiver && !flowExport) reporter = randomWord();
             }
             if (!receiver) {
@@ -268,6 +269,9 @@ class SimRtp final : public ApplicationBase, public UdpSocket::ICallback {
             control.setCallback(this);
             control.bind(L3Address(Ipv4Address(par("localAddress").stringValue())), par("controlPort").intValue());
         }
+        // Stop cancels the report timer but retains stream statistics.
+        if (report && (flowExport ? flowPackets != 0 : (receiver ? !seen.empty() : sent != 0)))
+            scheduleAfter(par("reportSeconds").intValue(), report);
         if (!receiver && sent < par("packetCount").intValue())
             scheduleAt(std::max(simTime(), SimTime(par("startTime").doubleValue())), timer);
     }
@@ -299,7 +303,7 @@ class SimRtp final : public ApplicationBase, public UdpSocket::ICallback {
         if (++sent < par("packetCount").intValue()) scheduleAfter(SimTime(20, SIMTIME_MS), timer);
     }
     void socketDataArrived(UdpSocket *which, Packet *packet) override {
-        if (report && (packet->getTag<L3AddressInd>()->getSrcAddress() != controlPeer ||
+        if (par("mediaPeerPort").intValue() && (packet->getTag<L3AddressInd>()->getSrcAddress() != controlPeer ||
             packet->getTag<L4PortInd>()->getSrcPort() != par(which == &control ? "peerControlPort" : "mediaPeerPort").intValue())) {
             delete packet;
             return;

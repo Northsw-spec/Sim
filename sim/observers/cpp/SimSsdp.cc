@@ -69,8 +69,10 @@ class SimSsdp final : public ApplicationBase, public UdpSocket::ICallback {
         socket.setTimeToLive(2);
         socket.setMulticastOutputInterface(ie->getInterfaceId());
         if (responder) socket.joinMulticastGroup(group, ie->getInterfaceId());
-        if (!responder && !finished)
+        if (!responder && !finished) {
+            started = false;
             scheduleAt(std::max(simTime(), SimTime(par("startTime").doubleValue())), timer);
+        }
     }
     void handleMessageWhenUp(cMessage *msg) override {
         if (msg == timer) {

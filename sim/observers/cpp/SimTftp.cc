@@ -65,6 +65,7 @@ class SimTftp final : public ApplicationBase, public UdpSocket::ICallback {
             errorCode = 1;
             return;
         }
+        errorCode = -1;
         peer = source;
         port = tid;
         const std::string text = par("fileText").stringValue();
@@ -79,7 +80,15 @@ class SimTftp final : public ApplicationBase, public UdpSocket::ICallback {
         if (stage == INITSTAGE_LOCAL) timer = new cMessage("tftp-start-or-retry");
     }
     void handleStartOperation(LifecycleOperation *) override {
-        if (state != IDLE) return;
+        if (state == COMPLETE || state == FAILED) return;
+        // A new ephemeral transfer port requires a fresh RRQ and block sequence.
+        state = IDLE;
+        port = 69;
+        block = 1;
+        received = retries = 0;
+        errorCode = -1;
+        last.clear();
+        content.clear();
         openSocket(transfer, -1);
         if (par("server").boolValue()) openSocket(listener, 69);
         else {
