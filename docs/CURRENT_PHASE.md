@@ -9,7 +9,7 @@
 
 PR #10 har squash-mergats till `main@6b6f82c1377dfb38528b7ae95011f442c52a686c`. Efter merge passerade [Static CI 50689368315](https://github.com/Northsw-spec/Sim/actions/runs/50689368315), [Linuxpaketering 50689368774](https://github.com/Northsw-spec/Sim/actions/runs/50689368774) och [pinned OMNeT++/INET 50689368359](https://github.com/Northsw-spec/Sim/actions/runs/50689368359) på samma SHA. Den mergade UI-branchen togs bort efter verifieringen; därefter återstod endast `main`.
 
-[PR #11](https://github.com/Northsw-spec/Sim/pull/11) är Draft på `refactor/import-source-evidence`, baserad på exakt ovanstående `main`-SHA. Den avgränsade UI-uppgiften flyttar mappningsprofiler, importkvitton, återanslutning och källpaket till `sim-import-source-evidence.js`. Befintliga v3-validerings- och godkännandeflöden ska bevaras. P1 förblir `IN_PROGRESS`, P3 `NOT_STARTED`; merge och fasändring kräver ägarens uttryckliga beslut.
+[PR #11](https://github.com/Northsw-spec/Sim/pull/11) är Draft på `refactor/import-source-evidence`, baserad på exakt ovanstående `main`-SHA. Den avgränsade UI-uppgiften delar importflödet i tre moduler: `sim-import-source-evidence.js` hanterar mappningsprofiler, importkvitton, återanslutning och källpaket; `sim-import-documentation.js` hanterar dokumentationsprofiligenkänning och uttryckliga blad-/kolumnbeslut; `sim-import-coverage.js` hanterar tabell-/kolumnbevakning och exkludering av originalrader. `sim-import.js` samordnar inspektion, kandidatplanering och tillämpning. Befintliga v3-validerings- och godkännandeflöden ska bevaras. P1 förblir `IN_PROGRESS`, P3 `NOT_STARTED`; merge och fasändring kräver ägarens uttryckliga beslut.
 
 ### Protokollkoppling
 
