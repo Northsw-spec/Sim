@@ -1,6 +1,40 @@
 /* Protocol-focused inspector editors. */
 export function createOperationsEditors(context){
   const {state,changeSource,newUuid,paragraph,action}=context;
+  function interfaceChoices(host){
+    const addressed=new Set(state.document.facts
+      .filter(f=>f.kind==="network.ipv4.address"&&f.kindVersion===1)
+      .map(f=>f.ownerId));
+    return state.document.elements.filter(e=>e.kind==="network.interface"&&
+      e.parentId===host.id&&e.properties?.adminState==="up"&&addressed.has(e.id));
+  }
+  function interfaceSelector(panel,host,current){
+    const choices=interfaceChoices(host);
+    if(!choices.length)return null;
+    const label=document.createElement("label");
+    label.append("Nätverksport");
+    const select=document.createElement("select");
+    select.className="control";
+    select.setAttribute("aria-label","Nätverksport");
+    const addressByPort=new Map(state.document.facts
+      .filter(f=>f.kind==="network.ipv4.address"&&f.kindVersion===1)
+      .map(f=>[f.ownerId,f.data.address]));
+    for(const port of choices){
+      const option=new Option(port.id+" · "+addressByPort.get(port.id),port.id);
+      select.add(option);
+    }
+    const currentPort=current?.references.find(r=>r.role==="interface")?.targetId;
+    if(currentPort&&choices.some(port=>port.id===currentPort))select.value=currentPort;
+    label.append(select);panel.append(label);
+    return select;
+  }
+  function interfaceReferences(select,destinationId){
+    if(!select?.value)throw Error("Välj en aktiv nätverksport med IPv4-adress.");
+    const references=[{role:"interface",targetId:select.value}];
+    if(destinationId)references.push({role:"destination",targetId:destinationId});
+    return references;
+  }
+
   function tftpEditor(box,host){
     const server="network.service.tftp-server",client="network.traffic.tftp-read";
     const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
@@ -14,8 +48,11 @@ export function createOperationsEditors(context){
     title.textContent="TFTP · UDP 69 · läsning";panel.append(title);box.append(panel);
     function field(label,control){
       const row=document.createElement("label");row.textContent=label;
-      control.className="control";row.append(control);panel.append(row);return control;
+      control.className="control";control.setAttribute("aria-label",label);
+      row.append(control);panel.append(row);return control;
     }
+    const networkPort=interfaceSelector(panel,host,current);
+    if(!networkPort){paragraph(panel,"Lägg till en aktiv port med IPv4-adress innan TFTP kan konfigureras.");return;}
     function save(kind,data,references){
       return changeSource(d=>{
         const fact={id:current?.id??"tftp-"+newUuid().replaceAll("-",""),
@@ -42,7 +79,8 @@ export function createOperationsEditors(context){
       text.value=current?.data.fileText??"hostname branch-01";
       action(panel,current?"Uppdatera TFTP-server":"Skapa TFTP-server",()=>{
         if(!/^[ -~\n]{1,8192}$/.test(text.value))throw Error("Ange ASCII-text med högst 8192 byte.");
-        return save(server,{fileName:fileName(),fileText:text.value},[]);
+        return save(server,{fileName:fileName(),fileText:text.value},
+          interfaceReferences(networkPort));
       });
     }
     if(current?.kind===server)return;
@@ -56,7 +94,7 @@ export function createOperationsEditors(context){
     action(panel,current?"Uppdatera hämtning":"Hämta med TFTP",()=>{
       if(!peer.value||!start.value.trim())throw Error("Välj server och ange starttid.");
       return save(client,{fileName:fileName(),startTime:start.value.trim()},
-        [{role:"destination",targetId:peer.value}]);
+        interfaceReferences(networkPort,peer.value));
     });
   }
 
@@ -73,8 +111,11 @@ export function createOperationsEditors(context){
     title.textContent="Syslog · UDP 514";panel.append(title);box.append(panel);
     function field(label,control){
       const row=document.createElement("label");row.textContent=label;
-      control.className="control";row.append(control);panel.append(row);return control;
+      control.className="control";control.setAttribute("aria-label",label);
+      row.append(control);panel.append(row);return control;
     }
+    const networkPort=interfaceSelector(panel,host,current);
+    if(!networkPort){paragraph(panel,"Lägg till en aktiv port med IPv4-adress innan Syslog kan konfigureras.");return;}
     function number(label,min,max,value){
       const input=field(label,document.createElement("input"));
       Object.assign(input,{type:"number",min,max,step:1,required:true,value});
@@ -102,7 +143,7 @@ export function createOperationsEditors(context){
     if(current?.kind!==client){
       const threshold=level("Ta emot nivå 0 till och med",current?.data.maxSeverity??7);
       action(panel,current?"Uppdatera samlare":"Skapa loggsamlare",()=>
-        save(server,{maxSeverity:Number(threshold.value)},[]));
+        save(server,{maxSeverity:Number(threshold.value)},interfaceReferences(networkPort)));
     }
     if(current?.kind===server)return;
     if(!servers.length){paragraph(panel,"Skapa en loggsamlare på en annan värd för att skicka loggar.");return;}
@@ -124,7 +165,7 @@ export function createOperationsEditors(context){
         throw Error("Ange 1–320 skrivbara ASCII-tecken.");
       return save(client,{facility:facility.valueAsNumber,severity:Number(severity.value),
         messageText:message.value,messageCount:count.valueAsNumber,startTime:start.value.trim()},
-        [{role:"destination",targetId:peer.value}]);
+        interfaceReferences(networkPort,peer.value));
     });
   }
 
@@ -141,8 +182,11 @@ export function createOperationsEditors(context){
     title.textContent="SNMPv2c · UDP 161";panel.append(title);box.append(panel);
     function field(label,control){
       const row=document.createElement("label");row.textContent=label;
-      control.className="control";row.append(control);panel.append(row);return control;
+      control.className="control";control.setAttribute("aria-label",label);
+      row.append(control);panel.append(row);return control;
     }
+    const networkPort=interfaceSelector(panel,host,current);
+    if(!networkPort){paragraph(panel,"Lägg till en aktiv port med IPv4-adress innan SNMP kan konfigureras.");return;}
     function number(label,min,max,value){
       const input=field(label,document.createElement("input"));
       Object.assign(input,{type:"number",min,max,step:1,required:true,value});
@@ -166,15 +210,19 @@ export function createOperationsEditors(context){
       action(panel,current?"Uppdatera agent":"Skapa SNMP-agent",()=>{
         if(!/^[A-Za-z0-9._-]{1,48}$/.test(name.value))
           throw Error("Använd 1–48 tecken av typen A–Z, a–z, siffror, punkt, bindestreck eller understreck.");
-        return save(server,{systemName:name.value},[]);
+        return save(server,{systemName:name.value},interfaceReferences(networkPort));
       });
     }
     if(current?.kind===server)return;
     if(!servers.length){paragraph(panel,"Skapa en SNMP-agent på en annan värd för att läsa sysName och sysUpTime.");return;}
-    paragraph(panel,"GET läser sysName.0 och sysUpTime.0 med community public.");
+    paragraph(panel,"GET läser sysName.0 eller testar den avgränsade noSuchObject-kontrollen, med community public.");
     const peer=field("SNMP-agent",document.createElement("select"));
     for(const f of servers)peer.add(new Option(f.ownerId,f.ownerId));
     if(current)peer.value=target(current);
+    const objectId=field("OID för GET",document.createElement("select"));
+    objectId.add(new Option("sysName.0 · agentens systemnamn","1.3.6.1.2.1.1.5.0"));
+    objectId.add(new Option("okänt OID · noSuchObject-kontroll","1.3.6.1.2.1.1.99.0"));
+    objectId.value=current?.data.objectId??"1.3.6.1.2.1.1.5.0";
     const interval=number("Intervall (sekunder)",1,3600,current?.data.intervalSeconds??2);
     const samples=number("Antal frågor",1,100,current?.data.samples??1);
     const start=field("Första mätning",document.createElement("input"));
@@ -182,8 +230,9 @@ export function createOperationsEditors(context){
     action(panel,current?"Uppdatera SNMP-klient":"Skapa SNMP-klient",()=>{
       if(!samples.reportValidity()||!interval.reportValidity())return;
       if(!peer.value||!start.value.trim())throw Error("Välj agent och ange starttid.");
-      return save(client,{samples:samples.valueAsNumber,intervalSeconds:interval.valueAsNumber,startTime:start.value.trim()},
-        [{role:"destination",targetId:peer.value}]);
+      return save(client,{objectId:objectId.value,samples:samples.valueAsNumber,
+        intervalSeconds:interval.valueAsNumber,startTime:start.value.trim()},
+        interfaceReferences(networkPort,peer.value));
     });
   }
 
@@ -200,8 +249,11 @@ export function createOperationsEditors(context){
     title.textContent="NTPv4 · UDP 123";panel.append(title);box.append(panel);
     function field(label,control){
       const row=document.createElement("label");row.textContent=label;
-      control.className="control";row.append(control);panel.append(row);return control;
+      control.className="control";control.setAttribute("aria-label",label);
+      row.append(control);panel.append(row);return control;
     }
+    const networkPort=interfaceSelector(panel,host,current);
+    if(!networkPort){paragraph(panel,"Lägg till en aktiv port med IPv4-adress innan NTP kan konfigureras.");return;}
     function number(label,min,max,value){
       const input=field(label,document.createElement("input"));
       Object.assign(input,{type:"number",min,max,step:1,required:true,value});
@@ -221,8 +273,11 @@ export function createOperationsEditors(context){
     }
     if(current?.kind!==client){
       const offset=number("Serverns tidsavvikelse (ms)",-60000,60000,current?.data.offsetMs??0);
+      const respond=field("Svara på NTP-förfrågningar",document.createElement("input"));
+      respond.type="checkbox";respond.checked=current?.data.respond??true;
       action(panel,current?"Uppdatera tidsserver":"Skapa tidsserver",()=>{
-        if(offset.reportValidity())return save(server,{offsetMs:offset.valueAsNumber},[]);
+        if(offset.reportValidity())return save(server,{offsetMs:offset.valueAsNumber,
+          respond:respond.checked},interfaceReferences(networkPort));
       });
     }
     if(current?.kind===server)return;
@@ -237,7 +292,7 @@ export function createOperationsEditors(context){
       if(!samples.reportValidity())return;
       if(!peer.value||!start.value.trim())throw Error("Välj server och ange starttid.");
       return save(client,{samples:samples.valueAsNumber,startTime:start.value.trim()},
-        [{role:"destination",targetId:peer.value}]);
+        interfaceReferences(networkPort,peer.value));
     });
   }
 

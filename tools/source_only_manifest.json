@@ -335,6 +335,7 @@
     "tools/audit_ned_gate_vector_sizes.py",
     "tools/audit_ned_gates.py",
     "tools/audit_product_scope.py",
+    "tools/browser_protocol_matrix.py",
     "tools/browser_selection.py",
     "tools/browser_smoke.py",
     "tools/build_product_extension.py",

@@ -261,12 +261,14 @@ export function createLayer2Editors(context){
       info.textContent="Switchens protokoll styrs direkt av NED-parametrarna.";
       return;
     }
-    info.textContent="Klassisk STP använder två fördröjningar på normalt 15 s innan en port kan vidarebefordra trafik. Anpassa mättid och simuleringstid vid behov.";
+    info.textContent="Den verifierade motorbindningen stöder RSTP (IEEE 802.1w) på denna switch. Anpassa simuleringstiden vid behov.";
     const choice=document.createElement("select");
     choice.setAttribute("aria-label","Spanning Tree-protokoll");
-    choice.add(new Option("STP (IEEE 802.1D)","stp"));
     choice.add(new Option("RSTP (IEEE 802.1w)","rstp"));
-    choice.value=current?.data.protocol??"stp";
+    choice.value=current?.data.protocol??"rstp";
+    if(current)action(panel,"Ta bort på vald switch",()=>changeSource(d=>{
+      d.facts=d.facts.filter(f=>f.id!==current.id);
+    }));
     panel.append(choice);
     action(panel,current?"Ändra på vald switch":"Aktivera på vald switch",()=>changeSource(d=>{
       const fact=d.facts.find(f=>isInstance(f)&&f.ownerId===source.id);

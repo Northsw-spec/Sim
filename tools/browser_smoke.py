@@ -24,6 +24,7 @@ if str(ROOT) not in sys.path:
 from sim.app import AppState, SimHTTPServer
 from tools.browser_selection import detect_supported_browsers
 from tools.documentation_source_fixture import workbook_bytes
+from tools.browser_protocol_matrix import exercise_active_protocol_editors
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -206,8 +207,8 @@ def main(argv: list[str] | None = None) -> int:
                         })
                     assert both_profiles.value.status == 200
                     expect(page.locator("#preview-documentation-build")).to_be_disabled(timeout=12000)
-                    assert "Flera kompletta dokumentationsprofiler" in (
-                        page.locator("#preview-result").inner_text())
+                    expect(page.locator("#preview-result")).to_contain_text(
+                        "Flera kompletta dokumentationsprofiler", timeout=12000)
                     assert page.locator("#preview-documentation-approve").count() == 0, (
                         "A delayed candidate from a replaced preview file remained approvable")
                     page.locator("#preview-dialog").evaluate("(dialog)=>dialog.close()")
@@ -317,6 +318,8 @@ def main(argv: list[str] | None = None) -> int:
                     for retired in ("/v3.js", "/v3.css", "/v3-run.js",
                                     "/v3-native-root.js", "/v3-renderer.js"):
                         assert page.request.get(origin + retired).status == 404, retired
+                    protocol_matrix = exercise_active_protocol_editors(
+                        page, origin, access_key, "browser-test-csrf")
                     assert not page_errors, page_errors
                     print(json.dumps({
                         "browserUi": "PASS",
@@ -332,6 +335,7 @@ def main(argv: list[str] | None = None) -> int:
                         "v3SaveOpen": "PASS",
                         "dhcpPcapSameWorkbench": "PASS",
                         "nativeRootAndLiveRunSameWorkbench": "PASS",
+                        "protocolEditorMatrix": protocol_matrix,
                         "retiredFormEditorAssets": "NOT_SERVED",
                         "pageErrors": page_errors,
                     }, indent=2))
