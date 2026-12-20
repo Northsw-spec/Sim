@@ -2,92 +2,12 @@
    source-aware CSV/XLSX/ODS inspector and explicit mapping transactions.
    No legacy file parser, no inferred topology, no importer-side simulation. */
 import {attachImportSourceEvidence} from "./sim-import-source-evidence.js";
+import {
+  documentationDecisionSummary,documentationProfile,documentationProfileCandidates,
+  renderDocumentationDecisions
+} from "./sim-import-documentation.js";
 
 const $ = id => document.getElementById(id);
-const DOCUMENTATION_SHEETS = ["Nodes","Interfaces","Links","Zones","Layout","Metadata"];
-const DOCUMENTATION_SOURCE_HEADERS = {
-  Nodes:["nodeId","displayName","type","zoneId","Department","Floor / Area","Function"],
-  Interfaces:["nodeId","interfaceId","name","IPv4","prefix"],
-  Links:["linkId","nodeA","nodeB","kind","Medium","Training Note"],
-  Zones:["zoneId","displayName","kind","Illustrative Subnet"],
-  Layout:["nodeId","rank"],
-  Metadata:["scenarioId","title","notice"]
-};
-function documentationProfileCandidates(reports) {
-  if(reports.length!==1 || !reports[0].fileName?.toLowerCase().endsWith(".xlsx"))return [];
-  const tables=reports[0].tables||[];
-  // Keep the frontend and backend's named source-profile choices identical.
-  return ["","SRC "].filter(prefix=>DOCUMENTATION_SHEETS.every(name=>
-    tables.filter(t=>t.name===prefix+name).length===1));
-}
-function documentationProfile(reports) {
-  const profiles=documentationProfileCandidates(reports);
-  if(profiles.length!==1)return null;
-  const prefix=profiles[0];
-  return {prefix,sourceNames:new Set(DOCUMENTATION_SHEETS.map(name=>prefix+name))};
-}
-function recognizedDocumentationProfile(reports) {
-  return documentationProfile(reports)!==null;
-}
-function renderDocumentationDecisions(container,reports,profile,onChange){
-  container.replaceChildren();
-  const report=reports[0];
-  const requested=[];
-  function add(labelText,details){
-    const label=document.createElement("label");
-    label.className="sim-source-exclusion";
-    const input=document.createElement("input");input.type="checkbox";
-    input.setAttribute("data-documentation-exclusion",details.kind);
-    input.setAttribute("data-table-index",String(details.tableIndex));
-    if(details.columnIndex!==undefined)
-      input.setAttribute("data-column-index",String(details.columnIndex));
-    const description=txt("span",labelText);
-    label.append(input,description);container.append(label);requested.push(input);
-    input.addEventListener("change",()=>onChange?.(current()));
-  }
-  (report.tables||[]).forEach((table,tableIndex)=>{
-    if(profile.sourceNames.has(table.name)){
-      const base=table.name.startsWith("SRC ")?table.name.slice(4):table.name;
-      const known=new Set(DOCUMENTATION_SOURCE_HEADERS[base]||[]);
-      table.headers.forEach((header,columnIndex)=>{
-        if(!known.has(header))add(
-          "Exkludera omappad kolumn ”"+(header||"(utan rubrik)")+"” i blad ”"+
-            table.name+"”",
-          {kind:"column",tableIndex,columnIndex});
-      });
-    }else if(table.headers.length||(table.rows||[]).length){
-      add("Exkludera källblad ”"+table.name+"” ("+table.rows.length+" datarader)",
-        {kind:"table",tableIndex});
-    }
-  });
-  if(requested.length){
-    const heading=txt("strong","Granska information som inte ingår i dokumentationsprofilen");
-    const note=txt("p","Kandidaten byggs först när varje extra blad och omappad kolumn har uttryckligen exkluderats. Originalfilen behålls i källkvittot.","source-note");
-    container.prepend(note,heading);
-  }
-  function current(){
-    const tableDecisions=[],columnDecisions=[];
-    for(const input of requested){
-      if(!input.checked)continue;
-      const tableIndex=Number(input.dataset.tableIndex);
-      if(input.dataset.documentationExclusion==="table")
-        tableDecisions.push({fileName:report.fileName,tableIndex,action:"exclude"});
-      else columnDecisions.push({fileName:report.fileName,tableIndex,
-        columnIndex:Number(input.dataset.columnIndex),action:"exclude"});
-    }
-    return {ready:requested.every(input=>input.checked),tableDecisions,columnDecisions};
-  }
-  return {current,ready:()=>current().ready};
-}
-function documentationDecisionSummary(receipt){
-  const tables=(receipt?.excludedTables||[]).map(item=>item.table);
-  const columns=(receipt?.excludedColumns||[]).map(item=>item.table+" · "+item.header);
-  if(!tables.length&&!columns.length)return "Inga källblad eller kolumner exkluderades.";
-  const parts=[];
-  if(tables.length)parts.push("Exkluderade blad: "+tables.join(", "));
-  if(columns.length)parts.push("Exkluderade kolumner: "+columns.join(", "));
-  return parts.join(". ");
-}
 const SOURCE_REQUIRED = {
   elements:["id","kind","properties"],
   relations:["id","kind","sourceId","targetId","properties"],

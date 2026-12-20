@@ -240,6 +240,7 @@ class HttpApiTests(unittest.TestCase):
     def test_v3_editor_assets_are_served_with_csp_and_schema_is_authenticated(self):
         for path, snippet in (("/", b'id="topology"'),
                               ("/legacy/sim-ui.js", b"new TopologyCanvas"),
+                              ("/legacy/sim-import-documentation.js", b"documentationProfileCandidates"),
                               ("/legacy/sim-import-source-evidence.js", b"attachImportSourceEvidence"),
                               ("/legacy/ui/workspace-session.js", b"projectFromV3"),
                               ("/legacy/ui/layout-controller.js", b"computeElkPreview"),

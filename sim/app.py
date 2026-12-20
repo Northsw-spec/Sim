@@ -865,7 +865,8 @@ class SimRequestHandler(BaseHTTPRequestHandler):
         allowed = {
             "styles.css", "sim-overrides.css", "sim-ui.js", "sim-adapter.js",
             "documentation-layout.js", "documentation-rail-router.js",
-            "sim-import.js", "sim-import-source-evidence.js", "sim-projects.js",
+            "sim-import.js", "sim-import-documentation.js",
+            "sim-import-source-evidence.js", "sim-projects.js",
             "sim-run-evidence.js",
             "sim-run-timeline.js", "sim-run-controller.js", "sim-inspector.js",
             "sim-inspector-contracts.js", "sim-inspector-facts.js",
