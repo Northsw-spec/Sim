@@ -94,6 +94,8 @@ def _selected_node(page, identity: str) -> None:
     button = page.locator(f'#node-list button[data-item-id="{identity}"]')
     expect(button).to_be_visible(timeout=12000)
     button.click()
+    expect(page.locator("#inspector-heading")).to_have_text(identity,
+                                                             timeout=12000)
 
 
 def _panel(page, heading: str):
@@ -105,7 +107,15 @@ def _panel(page, heading: str):
 def _set_fields(panel, values: dict[str, Any]) -> None:
     for label, value in values.items():
         control = panel.get_by_label(label, exact=True)
-        expect(control).to_be_visible(timeout=12000)
+        try:
+            expect(control).to_be_visible(timeout=12000)
+        except AssertionError as error:
+            heading = panel.evaluate(
+                "element => document.querySelector('#inspector-heading')?.textContent || ''")
+            text = panel.inner_text()
+            raise AssertionError(
+                f"Field {label!r} is missing for inspector node {heading!r}. "
+                f"Panel text: {text!r}") from error
         if control.evaluate("element => element.tagName") == "SELECT":
             control.select_option(str(value))
         elif control.get_attribute("type") == "checkbox":
