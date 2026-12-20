@@ -39,21 +39,32 @@ independent replay before status is upgraded.
 
 The current source contract registers
 **47 executable fact kinds**, **29 source-owned suites** and
-**137 mandatory native cases**. The OSPFv3 @1 suite passed on exact PR #7
-HEAD `98b3715fb492e1d821c255b5c7bcf21248a9c547`, including native cases and
-independent packet replay. The static IPv4 UDP NAT @1 suite adds one positive
-translation case and one matched no-translation control. Its behavioral status
-is revision-specific and must be read from PR #7's exact-head native workflow.
-The IPv4 UDP egress ACL @1 suite adds deny, permit and no-policy controls. Its native outcome is bound to the exact PR revision.
+**137 mandatory native cases**. All registered kinds must exist in the
+declarative fact catalogue and the release proof contract. Each adapter-owned
+Sim module must resolve to the product inventory, and its NED/C++ source must
+be packaged with the matching inventory SHA-256. A regression test checks
+these links together.
+
+The latest completed exact-head checkpoint before that regression test was
+PR #7 HEAD `e9ca5037ce4c409c34c525f2e86ead8257511e64`. Static CI, Linux
+packaging and the pinned native suite passed on that SHA. The source change in
+the regression test requires all mandatory checks to pass again on its final
+HEAD. The [live PR checks](https://github.com/Northsw-spec/Sim/pull/7/checks)
+are authoritative for the current revision.
+
+The static IPv4 UDP NAT @1 suite includes one positive translation case and
+one matched no-translation control. The IPv4 UDP egress ACL @1 suite includes
+deny, permit and no-policy controls. The SNMPv2c, Syslog, NTPv4 and TFTP suites
+each exercise their bounded Sim-owned C++/NED app over INET's UDP socket layer,
+with independent replay. None of these bounded profiles claims complete
+application-protocol or RFC conformance.
 The [NTPv4 specification](https://www.rfc-editor.org/rfc/rfc5905) defines the timestamp format and offset calculation. The bounded NTPv4 unicast suite requires positive and negative server clock offsets and a silent-server control. Replay checks the request, reply, origin and four timestamps on a direct IPv4 Ethernet link. Clock discipline, authentication and multicast are outside this profile.
 
 The bounded TFTP octet-read suite requires a small file, a 512-byte boundary transfer with an empty final block, and a missing-file error. It replays the original UDP datagrams and transfer identifiers. Writes, option negotiation, other transfer modes and loss recovery are outside the verified scope.
 
 These counts define required evidence and do not certify behavior outside each
 profile. Each suite has named case identities, an original source document,
-reproducible native output and an independent verification report. Each suite has named case identities,
-an original source document, reproducible native output and an
-independent verification report. The authoritative numbers and
+reproducible native output and an independent verification report. The authoritative numbers and
 identities are machine-readable in the manifest, not inferred from
 test-file names.
 
@@ -95,10 +106,10 @@ test-file names.
   policy facts. Its required positive case checks learned-route state and ICMP
   delivery. A causal negative case disables RIP on one explicitly typed peer
   interface while preserving the source topology and traffic. Independent
-  replay checks the original hash-bound INET `.rt` file. Until the mandatory
-  exact-HEAD pinned run passes, registration and source tests do not count as
-  verified RIPv2 behavior. RIPng, broader topologies, route expiry and general
-  RFC 2453 conformance remain out of scope.
+  replay checks the original hash-bound INET `.rt` file. Its native behavior
+  was included in the exact-head suite checkpoint above. RIPng, broader
+  topologies, route expiry and general RFC 2453 conformance remain out of
+  scope.
 
 The static audit checks the exact set of registered fact kinds and
 required suite IDs before any expensive engine run. The native
