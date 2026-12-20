@@ -7,6 +7,8 @@
 
 ## Pågående arbete i PR #7
 
+Den gemensamma faktavalideraren hanterar nu deklarativa stränggränser, ASCII och utskrivbara ASCII-tecken. SNMP-systemnamn och syslogtext avvisas vid validering om de bryter mot protokollens gränser, innan kompilering startar.
+
 SNMPv2c @1 införs som en avgränsad GET-profil över IPv4/UDP på en direkt Ethernet-länk. Native-grinden kräver sysName.0 och ett okänt OID med noSuchObject. Oberoende replay kontrollerar BER, ändpunkter och svar. Skrivning, traps, bulk och SNMPv3 ingår inte. Se [live-checkarna](https://github.com/Northsw-spec/Sim/pull/7/checks). P1 förblir IN_PROGRESS och PR:n är Draft.
 
 Syslog @1 införs som en avgränsad RFC 5424-profil över IPv4/UDP på en direkt Ethernet-länk. Native-grinden kräver leverans och en kontroll där mottagarens allvarlighetsfilter stoppar meddelandet. Oberoende replay kontrollerar header, nyttolast, ändpunkter och tid. TCP, TLS och beständig lagring ingår inte. Status för aktuell revision framgår av [live-checkarna](https://github.com/Northsw-spec/Sim/pull/7/checks). P1 förblir IN_PROGRESS och PR:n är Draft.

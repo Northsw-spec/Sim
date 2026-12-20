@@ -36,6 +36,42 @@ class RecursiveSchemaTests(unittest.TestCase):
             with self.subTest(schema=schema), self.assertRaises(DocumentError):
                 _check_field_schema(schema, "invalid")
 
+    def test_bounded_string_schema_is_checked_before_compilation(self):
+        from sim.fact_schema import _check_field_schema, _field
+        schema = {"type": "string", "minLength": 1, "maxLength": 8, "asciiOnly": True}
+        _check_field_schema(schema, "name")
+        _field("router-1", schema, "name")
+        for value in ("router-name", "røuter-1"):
+            with self.subTest(value=value), self.assertRaisesRegex(DocumentError, "INVALID_FACT_VALUE"):
+                _field(value, schema, "name")
+        printable = {"type": "string", "maxLength": 8, "printableOnly": True}
+        _field("link up", printable, "message")
+        for value in ("line\nbreak", "é"):
+            with self.subTest(value=value), self.assertRaisesRegex(DocumentError, "INVALID_FACT_VALUE"):
+                _field(value, printable, "message")
+        for invalid in (
+            {"type": "string", "minLength": 0},
+            {"type": "string", "maxLength": 8193},
+            {"type": "string", "minLength": 10, "maxLength": 8},
+            {"type": "string", "asciiOnly": 1},
+            {"type": "string", "printableOnly": "yes"},
+            {"type": "string", "unknownConstraint": True},
+        ):
+            with self.subTest(schema=invalid), self.assertRaisesRegex(DocumentError, "INVALID_FACT_CATALOGUE"):
+                _check_field_schema(invalid, "invalid")
+
+    def test_protocol_string_limits_are_enforced_by_fact_validation(self):
+        from tools.typed_v3_snmp_fixture import snmp_document
+        from tools.typed_v3_syslog_fixture import syslog_document
+        name = snmp_document()
+        next(f for f in name["facts"] if f["kind"] == "network.service.snmp-agent")["data"]["systemName"] = "røuter"
+        with self.assertRaisesRegex(DocumentError, "INVALID_FACT_VALUE"):
+            validate_document(name, INV)
+        message = syslog_document()
+        next(f for f in message["facts"] if f["kind"] == "network.traffic.syslog-send")["data"]["messageText"] = "line\nbreak"
+        with self.assertRaisesRegex(DocumentError, "INVALID_FACT_VALUE"):
+            validate_document(message, INV)
+
     def test_existing_typed_engine_fixtures_remain_valid(self):
         for factory in (typed_ospf_document, typed_stp_document, typed_vlan_document):
             with self.subTest(factory=factory.__name__):

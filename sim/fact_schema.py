@@ -109,7 +109,7 @@ def _check_field_schema(definition: Any, path: str, depth: int = 0) -> None:
         _error("INVALID_FACT_CATALOGUE", "field schema exceeds bounded depth or is not an object", path)
     kind = definition.get("type")
     allowed = {
-        "string": {"type", "enum"},
+        "string": {"type", "minLength", "maxLength", "asciiOnly", "printableOnly", "enum"},
         "integer": {"type", "minimum", "maximum", "enum"},
         "ipv4": {"type", "enum"}, "cidr4": {"type", "enum"},
         "ipv6": {"type", "enum"}, "cidr6": {"type", "enum"},
@@ -132,13 +132,21 @@ def _check_field_schema(definition: Any, path: str, depth: int = 0) -> None:
             _error("INVALID_FACT_CATALOGUE", "enum contains an invalid typed value", path)
         if len(identities) != len(set(identities)):
             _error("INVALID_FACT_CATALOGUE", "enum contains duplicate values", path)
-    for lower, upper in (("minimum", "maximum"), ("minItems", "maxItems"),
+    for lower, upper in (("minimum", "maximum"), ("minLength", "maxLength"),
+                         ("minItems", "maxItems"),
                          ("minProperties", "maxProperties")):
         if lower in definition or upper in definition:
             low, high = definition.get(lower, 0), definition.get(upper, 2**31 - 1)
             if (type(low) is not int or type(high) is not int
                     or (lower != "minimum" and low < 0) or high < low):
                 _error("INVALID_FACT_CATALOGUE", "invalid schema numeric bound", path)
+    if kind == "string":
+        if (definition.get("minLength", 1) < 1
+                or definition.get("maxLength", 8192) > 8192):
+            _error("INVALID_FACT_CATALOGUE", "string length must fit the non-empty 8192-character budget", path)
+        for option in ("asciiOnly", "printableOnly"):
+            if option in definition and type(definition[option]) is not bool:
+                _error("INVALID_FACT_CATALOGUE", option + " must be boolean", path)
     if kind == "array" and "items" in definition:
         _check_field_schema(definition["items"], path + ".items", depth + 1)
     if kind == "object" and "values" in definition:
@@ -151,8 +159,13 @@ def _field(value: Any, definition: dict[str, Any], path: str, depth: int = 0) ->
         _error("INVALID_FACT_VALUE", "nested fact schema exceeds depth budget", path)
     kind = definition["type"]
     if kind == "string":
-        if not isinstance(value, str) or not value or len(value) > 8192:
-            _error("INVALID_FACT_VALUE", "expected non-empty bounded string", path)
+        if (not isinstance(value, str) or not value
+                or not definition.get("minLength", 1) <= len(value) <= definition.get("maxLength", 8192)):
+            _error("INVALID_FACT_VALUE", "string length is outside the declared bounds", path)
+        if definition.get("asciiOnly") and not value.isascii():
+            _error("INVALID_FACT_VALUE", "expected ASCII string", path)
+        if definition.get("printableOnly") and any(not 32 <= ord(ch) <= 126 for ch in value):
+            _error("INVALID_FACT_VALUE", "expected printable ASCII string", path)
     elif kind == "integer":
         if type(value) is not int or value < definition.get("minimum", 0) or value > definition.get("maximum", 2**31 - 1):
             _error("INVALID_FACT_VALUE", "invalid integer range", path)
