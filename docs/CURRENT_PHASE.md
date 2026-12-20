@@ -5,11 +5,11 @@
 
 ## P1 – integrerad acceptans
 
-## Pågående arbete i PR #10
+## Pågående arbete i PR #11
 
-PR #9 har squash-mergats till `main@b62951349142a17d6f94502262d13e4c90169446`. Efter merge passerade [Static CI 50683305123](https://github.com/Northsw-spec/Sim/actions/runs/50683305123), [Linuxpaketering 50683305118](https://github.com/Northsw-spec/Sim/actions/runs/50683305118) och [pinned OMNeT++/INET 50683305138](https://github.com/Northsw-spec/Sim/actions/runs/50683305138) på samma SHA.
+PR #10 har squash-mergats till `main@6b6f82c1377dfb38528b7ae95011f442c52a686c`. Efter merge passerade [Static CI 50689368315](https://github.com/Northsw-spec/Sim/actions/runs/50689368315), [Linuxpaketering 50689368774](https://github.com/Northsw-spec/Sim/actions/runs/50689368774) och [pinned OMNeT++/INET 50689368359](https://github.com/Northsw-spec/Sim/actions/runs/50689368359) på samma SHA. Den mergade UI-branchen togs bort efter verifieringen; därefter återstod endast `main`.
 
-[PR #10](https://github.com/Northsw-spec/Sim/pull/10) är Draft på `refactor/ui-shell-responsibilities`, från exakt ovanstående `main`-SHA. Uppgiften delar UI-skalets dokument-/arbetsytelivscykel, layout, projekt/importflöden och topologiåtgärder i avgränsade moduler. Det publika `/`-gränssnittet och ett enda kanoniskt arbetsytetillstånd bevaras. PR #10:s Static-, Linux- och native-kontroller ska bedömas på dess exakta slutliga HEAD innan den görs redo. P1 förblir `IN_PROGRESS`, P3 `NOT_STARTED`; ingen merge eller fasövergång är godkänd.
+[PR #11](https://github.com/Northsw-spec/Sim/pull/11) är Draft på `refactor/import-source-evidence`, baserad på exakt ovanstående `main`-SHA. Den avgränsade UI-uppgiften flyttar mappningsprofiler, importkvitton, återanslutning och källpaket till `sim-import-source-evidence.js`. Befintliga v3-validerings- och godkännandeflöden ska bevaras. P1 förblir `IN_PROGRESS`, P3 `NOT_STARTED`; merge och fasändring kräver ägarens uttryckliga beslut.
 
 ### Protokollkoppling
 
@@ -19,7 +19,7 @@ YadiLab-inspektören hämtar nu de 47 aktiva faktaversionerna och deras scheman 
 
 Det maskinläsbara proof-kontraktet kräver **47 faktatyper**, **29 sviter** och **137 obligatoriska nativefall**. Varje registrerad faktatyp ska finnas i `capabilities/fact-model-v3.json` och proof-kontraktet. Varje adapterägd Sim-modul ska finnas i INET-produktinventeringen, och dess NED/C++-källor ska finnas i releasekällmanifestet med matchande SHA-256. Ett nytt enhetstest kontrollerar hela denna kedja.
 
-Post-merge-kontrollerna på `main@b62951349142a17d6f94502262d13e4c90169446` är dokumenterade ovan. De gäller inte PR #10. Kontrollera PR #10:s Static-, Linux- och native-workflows på dess exakta slutliga HEAD innan den görs redo.
+Post-merge-kontrollerna på `main@6b6f82c1377dfb38528b7ae95011f442c52a686c` är dokumenterade ovan. De är baslinje för PR #11 och gäller inte dess framtida ändringar. Kontrollera PR #11:s Static-, Linux- och native-workflows på dess exakta slutliga HEAD innan den görs redo.
 
 ACL @1 är redan registrerad med deny, permit och no-policy-kontroller i native-matrisen. Den tidigare formuleringen om att ACL var nästa ofärdiga profil har blivit inaktuell.
 
@@ -107,7 +107,7 @@ P3-statusen anger formell fasordning, inte frånvaro av adapterkod. Protokollada
 5. Efter godkänd merge: verifiera ny `main` HEAD, relevanta CI-resultat och att PR:ns ändringar verkligen finns i `main`. **Radera därefter den tillfälliga remote-branchen** och rensa eventuella lokala kopior när inga omrgade ändringar/andra beroenden finns. Bevara PR, commit-historik, råbevis och spårbara statuslänkar. Vid osäkerhet eller ändringar som saknas i `main`: radera inte.
 6. Återgå till **endast `main`** mellan etapperna. Uppdatera fas och nästa enda uppgift i denna fil; starta först därefter nästa tillfälliga branch/PR. Slutläget med endast `main` upprepas så många gånger som behövs för att färdigutveckla appen.
 
-**Tillämpning i P1:** PR #5 och PR #6 är mergade och deras tillfälliga brancher är borttagna. Efter PR #6-merge verifierades endast `main` och inga öppna PR:er. Den aktuella uppföljningen av attestfelet följer samma en-branch-policy.
+**Tillämpning i P1:** PR #9 och PR #10 är mergade och deras tillfälliga brancher är borttagna. Efter PR #10-merge passerade samtliga tre relevanta workflows på samma `main`-SHA och därefter återstod endast `main`. PR #11 följer samma en-branch-policy.
 
 ## P0 – avslutad CI-reparation och leveransstyrning (DONE)
 
