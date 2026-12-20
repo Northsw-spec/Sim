@@ -189,6 +189,8 @@ def _exercise_pair(page, *, title: str, server_kind: str, client_kind: str,
     _assert_data(document, server_kind, server_expected, "matrix-server")
     _assert_references(document, server_kind, [
         {"role": "interface", "targetId": "if-matrix-server-eth0"}])
+    expect(page.locator("#inspector").get_by_role(
+        "button", name=server_update_button, exact=True)).to_be_visible(timeout=12000)
 
     panel = _panel(page, title)
     _set_fields(panel, server_update)
@@ -205,6 +207,8 @@ def _exercise_pair(page, *, title: str, server_kind: str, client_kind: str,
     _assert_references(document, client_kind, [
         {"role": "interface", "targetId": "if-matrix-client-eth0"},
         {"role": "destination", "targetId": "matrix-server"}])
+    expect(page.locator("#inspector").get_by_role(
+        "button", name=client_update_button, exact=True)).to_be_visible(timeout=12000)
 
     panel = _panel(page, title)
     _set_fields(panel, client_update)
@@ -217,11 +221,15 @@ def _exercise_pair(page, *, title: str, server_kind: str, client_kind: str,
     panel = _panel(page, title)
     document = _apply(page, panel, delete_button, engine_compilable=False)
     assert not any(fact["kind"] == client_kind for fact in document["facts"])
+    expect(page.locator("#inspector").get_by_role(
+        "button", name=client_create_button, exact=True)).to_be_visible(timeout=12000)
 
     _selected_node(page, "matrix-server")
     panel = _panel(page, title)
     document = _apply(page, panel, delete_button, engine_compilable=True)
     assert not any(fact["kind"] == server_kind for fact in document["facts"])
+    expect(page.locator("#inspector").get_by_role(
+        "button", name=server_create_button, exact=True)).to_be_visible(timeout=12000)
 
 
 def exercise_active_protocol_editors(page, origin: str, access_key: str,
@@ -236,6 +244,8 @@ def exercise_active_protocol_editors(page, origin: str, access_key: str,
     document = _apply(page, panel, "Aktivera på vald switch")
     _assert_data(document, "network.layer2.stp.instance", {"protocol": "rstp"},
                  "matrix-switch")
+    expect(page.locator("#inspector").get_by_role(
+        "button", name="Ändra på vald switch", exact=True)).to_be_visible(timeout=12000)
     assert any(element.get("properties", {}).get("binding", {}).get("nedType") ==
                "inet.linklayer.configurator.common.L2NetworkConfigurator"
                for element in document["elements"])
@@ -248,10 +258,14 @@ def exercise_active_protocol_editors(page, origin: str, access_key: str,
     document = _apply(page, panel, "Ändra på vald switch")
     _assert_data(document, "network.layer2.stp.instance", {"protocol": "rstp"},
                  "matrix-switch")
+    expect(page.locator("#inspector").get_by_role(
+        "button", name="Ta bort på vald switch", exact=True)).to_be_visible(timeout=12000)
     panel = _panel(page, "Spanning Tree")
     document = _apply(page, panel, "Ta bort på vald switch")
     assert not any(fact["kind"] == "network.layer2.stp.instance"
                    for fact in document["facts"])
+    expect(page.locator("#inspector").get_by_role(
+        "button", name="Aktivera på vald switch", exact=True)).to_be_visible(timeout=12000)
     assert any(setting["path"] == "llc.typename" and
                setting["value"] == "Ieee8022Llc"
                for setting in document["inetOverrides"]["settings"]), (
