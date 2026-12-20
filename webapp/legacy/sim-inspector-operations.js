@@ -48,7 +48,8 @@ export function createOperationsEditors(context){
     title.textContent="TFTP · UDP 69 · läsning";panel.append(title);box.append(panel);
     function field(label,control){
       const row=document.createElement("label");row.textContent=label;
-      control.className="control";row.append(control);panel.append(row);return control;
+      control.className="control";control.setAttribute("aria-label",label);
+      row.append(control);panel.append(row);return control;
     }
     const networkPort=interfaceSelector(panel,host,current);
     if(!networkPort){paragraph(panel,"Lägg till en aktiv port med IPv4-adress innan TFTP kan konfigureras.");return;}
@@ -110,7 +111,8 @@ export function createOperationsEditors(context){
     title.textContent="Syslog · UDP 514";panel.append(title);box.append(panel);
     function field(label,control){
       const row=document.createElement("label");row.textContent=label;
-      control.className="control";row.append(control);panel.append(row);return control;
+      control.className="control";control.setAttribute("aria-label",label);
+      row.append(control);panel.append(row);return control;
     }
     const networkPort=interfaceSelector(panel,host,current);
     if(!networkPort){paragraph(panel,"Lägg till en aktiv port med IPv4-adress innan Syslog kan konfigureras.");return;}
@@ -180,7 +182,8 @@ export function createOperationsEditors(context){
     title.textContent="SNMPv2c · UDP 161";panel.append(title);box.append(panel);
     function field(label,control){
       const row=document.createElement("label");row.textContent=label;
-      control.className="control";row.append(control);panel.append(row);return control;
+      control.className="control";control.setAttribute("aria-label",label);
+      row.append(control);panel.append(row);return control;
     }
     const networkPort=interfaceSelector(panel,host,current);
     if(!networkPort){paragraph(panel,"Lägg till en aktiv port med IPv4-adress innan SNMP kan konfigureras.");return;}
@@ -246,7 +249,8 @@ export function createOperationsEditors(context){
     title.textContent="NTPv4 · UDP 123";panel.append(title);box.append(panel);
     function field(label,control){
       const row=document.createElement("label");row.textContent=label;
-      control.className="control";row.append(control);panel.append(row);return control;
+      control.className="control";control.setAttribute("aria-label",label);
+      row.append(control);panel.append(row);return control;
     }
     const networkPort=interfaceSelector(panel,host,current);
     if(!networkPort){paragraph(panel,"Lägg till en aktiv port med IPv4-adress innan NTP kan konfigureras.");return;}
