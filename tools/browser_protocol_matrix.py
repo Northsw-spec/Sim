@@ -20,7 +20,7 @@ from tools.typed_v3_ipv4_fixture import (
 
 
 def protocol_editor_document() -> dict[str, Any]:
-    """Return a small, source-valid Ethernet topology for panel interactions."""
+    """Return a switch topology for the spanning-tree editor workflow."""
     configurator_parameters = {
         "addDefaultRoutes": False,
         "addDirectRoutes": False,
@@ -66,6 +66,20 @@ def protocol_editor_document() -> dict[str, Any]:
               port_id("matrix-switch", 0))
     _add_link(document, "matrix-client-link", client_port,
               port_id("matrix-switch", 1))
+    document["simulation"]["simTimeLimit"] = "40s"
+    return document
+
+
+def direct_protocol_document() -> dict[str, Any]:
+    """Return the exact direct-link profile used by active service bindings."""
+    document = _new_document("browser-direct-protocol-editor-matrix", [
+        _device("matrix-server", "host", 1),
+        _device("matrix-client", "host", 1),
+        _device("configurator", "configurator", 0),
+    ], 1709)
+    server_port = _add_interface(document, "matrix-server", 0, "192.0.2.123")
+    client_port = _add_interface(document, "matrix-client", 0, "192.0.2.10")
+    _add_link(document, "matrix-direct-link", server_port, client_port)
     document["simulation"]["simTimeLimit"] = "40s"
     return document
 
@@ -123,11 +137,13 @@ def _assert_references(document: dict[str, Any], kind: str,
 
 
 def _save_and_open_matrix(page, origin: str, access_key: str,
-                          csrf_token: str) -> None:
+                          csrf_token: str,
+                          document: dict[str, Any] | None = None) -> None:
+    document = document or protocol_editor_document()
     response = page.request.post(
         origin + "/api/projects/save",
-        data={"name": "Protocol editor browser matrix",
-              "document": protocol_editor_document(),
+        data={"name": document["id"],
+              "document": document,
               "viewLayout": {"positions": {}, "zoom": 1}},
         headers={"X-Sim-Access-Key": access_key,
                  "X-Sim-CSRF": csrf_token, "Origin": origin},
@@ -236,6 +252,8 @@ def exercise_active_protocol_editors(page, origin: str, access_key: str,
                for setting in document["inetOverrides"]["settings"]), (
         "Removing an STP fact must preserve shared switch support configuration")
 
+    _save_and_open_matrix(page, origin, access_key, csrf_token,
+                          direct_protocol_document())
     _exercise_pair(
         page, title="NTPv4", server_kind="network.service.ntp-server",
         client_kind="network.traffic.ntp-query", server_create_button="Skapa tidsserver",
