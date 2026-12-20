@@ -295,6 +295,25 @@ def exercise_active_protocol_editors(page, origin: str, access_key: str,
                for setting in document["inetOverrides"]["settings"]), (
         "Removing an STP fact must preserve shared switch support configuration")
 
+    _selected_node(page, "matrix-server")
+    inspector_text = page.locator("#inspector").inner_text()
+    for gated_title in (
+        "SCTP över IPv4", "STUN · Binding · UDP", "HTTP · GET · TCP",
+        "Telnet · NVT · TCP", "LDAPv3 · anonym bindning · TCP",
+        "FTP · EPSV · TCP", "CoAP · GET · UDP", "Modbus TCP · FC03",
+        "MQTT 3.1.1 · TCP", "SMTP · TCP", "SIP · OPTIONS · UDP",
+        "RTP · PCMU · 20 ms · UDP", "mDNS · 224.0.0.251 · UDP 5353",
+        "LLMNR · 224.0.0.252 · UDP 5355", "SSDP · 239.255.255.250 · UDP 1900",
+        "BFD · UDP 3784",
+    ):
+        assert gated_title not in inspector_text, (
+            f"Unbound protocol editor was rendered: {gated_title}")
+
+    _selected_node(page, "matrix-switch")
+    inspector_text = page.locator("#inspector").inner_text()
+    assert "MRP · redundant Ethernet-ring" not in inspector_text
+    assert "gPTP · IEEE 802.1AS" not in inspector_text
+
     _save_and_open_matrix(page, origin, access_key, csrf_token,
                           direct_protocol_document())
     _exercise_pair(
@@ -366,24 +385,6 @@ def exercise_active_protocol_editors(page, origin: str, access_key: str,
         client_updated={"fileName": "switch.cfg", "startTime": "3s"},
     )
 
-    _selected_node(page, "matrix-server")
-    inspector_text = page.locator("#inspector").inner_text()
-    for gated_title in (
-        "SCTP över IPv4", "STUN · Binding · UDP", "HTTP · GET · TCP",
-        "Telnet · NVT · TCP", "LDAPv3 · anonym bindning · TCP",
-        "FTP · EPSV · TCP", "CoAP · GET · UDP", "Modbus TCP · FC03",
-        "MQTT 3.1.1 · TCP", "SMTP · TCP", "SIP · OPTIONS · UDP",
-        "RTP · PCMU · 20 ms · UDP", "mDNS · 224.0.0.251 · UDP 5353",
-        "LLMNR · 224.0.0.252 · UDP 5355", "SSDP · 239.255.255.250 · UDP 1900",
-        "BFD · UDP 3784",
-    ):
-        assert gated_title not in inspector_text, (
-            f"Unbound protocol editor was rendered: {gated_title}")
-
-    _selected_node(page, "matrix-switch")
-    inspector_text = page.locator("#inspector").inner_text()
-    assert "MRP · redundant Ethernet-ring" not in inspector_text
-    assert "gPTP · IEEE 802.1AS" not in inspector_text
     return {
         "activeEditors": ["Spanning Tree", "NTP", "SNMP", "Syslog", "TFTP"],
         "activeEditorCreateEditDelete": "PASS",
