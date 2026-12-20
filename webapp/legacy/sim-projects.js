@@ -60,7 +60,10 @@ export function attachSimProjects({$,state,api,validateSource,setSource,
       await waitForAutoLayout();
       ensureCurrent(token,generation,
         "Arbetsytan ändrades innan sparningen hann börja.");
-      return performSave();
+      if(state.busy)throw Error("Vänta tills nätverksändringen är klar.");
+      state.busy=true;
+      try{return await performSave();}
+      finally{state.busy=false;}
     })();
     let wrapped;
     wrapped=pending.finally(()=>{if(savePromise===wrapped)savePromise=null;});
@@ -83,8 +86,10 @@ export function attachSimProjects({$,state,api,validateSource,setSource,
       if(reply.document.id!==state.document.id||
          reply.document.revision!==state.sourceRevision)
         throw Error("Layoutsvaret ändrade otillåtet nätverksrevisionen.");
+      capturePresentation();
       if(JSON.stringify(state.layout)!==snapshot){
-        state.baseLayoutRevision=reply.layoutRevision;
+        state.layout.layoutRevision=state.baseLayoutRevision=reply.layoutRevision;
+        state.dirty=true;
         throw Error("Layouten flyttades under sparningen. Spara den nya placeringen igen.");
       }
       state.layout=reply.viewLayout;
@@ -105,14 +110,29 @@ export function attachSimProjects({$,state,api,validateSource,setSource,
     }
     const response=await api("/api/projects/save",payload);
     if(epoch!==state.epoch)throw Error("Sparsvaret hör till en äldre arbetsyta.");
-    if(JSON.stringify(state.layout)!==layoutSnapshot)
-      throw Error("Noden flyttades under sparningen. Den nya placeringen finns kvar; spara igen.");
     const verified=await validateSource(response.document,response.viewLayout);
     if(epoch!==state.epoch)throw Error("Arbetsytan ändrades under kontroll av sparsvaret.");
-    if(JSON.stringify(state.layout)!==layoutSnapshot)
-      throw Error("Noden flyttades under sparverifieringen. Spara den nya placeringen igen.");
+    if(verified.document.id!==state.document.id ||
+       verified.document.revision!==response.revision ||
+       (state.projectId && response.id!==state.projectId))
+      throw Error("Sparsvaret hör inte till det aktuella projektet.");
+    // The server already committed this revision. Retain any newer view edits
+    // and use the committed revision for the next layout-only save.
+    capturePresentation();
+    const changed=JSON.stringify(state.layout)!==layoutSnapshot;
+    if(changed){
+      const current=clone(state.layout);
+      current.layoutRevision=verified.viewLayout.layoutRevision??0;
+      verified.viewLayout=current;
+    }
     setSource(verified,response.name,{saved:true,projectId:response.id,
       baseRevision:response.revision});
+    if(changed){
+      state.dirty=true;
+      notice("Nätverket sparades. Layouten ändrades under sparningen och behöver sparas igen.");
+      await listProjects();
+      return;
+    }
     details("Sparat atomiskt: revision "+response.revision);
     await listProjects();
   }
