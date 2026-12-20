@@ -80,6 +80,10 @@ from .inet_dhcp_binding import (
     PRODUCT_NED_TYPES as DHCP_PRODUCT_TYPES, project_v3_dhcp_to_ir,
     source_dhcp_app_contract,
 )
+from .inet_syslog_binding import (
+    BINDING_ID as SYSLOG_BINDING_ID, KINDS as SYSLOG_KINDS, PRODUCT_TYPES as SYSLOG_PRODUCT_TYPES,
+    project_v3_syslog_to_ir, source_syslog_apps, source_syslog_settings,
+)
 from .inet_ntp_binding import (
     BINDING_ID as NTP_BINDING_ID, KINDS as NTP_KINDS, PRODUCT_TYPES as NTP_PRODUCT_TYPES,
     project_v3_ntp_to_ir, source_ntp_apps, source_ntp_settings,
@@ -228,6 +232,15 @@ GRAPH_BINDINGS = (
         allowed_setting_scopes=frozenset({"module"}),
         module_targets_must_own_facts=True,
         product_types=DHCP_PRODUCT_TYPES,
+    ),
+    GraphBindingContract(
+        id=SYSLOG_BINDING_ID, inet_version=INET_VERSION, kinds=SYSLOG_KINDS,
+        renderer=project_v3_syslog_to_ir, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True, app_source_contract=source_syslog_apps,
+        setting_source_contract=source_syslog_settings,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+        product_types=SYSLOG_PRODUCT_TYPES,
     ),
     GraphBindingContract(
         id=NTP_BINDING_ID, inet_version=INET_VERSION, kinds=NTP_KINDS,

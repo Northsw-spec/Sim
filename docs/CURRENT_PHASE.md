@@ -7,6 +7,8 @@
 
 ## Pågående arbete i PR #7
 
+Syslog @1 införs som en avgränsad RFC 5424-profil över IPv4/UDP på en direkt Ethernet-länk. Native-grinden kräver leverans och en kontroll där mottagarens allvarlighetsfilter stoppar meddelandet. Oberoende replay kontrollerar header, nyttolast, ändpunkter och tid. TCP, TLS och beständig lagring ingår inte. Status för aktuell revision framgår av [live-checkarna](https://github.com/Northsw-spec/Sim/pull/7/checks). P1 förblir IN_PROGRESS och PR:n är Draft.
+
 NTPv4 @2 införs som avgränsad IPv4/UDP-unicast över en direkt Ethernet-länk. Native-grinden kräver två klockoffsetfall och en tyst server som kausal kontroll. Oberoende replay kontrollerar paket, ursprungstidsstämpel och fyratidsstämpelberäkning. Klockdisciplin, autentisering och multicast ingår inte. Se [live-checkarna](https://github.com/Northsw-spec/Sim/pull/7/checks) för exakt HEAD.
 
 TFTP @1 införs som en avgränsad IPv4/UDP-profil för läsning i octet-läge på en direkt Ethernet-länk. Native-grinden kräver ett litet svar, ett 512-byte-fall med avslutande tomt datablock och en kontroll för saknad fil. Oberoende replay kontrollerar RRQ, DATA, ACK, ERROR och transferidentifierare. Skrivning, optionsförhandling och återhämtning vid paketförlust ingår inte. Resultat gäller endast exakt HEAD i [live-checkarna](https://github.com/Northsw-spec/Sim/pull/7/checks). P1 förblir IN_PROGRESS och PR:n är Draft.

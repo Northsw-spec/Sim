@@ -38,8 +38,8 @@ independent replay before status is upgraded.
 ## Required CI acceptance
 
 The current source contract registers
-**43 executable fact kinds**, **27 source-owned suites** and
-**133 mandatory native cases**. The OSPFv3 @1 suite passed on exact PR #7
+**45 executable fact kinds**, **28 source-owned suites** and
+**135 mandatory native cases**. The OSPFv3 @1 suite passed on exact PR #7
 HEAD `98b3715fb492e1d821c255b5c7bcf21248a9c547`, including native cases and
 independent packet replay. The static IPv4 UDP NAT @1 suite adds one positive
 translation case and one matched no-translation control. Its behavioral status
@@ -162,3 +162,5 @@ replayed `pingTxSeq:count >= 2` and `pingRxSeq:count >= 2` for **each** host;
 the exact two-source document and four scalar rubrics are mandated by
 `requiredNativeMultiProbeByCase`. Neither the three single-source cases nor
 `ENGINE_TESTED` construction cases substitute for this evidence.
+
+The bounded [RFC 5424](https://www.rfc-editor.org/rfc/rfc5424) / [RFC 5426](https://www.rfc-editor.org/rfc/rfc5426) syslog profile requires delivery and a severity-filter control over IPv4 UDP. Replay checks the exact header, message, endpoints and schedule. TCP, TLS, persistence and general syslog conformance remain outside this profile.

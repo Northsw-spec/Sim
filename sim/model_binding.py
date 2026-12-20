@@ -20,6 +20,7 @@ PRODUCT_EXTENSION_SOURCES = {
     "SimDns": ("SimDns",),
     "SimTftp": ("SimTftp",),
     "SimNtp": ("SimNtp",),
+    "SimSyslog": ("SimSyslog",),
 }
 
 # Compound and inherited ND NED declarations share the IA_NA native source.
