@@ -11515,7 +11515,7 @@
   "productModules": [
     {
       "cppSource": "sim/observers/cpp/SimDhcpv6Information.cc",
-      "cppSourceSha256": "b06f648bdc02df2eeae22f608fb284a20f94643bafe9d4e5332071754d51314b",
+      "cppSourceSha256": "9d0c536badd2dab69cb52b1a810f37a203d39ad221e05d2315fc1f7a2b8e552f",
       "extension": "SimDhcpv6",
       "kind": "simple",
       "nedSource": "sim/observers/SimDhcpv6Information.ned",
@@ -11571,7 +11571,7 @@
     },
     {
       "cppSource": "sim/observers/cpp/SimDhcpv6IaNa.cc",
-      "cppSourceSha256": "e37ade7fe6a79500b01dd6955be6da29bd8a00ee474b2b42ca584d3ef1ac03ff",
+      "cppSourceSha256": "c3c04f4d04c8aa378516fc330c31ff43cf50d92111cc2b1e24fdbe9dadc894ec",
       "extension": "SimDhcpv6",
       "kind": "simple",
       "nedSource": "sim/observers/SimDhcpv6IaNa.ned",
@@ -11583,7 +11583,7 @@
     },
     {
       "cppSource": "sim/observers/cpp/SimDhcpv6IaNa.cc",
-      "cppSourceSha256": "e37ade7fe6a79500b01dd6955be6da29bd8a00ee474b2b42ca584d3ef1ac03ff",
+      "cppSourceSha256": "c3c04f4d04c8aa378516fc330c31ff43cf50d92111cc2b1e24fdbe9dadc894ec",
       "extension": "SimDhcpv6",
       "kind": "module",
       "nedSource": "sim/observers/SimIpv6NetworkLayer.ned",
@@ -11595,7 +11595,7 @@
     },
     {
       "cppSource": "sim/observers/cpp/SimDhcpv6IaNa.cc",
-      "cppSourceSha256": "e37ade7fe6a79500b01dd6955be6da29bd8a00ee474b2b42ca584d3ef1ac03ff",
+      "cppSourceSha256": "c3c04f4d04c8aa378516fc330c31ff43cf50d92111cc2b1e24fdbe9dadc894ec",
       "extension": "SimDhcpv6",
       "kind": "simple",
       "nedSource": "sim/observers/SimIpv6NeighbourDiscovery.ned",
@@ -11607,7 +11607,7 @@
     },
     {
       "cppSource": "sim/observers/cpp/SimDns.cc",
-      "cppSourceSha256": "a6a09d4eca2e29a522725fa2e6a4f6a87e3d46249b581fa03885f60c0eeb456d",
+      "cppSourceSha256": "56244ba56a3d098ea0dfb40a19d453ec964466bcbed0fc3d5e83e3b7ece92e9f",
       "extension": "SimDns",
       "kind": "simple",
       "nedSource": "sim/observers/SimDns.ned",

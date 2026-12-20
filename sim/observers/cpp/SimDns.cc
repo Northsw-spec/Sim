@@ -127,7 +127,7 @@ class SimDns final : public ApplicationBase, public UdpSocket::ICallback {
         socket.sendTo(packet, destination, port);
     }
     void sendQuery() {
-        transaction = uint16_t(getId());
+        transaction = uint16_t(getId() + queriesSent);
         Bytes message;
         put16(message, transaction); put16(message, 0x0100);
         put16(message, 1); put16(message, 0); put16(message, 0); put16(message, 0);
@@ -216,7 +216,8 @@ class SimDns final : public ApplicationBase, public UdpSocket::ICallback {
             queryName = par("queryName").stringValue();
             queryQuestion = encodeName(queryName.c_str());
             put16(queryQuestion, 1); put16(queryQuestion, 1);
-            scheduleAt(SimTime(par("startTime").doubleValue()), timer);
+            if (!repliesReceived)
+                scheduleAt(std::max(simTime(), SimTime(par("startTime").doubleValue())), timer);
         }
     }
     void handleMessageWhenUp(cMessage *msg) override {
@@ -234,7 +235,7 @@ class SimDns final : public ApplicationBase, public UdpSocket::ICallback {
         }
         if (source.getType() != L3Address::IPv4 || source.toIpv4() != serverAddress
                 || sourcePort != par("serverPort").intValue()) return;
-        parseResponse(bytes);
+        if (queriesSent && !repliesReceived) parseResponse(bytes);
     }
     void socketErrorArrived(UdpSocket *, Indication *indication) override { delete indication; }
     void socketClosed(UdpSocket *) override {}
