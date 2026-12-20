@@ -1,4 +1,14 @@
 /* Owns legacy inventory lists and validated source-fact inspector edits. */
+// randomUUID requires a secure context. LAN HTTP still exposes getRandomValues.
+function newUuid(){
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes=crypto.getRandomValues(new Uint8Array(16));
+  bytes[6]=(bytes[6]&0x0f)|0x40;
+  bytes[8]=(bytes[8]&0x3f)|0x80;
+  const hex=Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
+}
+
 export function attachSimInspector({$,state,changeSource,select,notice,details,addressChoices}){
   function renderInventory(){
     const view=state.view;if(!view)return;
@@ -115,7 +125,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
         let target=d.facts.find(f=>f.kind==="network.layer2.vlan"&&
           f.data.vlanId===vlanId);
         if(!target){
-          target={id:"ui-vlan-"+crypto.randomUUID().replaceAll("-","").slice(0,20),
+          target={id:"ui-vlan-"+newUuid().replaceAll("-","").slice(0,20),
             kind:"network.layer2.vlan",kindVersion:1,data:{vlanId},references:[]};
           d.facts.push(target);
         }
@@ -191,7 +201,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
         const data={metric:metric.valueAsNumber,mode:mode.value};
         const fact=d.facts.find(matches);
         if(fact)fact.data=data;
-        else d.facts.push({id:"ripng-"+crypto.randomUUID().replaceAll("-",""),kind,kindVersion:1,
+        else d.facts.push({id:"ripng-"+newUuid().replaceAll("-",""),kind,kindVersion:1,
           ownerId:port.parentId,data,references:[{role:"interface",targetId:port.id}]});
       });
     });
@@ -247,7 +257,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       if(mode.value===dense)protectRp(d);
       let fact=d.facts.find(matches);
       if(!fact){
-        fact={id:"pim-"+crypto.randomUUID().replaceAll("-",""),kindVersion:1,
+        fact={id:"pim-"+newUuid().replaceAll("-",""),kindVersion:1,
           ownerId:port.parentId,references:[{role:"interface",targetId:port.id}]};
         d.facts.push(fact);
       }
@@ -276,7 +286,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       return changeSource(d=>{
         if(d.facts.some(f=>matches(f)&&f.data.group===group))
           throw Error("Porten är redan medlem i gruppen.");
-        d.facts.push({id:"igmp-"+crypto.randomUUID().replaceAll("-",""),kind,kindVersion:1,
+        d.facts.push({id:"igmp-"+newUuid().replaceAll("-",""),kind,kindVersion:1,
           ownerId:port.id,data:{group},references:[]});
       });
     });
@@ -330,7 +340,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       return changeSource(d=>{
         const fact=d.facts.find(matches);
         if(fact)Object.assign(fact,{data,references});
-        else d.facts.push({id:"eigrp-"+crypto.randomUUID().replaceAll("-",""),
+        else d.facts.push({id:"eigrp-"+newUuid().replaceAll("-",""),
           kind,kindVersion:1,ownerId:source.id,data,references});
       });
     });
@@ -376,7 +386,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       return changeSource(d=>{
         const fact=d.facts.find(matches);
         if(fact)fact.data=data;
-        else d.facts.push({id:"igmp-"+crypto.randomUUID().replaceAll("-",""),
+        else d.facts.push({id:"igmp-"+newUuid().replaceAll("-",""),
           kind,kindVersion:1,ownerId:source.id,data,references:[]});
       });
     });
@@ -426,7 +436,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
           cacheSeconds:cache.valueAsNumber,proxyArp:router&&proxy.checked};
         const fact=d.facts.find(matches);
         if(fact)fact.data=data;
-        else d.facts.push({id:"arp-"+crypto.randomUUID().replaceAll("-",""),
+        else d.facts.push({id:"arp-"+newUuid().replaceAll("-",""),
           kind:"network.ipv4.arp",kindVersion:1,ownerId:source.id,data,references:[]});
       });
     });
@@ -450,7 +460,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       d.facts=d.facts.filter(f=>!endpoint(f));
       if(!ccm.value)return;
       for(const ownerId of owners){
-        const fact=previous.get(ownerId)??{id:"cfm-"+crypto.randomUUID().replaceAll("-",""),
+        const fact=previous.get(ownerId)??{id:"cfm-"+newUuid().replaceAll("-",""),
           kind:cfmKind,kindVersion:1,ownerId,references:[]};
         fact.data={interval:ccm.value};
         d.facts.push(fact);
@@ -501,14 +511,14 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
         const configs=d.elements.filter(e=>e.properties?.binding?.nedType===type);
         if(configs.length>1||configs.some(e=>e.properties.binding.nedName!=="l2NetworkConfigurator"))
           throw Error("MRP kräver en enda L2-konfigurator med namnet l2NetworkConfigurator.");
-        if(!configs.length)d.elements.push({id:"l2-"+crypto.randomUUID().replaceAll("-",""),
+        if(!configs.length)d.elements.push({id:"l2-"+newUuid().replaceAll("-",""),
           kind:"network.device",properties:{binding:{engine:"inet",nedType:type,
             nedName:"l2NetworkConfigurator",gateSizes:{},parameters:{}}}});
         updateCfm(d,selected);
         const previous=new Map(d.facts.filter(member).map(f=>[f.ownerId,f]));
         d.facts=d.facts.filter(f=>!member(f));
         for(const ownerId of selected){
-          const fact=previous.get(ownerId)??{id:"mrp-"+crypto.randomUUID().replaceAll("-",""),
+          const fact=previous.get(ownerId)??{id:"mrp-"+newUuid().replaceAll("-",""),
             kind,kindVersion:1,ownerId,references:[]};
           fact.data={manager:ownerId===source.id,domain:domain.valueAsNumber,recoveryMs:Number(profile.value)};
           d.facts.push(fact);
@@ -556,7 +566,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
         const prior=new Map(d.facts.filter(member).map(f=>[f.ownerId,f]));
         d.facts=d.facts.filter(f=>!member(f));
         for(const ownerId of ids){
-          const fact=prior.get(ownerId)??{id:"gptp-"+crypto.randomUUID().replaceAll("-",""),
+          const fact=prior.get(ownerId)??{id:"gptp-"+newUuid().replaceAll("-",""),
             kind,kindVersion:1,ownerId,references:[]};
           fact.data={grandmaster:ownerId===source.id};
           d.facts.push(fact);
@@ -608,12 +618,12 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       if(llc.length>1||llc.some(s=>s.scope!=="pattern"||s.pattern!=="**"||s.value!=="Ieee8022Llc"))
         throw Error("STP kräver Ieee8022Llc i hela nätet. Befintliga LLC-val har behållits.");
       if(!configs.length)d.elements.push({
-        id:"l2-"+crypto.randomUUID().replaceAll("-",""),kind:"network.device",
+        id:"l2-"+newUuid().replaceAll("-",""),kind:"network.device",
         properties:{binding:{engine:"inet",nedType:configType,nedName:"l2NetworkConfigurator",
           gateSizes:{},parameters:{}}}
       });
       if(!llc.length)settings.push({scope:"pattern",pattern:"**",path:"llc.typename",value:"Ieee8022Llc"});
-      d.facts.push({id:"stp-"+crypto.randomUUID().replaceAll("-",""),kind,kindVersion:1,
+      d.facts.push({id:"stp-"+newUuid().replaceAll("-",""),kind,kindVersion:1,
         ownerId:source.id,data:{protocol:choice.value},references:[]});
     }));
     if(current&&instances.length>1)
@@ -691,7 +701,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
         for(const [ownerId,targetId,data] of [[host.id,peer.value,a],[peer.value,host.id,b]]){
           const existing=d.facts.find(f=>f.kind===kind&&f.kindVersion===1&&f.ownerId===ownerId);
           if(existing)existing.data=data;
-          else d.facts.push({id:"bfd-"+crypto.randomUUID().replaceAll("-",""),kind,kindVersion:1,
+          else d.facts.push({id:"bfd-"+newUuid().replaceAll("-",""),kind,kindVersion:1,
             ownerId,data,references:[{role:"peer",targetId}]});
         }
       });
@@ -729,7 +739,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       start.parentElement.hidden=mx.parentElement.hidden=!search;
       port.parentElement.hidden=search;
       name.value=current?.kind===role.value?current.data.target:
-        (search?"upnp:rootdevice":"uuid:"+crypto.randomUUID());
+        (search?"upnp:rootdevice":"uuid:"+newUuid());
     }
     role.addEventListener("change",updateRole);updateRole();
     paragraph(panel,"Sök med upnp:rootdevice eller kopiera enhetens UUID inklusive prefixet uuid:.");
@@ -746,7 +756,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
         data.descriptionPort=port.valueAsNumber;
       }
       return changeSource(d=>{
-        const fact={id:current?.id??"ssdp-"+crypto.randomUUID().replaceAll("-",""),
+        const fact={id:current?.id??"ssdp-"+newUuid().replaceAll("-",""),
           kind:role.value,kindVersion:1,ownerId:host.id,data,references:[]};
         if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
         else d.facts.push(fact);
@@ -792,7 +802,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
         data.startTime=start.value.trim();
       }
       return changeSource(d=>{
-        const fact={id:current?.id??"llmnr-"+crypto.randomUUID().replaceAll("-",""),
+        const fact={id:current?.id??"llmnr-"+newUuid().replaceAll("-",""),
           kind:role.value,kindVersion:1,ownerId:host.id,data,references:[]};
         if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
         else d.facts.push(fact);
@@ -838,7 +848,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
         data.startTime=start.value.trim();
       }
       return changeSource(d=>{
-        const fact={id:current?.id??"mdns-"+crypto.randomUUID().replaceAll("-",""),
+        const fact={id:current?.id??"mdns-"+newUuid().replaceAll("-",""),
           kind:role.value,kindVersion:1,ownerId:host.id,data,references:[]};
         if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
         else d.facts.push(fact);
@@ -870,7 +880,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     }
     function save(kind,data,references){
       return changeSource(d=>{
-        const fact={id:current?.id??"rtp-"+crypto.randomUUID().replaceAll("-",""),
+        const fact={id:current?.id??"rtp-"+newUuid().replaceAll("-",""),
           kind,kindVersion:1,ownerId:host.id,data,references};
         if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
         else d.facts.push(fact);
@@ -967,7 +977,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     }
     function save(kind,data,references){
       return changeSource(d=>{
-        const fact={id:current?.id??"sip-"+crypto.randomUUID().replaceAll("-",""),
+        const fact={id:current?.id??"sip-"+newUuid().replaceAll("-",""),
           kind,kindVersion:1,ownerId:host.id,data,references};
         if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
         else d.facts.push(fact);
@@ -1029,7 +1039,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     }
     function save(kind,data,references){
       return changeSource(d=>{
-        const fact={id:current?.id??"smtp-"+crypto.randomUUID().replaceAll("-",""),
+        const fact={id:current?.id??"smtp-"+newUuid().replaceAll("-",""),
           kind,kindVersion:1,ownerId:host.id,data,references};
         if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
         else d.facts.push(fact);
@@ -1098,7 +1108,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     }
     function save(kind,data,references){
       return changeSource(d=>{
-        const fact={id:current?.id??"mqtt-"+crypto.randomUUID().replaceAll("-",""),
+        const fact={id:current?.id??"mqtt-"+newUuid().replaceAll("-",""),
           kind,kindVersion:1,ownerId:host.id,data,references};
         if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
         else d.facts.push(fact);
@@ -1164,7 +1174,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     }
     function save(kind,data,references){
       return changeSource(d=>{
-        const fact={id:current?.id??"modbus-"+crypto.randomUUID().replaceAll("-",""),
+        const fact={id:current?.id??"modbus-"+newUuid().replaceAll("-",""),
           kind,kindVersion:1,ownerId:host.id,data,references};
         if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
         else d.facts.push(fact);
@@ -1232,7 +1242,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     }
     function save(kind,data,references){
       return changeSource(d=>{
-        const fact={id:current?.id??"coap-"+crypto.randomUUID().replaceAll("-",""),
+        const fact={id:current?.id??"coap-"+newUuid().replaceAll("-",""),
           kind,kindVersion:1,ownerId:host.id,data,references};
         if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
         else d.facts.push(fact);
@@ -1299,7 +1309,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     }
     function save(kind,data,references){
       return changeSource(d=>{
-        const fact={id:current?.id??"ftp-"+crypto.randomUUID().replaceAll("-",""),
+        const fact={id:current?.id??"ftp-"+newUuid().replaceAll("-",""),
           kind,kindVersion:1,ownerId:host.id,data,references};
         if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
         else d.facts.push(fact);
@@ -1367,7 +1377,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     }
     function save(kind,data,references){
       return changeSource(d=>{
-        const fact={id:current?.id??"ldap-"+crypto.randomUUID().replaceAll("-",""),
+        const fact={id:current?.id??"ldap-"+newUuid().replaceAll("-",""),
           kind,kindVersion:1,ownerId:host.id,data,references};
         if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
         else d.facts.push(fact);
@@ -1430,7 +1440,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     }
     function save(kind,data,references){
       return changeSource(d=>{
-        const fact={id:current?.id??"telnet-"+crypto.randomUUID().replaceAll("-",""),
+        const fact={id:current?.id??"telnet-"+newUuid().replaceAll("-",""),
           kind,kindVersion:1,ownerId:host.id,data,references};
         if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
         else d.facts.push(fact);
@@ -1496,7 +1506,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     }
     function save(kind,data,references){
       return changeSource(d=>{
-        const fact={id:current?.id??"http-"+crypto.randomUUID().replaceAll("-",""),
+        const fact={id:current?.id??"http-"+newUuid().replaceAll("-",""),
           kind,kindVersion:1,ownerId:host.id,data,references};
         if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
         else d.facts.push(fact);
@@ -1561,7 +1571,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     }
     function save(kind,data,references){
       return changeSource(d=>{
-        const fact={id:current?.id??"stun-"+crypto.randomUUID().replaceAll("-",""),
+        const fact={id:current?.id??"stun-"+newUuid().replaceAll("-",""),
           kind,kindVersion:1,ownerId:host.id,data,references};
         if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
         else d.facts.push(fact);
@@ -1616,7 +1626,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     }
     function save(kind,data,references){
       return changeSource(d=>{
-        const fact={id:current?.id??"tftp-"+crypto.randomUUID().replaceAll("-",""),
+        const fact={id:current?.id??"tftp-"+newUuid().replaceAll("-",""),
           kind,kindVersion:1,ownerId:host.id,data,references};
         if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
         else d.facts.push(fact);
@@ -1680,7 +1690,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     }
     function save(kind,data,references){
       return changeSource(d=>{
-        const fact={id:current?.id??"syslog-"+crypto.randomUUID().replaceAll("-",""),
+        const fact={id:current?.id??"syslog-"+newUuid().replaceAll("-",""),
           kind,kindVersion:1,ownerId:host.id,data,references};
         if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
         else d.facts.push(fact);
@@ -1748,7 +1758,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     }
     function save(kind,data,references){
       return changeSource(d=>{
-        const fact={id:current?.id??"snmp-"+crypto.randomUUID().replaceAll("-",""),
+        const fact={id:current?.id??"snmp-"+newUuid().replaceAll("-",""),
           kind,kindVersion:1,ownerId:host.id,data,references};
         if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
         else d.facts.push(fact);
@@ -1807,7 +1817,7 @@ function ntpEditor(box,host){
     }
     function save(kind,data,references){
       return changeSource(d=>{
-        const fact={id:current?.id??"ntp-"+crypto.randomUUID().replaceAll("-",""),
+        const fact={id:current?.id??"ntp-"+newUuid().replaceAll("-",""),
           kind,kindVersion:kind===server?2:1,ownerId:host.id,data,references};
         if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
         else d.facts.push(fact);
@@ -1916,7 +1926,7 @@ function ntpEditor(box,host){
       return changeSource(d=>{
         const target=peer.value;
         if(current&&target!==oldTarget)removePair(d);
-        const makeId=()=>"sctp-"+crypto.randomUUID().replaceAll("-","");
+        const makeId=()=>"sctp-"+newUuid().replaceAll("-","");
         let server=d.facts.find(f=>f.ownerId===target&&f.kind===serverKind&&f.kindVersion===1);
         if(!server){
           server={id:makeId(),kind:serverKind,kindVersion:1,ownerId:target,references:[]};
@@ -1953,7 +1963,7 @@ function ntpEditor(box,host){
       targets.delete(fact.ownerId);
     }
     for(const ownerId of targets)d.facts.push({
-      id:"manet-"+crypto.randomUUID().replaceAll("-",""),kind,kindVersion:1,ownerId,
+      id:"manet-"+newUuid().replaceAll("-",""),kind,kindVersion:1,ownerId,
       data:{...data},references:[]
     });
   }
@@ -2086,7 +2096,7 @@ function ntpEditor(box,host){
       return changeSource(d=>{
         const fact=d.facts.find(matches);
         if(fact)fact.data=data;
-        else d.facts.push({id:"aodv-"+crypto.randomUUID().replaceAll("-",""),
+        else d.facts.push({id:"aodv-"+newUuid().replaceAll("-",""),
           kind:"network.routing.aodv",kindVersion:1,ownerId:source.id,data,references:[]});
       });
     });
@@ -2162,7 +2172,7 @@ function ntpEditor(box,host){
         const parts=new RegExp("^([0-9.]+)/([0-9]{1,2})$").exec(raw.trim());
         if(!parts)throw Error("Felaktig IPv4/CIDR.");
         return changeSource(d=>d.facts.push({
-          id:"ui-ipv4-"+crypto.randomUUID().replaceAll("-","").slice(0,20),
+          id:"ui-ipv4-"+newUuid().replaceAll("-","").slice(0,20),
           kind:"network.ipv4.address",kindVersion:1,ownerId:port.id,
           data:{address:parts[1],prefixLength:Number(parts[2])},references:[]
         }));
@@ -2235,7 +2245,7 @@ function ntpEditor(box,host){
       const nextHop=window.prompt("Nästa hopp IPv4 (ex. 10.0.0.1):");
       if(nextHop===null)return;
       return changeSource(d=>d.facts.push({
-        id:"ui-route-"+crypto.randomUUID().replaceAll("-","").slice(0,20),
+        id:"ui-route-"+newUuid().replaceAll("-","").slice(0,20),
         kind:"network.ipv4.static-route",kindVersion:1,ownerId:source.id,
         data:{destination:destination.trim(),nextHop:nextHop.trim()},references:[]
       }));
