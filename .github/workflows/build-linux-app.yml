@@ -63,6 +63,8 @@ jobs:
           fetch-depth: 1
 
       - name: Require clean pinned PR source and native chunk hashes
+        env:
+          SIM_GITHUB_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"

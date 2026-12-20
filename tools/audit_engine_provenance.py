@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 import tempfile
@@ -228,11 +229,15 @@ def validate_manifest_contract(manifest: dict[str, Any]) -> dict[str, Any]:
 
 
 def _api_json(url: str) -> dict[str, Any]:
-    request = Request(url, headers={
+    headers = {
         "Accept": "application/vnd.github+json",
         "User-Agent": "Northsw-Sim-engine-provenance-audit",
         "X-GitHub-Api-Version": "2022-11-28",
-    })
+    }
+    token = os.environ.get("SIM_GITHUB_TOKEN")
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    request = Request(url, headers=headers)
     try:
         with urlopen(request, timeout=30) as response:
             if response.status != 200:

@@ -100,7 +100,14 @@ for(const name of Object.keys(PROTOCOL_EDITOR_FACTS)){{
     assert.match(source,/isProtocolEditorAvailable\\("inspectorVlanMembership"/);
   else assert.ok(source.includes(`runBoundEditor("${{name}}"`),name);
 }}
-const ui=fs.readFileSync("webapp/legacy/sim-ui.js","utf8");
+const uiFiles=[
+  "webapp/legacy/sim-ui.js",
+  "webapp/legacy/ui/workspace-session.js",
+  "webapp/legacy/ui/layout-controller.js",
+  "webapp/legacy/ui/workspace-actions.js",
+  "webapp/legacy/ui/topology-actions.js"
+];
+const ui=uiFiles.map(file=>fs.readFileSync(file,"utf8")).join("\\n");
 assert.match(ui,/api\\("\\/api\\/capabilities"\\)/);
 assert.match(ui,/boundFactKindsFromCapabilities\\(capabilities\\)/);
 assert.match(ui,/boundFactSchemasFromCapabilities\\(capabilities,boundFactKinds\\)/);
@@ -117,7 +124,14 @@ assert.match(source,/createOperationsEditors\\(sharedEditorContext\\)/);
 
     def test_native_root_live_and_pcap_are_one_yadilab_v3_workspace(self):
         app=(ROOT/"sim/app.py").read_text(encoding="utf-8")
-        ui=(ROOT/"webapp/legacy/sim-ui.js").read_text(encoding="utf-8")
+        ui_files=(
+            ROOT/"webapp/legacy/sim-ui.js",
+            ROOT/"webapp/legacy/ui/workspace-session.js",
+            ROOT/"webapp/legacy/ui/layout-controller.js",
+            ROOT/"webapp/legacy/ui/workspace-actions.js",
+            ROOT/"webapp/legacy/ui/topology-actions.js",
+        )
+        ui="\n".join(path.read_text(encoding="utf-8") for path in ui_files)
         native=(ROOT/"webapp/legacy/sim-native-workbench.js").read_text(encoding="utf-8")
         for file in RETIRED:
             self.assertFalse((ROOT/"webapp"/file).exists(),file)

@@ -873,7 +873,9 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             "sim-inspector-media.js", "sim-inspector-operations.js",
             "sim-documentation.js", "sim-fault-lab.js",
             "sim-kernel-replay.js", "sim-training.js", "sim-native-workbench.js",
-            "model.js", "canvas.js", "ui/dom.js", "ui/workspace-panels.js",
+            "model.js", "canvas.js", "ui/dom.js", "ui/layout-controller.js",
+            "ui/topology-actions.js", "ui/workspace-actions.js",
+            "ui/workspace-panels.js", "ui/workspace-session.js",
             "features/layout/elk.js", "vendor/elk-api.js",
             "vendor/ELK-LICENSE.md", "vendor/NOTICE.md",
         }

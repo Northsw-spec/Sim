@@ -239,7 +239,11 @@ class HttpApiTests(unittest.TestCase):
 
     def test_v3_editor_assets_are_served_with_csp_and_schema_is_authenticated(self):
         for path, snippet in (("/", b'id="topology"'),
-                              ("/legacy/sim-ui.js", b"projectFromV3"),
+                              ("/legacy/sim-ui.js", b"new TopologyCanvas"),
+                              ("/legacy/ui/workspace-session.js", b"projectFromV3"),
+                              ("/legacy/ui/layout-controller.js", b"computeElkPreview"),
+                              ("/legacy/ui/workspace-actions.js", b"attachSimProjects"),
+                              ("/legacy/ui/topology-actions.js", b"guardUnsupportedActions"),
                               ("/legacy/canvas.js", b"TopologyCanvas")):
             code, content = self.call("GET", path, authenticated=False)
             self.assertEqual(code, 200, path)
