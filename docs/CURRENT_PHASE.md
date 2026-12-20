@@ -9,7 +9,7 @@
 
 PR #9 har squash-mergats till `main@b62951349142a17d6f94502262d13e4c90169446`. Efter merge passerade [Static CI 50683305123](https://github.com/Northsw-spec/Sim/actions/runs/50683305123), [Linuxpaketering 50683305118](https://github.com/Northsw-spec/Sim/actions/runs/50683305118) och [pinned OMNeT++/INET 50683305138](https://github.com/Northsw-spec/Sim/actions/runs/50683305138) på samma SHA.
 
-[PR #10](https://github.com/Northsw-spec/Sim/pull/10) är Draft på `refactor/ui-shell-responsibilities`, från exakt ovanstående `main`-SHA. Uppgiften delar UI-skalets dokument-/arbetsytelivscykel, layout, projekt/importflöden och topologiåtgärder i avgränsade moduler. Det publika `/`-gränssnittet och ett enda kanoniskt arbetsytetillstånd bevaras. PR #10:s egna exact-head-kontroller är ännu inte slutförda. P1 förblir `IN_PROGRESS`, P3 `NOT_STARTED`; ingen merge eller fasövergång är godkänd.
+[PR #10](https://github.com/Northsw-spec/Sim/pull/10) är Draft på `refactor/ui-shell-responsibilities`, från exakt ovanstående `main`-SHA. Uppgiften delar UI-skalets dokument-/arbetsytelivscykel, layout, projekt/importflöden och topologiåtgärder i avgränsade moduler. Det publika `/`-gränssnittet och ett enda kanoniskt arbetsytetillstånd bevaras. PR #10:s Static-, Linux- och native-kontroller ska bedömas på dess exakta slutliga HEAD innan den görs redo. P1 förblir `IN_PROGRESS`, P3 `NOT_STARTED`; ingen merge eller fasövergång är godkänd.
 
 ### Protokollkoppling
 
