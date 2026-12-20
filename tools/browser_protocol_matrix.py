@@ -223,9 +223,9 @@ def exercise_active_protocol_editors(page, origin: str, access_key: str,
                for setting in document["inetOverrides"]["settings"])
 
     panel = _panel(page, "Spanning Tree")
-    panel.locator('select[aria-label="Spanning Tree-protokoll"]').select_option("stp")
+    panel.locator('select[aria-label="Spanning Tree-protokoll"]').select_option("rstp")
     document = _apply(page, panel, "Ändra på vald switch")
-    _assert_data(document, "network.layer2.stp.instance", {"protocol": "stp"},
+    _assert_data(document, "network.layer2.stp.instance", {"protocol": "rstp"},
                  "matrix-switch")
     panel = _panel(page, "Spanning Tree")
     document = _apply(page, panel, "Ta bort på vald switch")
