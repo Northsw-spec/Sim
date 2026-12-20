@@ -143,6 +143,10 @@ def _save_and_open_matrix(page, origin: str, access_key: str,
     select.select_option(project_id)
     page.locator("#open-project").click()
     expect(page.locator("#count-nodes")).not_to_have_text("0", timeout=15000)
+    inventory = page.locator(".left-panel .dropdown-card").filter(
+        has_text="Inventering")
+    if not inventory.evaluate("element => element.open"):
+        inventory.locator(":scope > summary").click()
     inspector = page.locator(".right-panel .dropdown-card").filter(
         has_text="Inspektör / egenskaper")
     if not inspector.evaluate("element => element.open"):
