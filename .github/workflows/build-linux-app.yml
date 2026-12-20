@@ -9,6 +9,7 @@ on:
       - "packaging/linux/**"
       - "tools/source_only_manifest.json"
       - "tools/package_offline.py"
+      - "tools/audit_engine_provenance.py"
       - "sim/**"
       - "webapp/**"
       - "capabilities/**"
@@ -70,6 +71,7 @@ jobs:
           bash -n packaging/linux/Sim
           python3 -m py_compile packaging/linux/verify_bundle.py
           (cd third_party/sim_engine_linux_x86_64 && sha256sum --check SHA256SUMS)
+          python3 tools/audit_engine_provenance.py --verify-upstream
 
       - name: Build offline source and native Linux release archive
         id: build-release
@@ -508,6 +510,8 @@ jobs:
         with:
           artifact-ids: ${{ needs.linux-archive.outputs.release-artifact-id }}
           path: ${{ runner.temp }}/dist
+          # v4.3.0 extracts ID-selected artifacts into a named subdirectory by default.
+          merge-multiple: true
       - name: Verify the two archive digests before signing
         shell: bash
         env:

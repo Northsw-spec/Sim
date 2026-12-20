@@ -6,7 +6,8 @@ import {attachSimProjects} from "./sim-projects.js";
 import {attachSimRunEvidence} from "./sim-run-evidence.js";
 import {attachSimRunController} from "./sim-run-controller.js";
 import {attachSimRunTimeline} from "./sim-run-timeline.js";
-import {attachSimInspector} from "./sim-inspector.js";
+import {attachSimInspector,boundFactKindsFromCapabilities,
+        boundFactSchemasFromCapabilities} from "./sim-inspector.js";
 import {attachSimDocumentation} from "./sim-documentation.js";
 import {attachSimFaultLab} from "./sim-fault-lab.js";
 import {attachSimKernelReplay} from "./sim-kernel-replay.js";
@@ -24,6 +25,7 @@ const state={
   document:null,layout:{positions:{},zoom:1},name:"Nytt Sim-nätverk",
   projectId:null,baseRevision:null,sourceRevision:0,
   sourceDocumentSha256:null,epoch:0,
+  boundFactKinds:null,factSchemas:null,
   selected:null,pending:null,view:null,preview:null,abort:null,
   dirty:false,networkDirty:true,baseLayoutRevision:0,busy:false,
   lastRun:null
@@ -265,11 +267,11 @@ function move(id,x,y){
   $("save-indicator").textContent="Placering ändrad – ej sparad";
   return true;
 }
+// Only a server save advances layoutRevision, including after ELK changes.
 function endMove(){
   if(!state.view||!state.document)return;
   state.layout={...state.layout,...positionsFromProjection(
-    state.view,state.document,state.layout.zoom),
-    layoutRevision:(state.layout.layoutRevision||0)+1};
+    state.view,state.document,state.layout.zoom)};
   renderInspector();
   // No network rerun: presentation has changed, NOT network facts.
   // A long notice would wrap the status bar during pointerup and move the
@@ -385,13 +387,13 @@ async function proposeELK({automatic=false}={}){
   }finally{if(state.abort?.signal===signal)state.abort=null;}
 }
 function applyELK(){
+  if(state.busy){notice("Vänta tills pågående ändring är klar.");return;}
   if(!state.preview)return;
   state.view=state.preview.project;
   const paths=state.preview.paths;
   const documentationPreview=state.preview.documentationOnly===true;
   state.layout={...state.layout,...positionsFromProjection(
     state.view,state.document,state.layout.zoom),
-    layoutRevision:(state.layout.layoutRevision||0)+1,
     routes:Object.fromEntries(state.view.links.filter(l=>
       paths[l.id]&&!l.documentationOnly).map(l=>[
       l.id,{sourcePortId:l.a.port,targetPortId:l.b.port,
@@ -566,10 +568,12 @@ function bind(){
     notice("ELK-förhandsvisningen avbröts. Nätverket ändrades inte.");
   });
   click("new-project",async()=>{
-    if(state.dirty&&state.view?.nodes.length&&
+    await projects.waitForSave();
+    if(state.dirty&&
         !window.confirm("Kasta osparade ändringar?"))return;
-    projects.invalidatePendingLoads();
+    const ticket=projects.beginReplacement();
     const verified=await validateSource(emptyDocument(),{positions:{},zoom:1});
+    projects.ensureReplacement(ticket);
     setSource(verified,"Nytt Sim-nätverk",{saved:false});
   });
   click("empty-add",addNode);click("add-node",addNode);click("add-zone",addZone);
@@ -618,7 +622,7 @@ function bind(){
     getDocument:()=>state.document,
     getEpoch:()=>state.epoch,
     makeEmptyDocument:emptyDocument,
-    confirmReplace:()=>!state.view?.nodes.length || !state.dirty ||
+    confirmReplace:()=>!state.dirty ||
       window.confirm("Ersätta nuvarande arbetsyta med granskad källdokumentation? "+
         "Spara först om du vill behålla nuvarande osparade ändringar."),
     notify:details,
@@ -706,6 +710,18 @@ async function initialize(){
   const startingEpoch=state.epoch;
   try{
     await api("/api/auth/check",{});
+    if(state.boundFactKinds===null){
+      const capabilities=await api("/api/capabilities");
+      const boundFactKinds=boundFactKindsFromCapabilities(capabilities);
+      const factSchemas=boundFactSchemasFromCapabilities(capabilities,boundFactKinds);
+      state.boundFactKinds=boundFactKinds;
+      state.factSchemas=factSchemas;
+    }
+    // Reauthentication must never replace a live workspace with a blank one.
+    if(state.document){
+      await projects.refreshProjectList();
+      return;
+    }
     const verified=await validateSource(emptyDocument(),{positions:{},zoom:1});
     // Import/Open can finish while the empty workspace validation is still
     // in flight. A late startup reply must not replace the user's newer source.
@@ -713,8 +729,8 @@ async function initialize(){
       setSource(verified,"Nytt Sim-nätverk",{saved:false});
     await projects.refreshProjectList();
     if(state.epoch!==startingEpoch)return;
-    details("Sim v3 + verklig OMNeT++/INET · YadiLab legacy-arbetsyta. "
-      +"UI är delvis inkopplat; saknade motorbindningar markeras uttryckligen.");
+    details("Sim v3 · YadiLab-arbetsyta. "
+      +"Protokollpaneler visas endast för aktiva, versionsbundna motorkontrakt.");
   }catch(e){details(e.message);if(!sessionStorage.getItem(KEY))
       $("local-api-auth-dialog").showModal();}
 }

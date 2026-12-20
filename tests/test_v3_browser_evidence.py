@@ -1,10 +1,14 @@
 """Only the owner-approved YadiLab v3 UI is served; keep native evidence semantics."""
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 import unittest
 from pathlib import Path
+
+from sim.binding_registry import describe_graph_capabilities
+from sim.semantic_v3 import load_current_fact_catalogue
 
 ROOT = Path(__file__).resolve().parents[1]
 RETIRED = ("v3.html","v3.css","v3.js","v3-renderer.js",
@@ -29,6 +33,66 @@ assert.equal(describe("CUSTOM_ASSERTIONS_PASSED",{assertions:[{passed:true}]}).l
   "ASSERTIONS_PASSED");
 assert.equal(describe("CUSTOM_ASSERTIONS_FAILED",{assertions:[]}).level,"NOT_VERIFIED");
 assert.equal(describe("QUEUED",null).level,"NOT_VERIFIED");
+"""
+        proc=subprocess.run(["node","-e",script],cwd=ROOT,text=True,
+                            capture_output=True,timeout=15,check=False)
+        self.assertEqual(proc.returncode,0,proc.stdout+proc.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js required for protocol editor checks")
+    def test_protocol_editors_fail_closed_against_backend_binding_registry(self):
+        bindings=describe_graph_capabilities()
+        bound={kind for contract in bindings for kind in contract["factKinds"]}
+        catalogue=load_current_fact_catalogue()
+        capabilities={"graphBindingContracts":bindings,
+                      "graphFactSchemas":{kind:catalogue[kind] for kind in sorted(bound)}}
+        script=f"""
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const vm=require("node:vm");
+const capabilities={json.dumps(capabilities)};
+const context={{}};
+const moduleSource=fs.readFileSync("webapp/legacy/sim-inspector.js","utf8")
+  .replace(/^export /gm,"")+`\nglobalThis.SimInspectorGate={{
+    boundFactKindsFromCapabilities,boundFactSchemasFromCapabilities,
+    isProtocolEditorAvailable,PROTOCOL_EDITOR_FACTS
+  }};`;
+vm.runInNewContext(moduleSource,context);
+const {{boundFactKindsFromCapabilities,boundFactSchemasFromCapabilities,
+  isProtocolEditorAvailable,PROTOCOL_EDITOR_FACTS}}=context.SimInspectorGate;
+const bound=boundFactKindsFromCapabilities(capabilities);
+assert.equal(bound.size,47);
+const schemas=boundFactSchemasFromCapabilities(capabilities,bound);
+assert.equal(Object.keys(schemas).length,47);
+assert.throws(()=>boundFactSchemasFromCapabilities({{...capabilities,graphFactSchemas:{{}}}},bound));
+assert.ok(schemas["network.routing.ospfv3.instance@1"]);
+assert.ok(schemas["network.nat.ipv4.static-map@1"]);
+assert.ok(schemas["network.service.dhcp-client@3"]);
+for(const name of ["spanningTreeEditor","ntpEditor","snmpEditor",
+  "syslogEditor","tftpEditor"])
+  assert.equal(isProtocolEditorAvailable(name,bound),true,name);
+for(const name of ["aodvEditor","gpsrEditor","dsdvEditor","mrpEditor",
+  "timingTreeEditor","sctpEditor","stunEditor","httpEditor","telnetEditor",
+  "ldapEditor","ftpEditor","coapEditor","modbusEditor","mqttEditor",
+  "smtpEditor","sipEditor","rtpEditor","mdnsEditor","llmnrEditor",
+  "ssdpEditor","bfdEditor","arpEditor","eigrpEditor","igmpQuerier",
+  "igmpGroups","ripngPort","pimPort","inspectorVlanMembership"])
+  assert.equal(isProtocolEditorAvailable(name,bound),false,name);
+assert.equal(isProtocolEditorAvailable("missingEditor",bound),false);
+assert.throws(()=>boundFactKindsFromCapabilities({{graphBindingContracts:[]}}));
+assert.throws(()=>boundFactKindsFromCapabilities({{graphBindingContracts:[
+  {{factKinds:["network.routing.fake@0"]}}
+]}}));
+const source=fs.readFileSync("webapp/legacy/sim-inspector.js","utf8");
+for(const name of Object.keys(PROTOCOL_EDITOR_FACTS)){{
+  if(name==="inspectorVlanMembership")
+    assert.match(source,/isProtocolEditorAvailable\\("inspectorVlanMembership"/);
+  else assert.ok(source.includes(`runBoundEditor("${{name}}"`),name);
+}}
+const ui=fs.readFileSync("webapp/legacy/sim-ui.js","utf8");
+assert.match(ui,/api\\("\\/api\\/capabilities"\\)/);
+assert.match(ui,/boundFactKindsFromCapabilities\\(capabilities\\)/);
+assert.match(ui,/boundFactSchemasFromCapabilities\\(capabilities,boundFactKinds\\)/);
+assert.match(source,/function registeredFactEditor\\(container,owner\\)/);
 """
         proc=subprocess.run(["node","-e",script],cwd=ROOT,text=True,
                             capture_output=True,timeout=15,check=False)

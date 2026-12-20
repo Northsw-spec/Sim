@@ -52,6 +52,71 @@
       },
       "roles": {}
     },
+    "network.service.snmp-agent@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["systemName"],
+      "fields": {"systemName": {"type": "string", "maxLength": 48, "asciiOnly": true}},
+      "roles": {"interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1}}
+    },
+    "network.traffic.snmp-get@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["objectId", "samples", "intervalSeconds", "startTime"],
+      "fields": {
+        "objectId": {"type": "string", "enum": ["1.3.6.1.2.1.1.5.0", "1.3.6.1.2.1.1.99.0"]},
+        "samples": {"type": "integer", "minimum": 1, "maximum": 100},
+        "intervalSeconds": {"type": "integer", "minimum": 1, "maximum": 3600},
+        "startTime": {"type": "duration"}
+      },
+      "roles": {"interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1},
+                "destination": {"targetKinds": ["network.device"], "minimum": 1, "maximum": 1}}
+    },
+    "network.service.syslog-collector@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["maxSeverity"],
+      "fields": {"maxSeverity": {"type": "integer", "minimum": 0, "maximum": 7}},
+      "roles": {"interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1}}
+    },
+    "network.traffic.syslog-send@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["facility", "severity", "messageText", "messageCount", "startTime"],
+      "fields": {
+        "facility": {"type": "integer", "minimum": 0, "maximum": 23},
+        "severity": {"type": "integer", "minimum": 0, "maximum": 7},
+        "messageText": {"type": "string", "maxLength": 320, "printableOnly": true},
+        "messageCount": {"type": "integer", "minimum": 1, "maximum": 100},
+        "startTime": {"type": "duration"}
+      },
+      "roles": {"interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1},
+                "destination": {"targetKinds": ["network.device"], "minimum": 1, "maximum": 1}}
+    },
+    "network.service.ntp-server@2": {
+      "ownerKinds": ["network.device"],
+      "required": ["offsetMs", "respond"],
+      "fields": {"offsetMs": {"type": "integer", "minimum": -60000, "maximum": 60000},
+                 "respond": {"type": "boolean"}},
+      "roles": {"interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1}}
+    },
+    "network.traffic.ntp-query@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["samples", "startTime"],
+      "fields": {"samples": {"type": "integer", "minimum": 1, "maximum": 16},
+                 "startTime": {"type": "duration"}},
+      "roles": {"interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1},
+                "destination": {"targetKinds": ["network.device"], "minimum": 1, "maximum": 1}}
+    },
+    "network.service.tftp-server@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["fileName", "fileText"],
+      "fields": {"fileName": {"type": "string"}, "fileText": {"type": "string"}},
+      "roles": {"interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1}}
+    },
+    "network.traffic.tftp-read@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["fileName", "startTime"],
+      "fields": {"fileName": {"type": "string"}, "startTime": {"type": "duration"}},
+      "roles": {"interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1},
+                "destination": {"targetKinds": ["network.device"], "minimum": 1, "maximum": 1}}
+    },
     "network.service.dns-server@2": {
       "ownerKinds": ["network.device"],
       "required": ["listenPort", "recordName", "recordAddress", "recordTtl"],
@@ -192,6 +257,46 @@
           ],
           "maximum": 1,
           "sameOwner": true
+        }
+      }
+    },
+    "network.security.ipv4.egress-acl@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["protocol", "destinationPort", "action", "defaultAction"],
+      "fields": {
+        "protocol": {"type": "string", "enum": ["udp"]},
+        "destinationPort": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "action": {"type": "string", "enum": ["discard"]},
+        "defaultAction": {"type": "string", "enum": ["bypass"]}
+      },
+      "roles": {
+        "source-host": {"targetKinds": ["network.device"], "minimum": 1, "maximum": 1},
+        "destination-host": {"targetKinds": ["network.device"], "minimum": 1, "maximum": 1}
+      }
+    },
+    "network.nat.ipv4.static-map@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["protocol"],
+      "fields": {
+        "protocol": {"type": "string", "enum": ["udp"]}
+      },
+      "roles": {
+        "inside-host": {
+          "targetKinds": ["network.device"],
+          "minimum": 1,
+          "maximum": 1
+        },
+        "inside-interface": {
+          "targetKinds": ["network.interface"],
+          "sameOwner": true,
+          "minimum": 1,
+          "maximum": 1
+        },
+        "outside-interface": {
+          "targetKinds": ["network.interface"],
+          "sameOwner": true,
+          "minimum": 1,
+          "maximum": 1
         }
       }
     },
@@ -641,6 +746,28 @@
         "rfc1583Compatible": {
           "type": "boolean"
         }
+      },
+      "roles": {}
+    },
+    "network.routing.ospfv3.instance@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["processId", "routerId"],
+      "fields": {
+        "processId": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "routerId": {"type": "ipv4"}
+      },
+      "roles": {}
+    },
+    "network.routing.ospfv3.interface@1": {
+      "ownerKinds": ["network.interface"],
+      "required": ["areaId", "networkType", "routerPriority", "cost", "helloIntervalSeconds", "deadIntervalSeconds"],
+      "fields": {
+        "areaId": {"type": "ipv4"},
+        "networkType": {"type": "string", "enum": ["broadcast"]},
+        "routerPriority": {"type": "integer", "minimum": 0, "maximum": 255},
+        "cost": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "helloIntervalSeconds": {"type": "integer", "minimum": 1, "maximum": 32767},
+        "deadIntervalSeconds": {"type": "integer", "minimum": 1, "maximum": 32767}
       },
       "roles": {}
     },

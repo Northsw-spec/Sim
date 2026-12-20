@@ -25,6 +25,16 @@ from .inet_ipv4_binding import (
 # Protocol-neutral v3: adapters own fact families and emit engine configuration.
 # The central graph validator does not branch on protocol types.
 from .inet_ipv4_binding import project_v3_ipv4_to_ir, source_ipv4_ini_contract
+from .inet_ipv4_nat_binding import (
+    BINDING_ID as IPV4_NAT_BINDING_ID, KIND as IPV4_NAT_KIND,
+    ROUTER as IPV4_NAT_ROUTER, SETTING_PATH as IPV4_NAT_SETTING_PATH,
+    project_v3_ipv4_nat_to_ir, source_ipv4_nat_ini_contract,
+)
+from .inet_ipv4_acl_binding import (
+    BINDING_ID as IPV4_ACL_ID, KIND as IPV4_ACL_KIND, ROUTER as IPV4_ACL_ROUTER,
+    ENABLE as IPV4_ACL_ENABLE, CONFIG as IPV4_ACL_CONFIG,
+    project_v3_ipv4_acl, source_ipv4_acl_settings,
+)
 from .inet_ipv6_binding import (BINDING_ID as IPV6_BINDING_ID, CONFIGURATOR as IPV6_CONFIG,
                                 POLICY as IPV6_POLICY, project_v3_ipv6_to_ir,
                                 source_ipv6_ini_contract)
@@ -41,6 +51,12 @@ from .inet_ospfv2_binding import (BINDING_ID as OSPF_BINDING_ID,
                                 COMPOSITION_GUARDS as OSPF_COMPOSITION_GUARDS,
                                 project_v3_ospfv2_to_ir,
                                 source_ospfv2_ini_contract)
+from .inet_ospfv3_binding import (
+    BINDING_ID as OSPFV3_BINDING_ID, KINDS as OSPFV3_KINDS,
+    ROUTER as OSPFV3_ROUTER, ROUTING_CONFIG as OSPFV3_ROUTING_CONFIG,
+    INTERFACE_CONFIG as OSPFV3_INTERFACE_CONFIG, CHECKSUM_MODE as OSPFV3_CHECKSUM_MODE,
+    project_v3_ospfv3_to_ir, source_ospfv3_ini_contract,
+)
 from .inet_stp_binding import (BINDING_ID as STP_BINDING_ID,
                                project_v3_stp_to_ir, source_stp_node_contract)
 from .inet_vlan_binding import (BINDING_ID as VLAN_BINDING_ID,
@@ -63,6 +79,22 @@ from .inet_dhcp_binding import (
     BINDING_ID as DHCP_BINDING_ID, KINDS as DHCP_KINDS,
     PRODUCT_NED_TYPES as DHCP_PRODUCT_TYPES, project_v3_dhcp_to_ir,
     source_dhcp_app_contract,
+)
+from .inet_snmp_binding import (
+    BINDING_ID as SNMP_BINDING_ID, KINDS as SNMP_KINDS, PRODUCT_TYPES as SNMP_PRODUCT_TYPES,
+    project_v3_snmp_to_ir, source_snmp_apps, source_snmp_settings,
+)
+from .inet_syslog_binding import (
+    BINDING_ID as SYSLOG_BINDING_ID, KINDS as SYSLOG_KINDS, PRODUCT_TYPES as SYSLOG_PRODUCT_TYPES,
+    project_v3_syslog_to_ir, source_syslog_apps, source_syslog_settings,
+)
+from .inet_ntp_binding import (
+    BINDING_ID as NTP_BINDING_ID, KINDS as NTP_KINDS, PRODUCT_TYPES as NTP_PRODUCT_TYPES,
+    project_v3_ntp_to_ir, source_ntp_apps, source_ntp_settings,
+)
+from .inet_tftp_binding import (
+    BINDING_ID as TFTP_BINDING_ID, KINDS as TFTP_KINDS, PRODUCT_TYPES as TFTP_PRODUCT_TYPES,
+    project_v3_tftp_to_ir, source_tftp_apps, source_tftp_settings,
 )
 from .inet_dns_binding import (
     BINDING_ID as DNS_BINDING_ID, KINDS as DNS_KINDS, PRODUCT_TYPES as DNS_PRODUCT_TYPES,
@@ -131,6 +163,27 @@ GRAPH_BINDINGS = (
         allowed_setting_scopes=frozenset({"module", "global"}),
     ),
     GraphBindingContract(
+        id=IPV4_ACL_ID, inet_version=INET_VERSION,
+        kinds=frozenset({IPV4_ACL_KIND}), renderer=project_v3_ipv4_acl,
+        requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({IPV4_ACL_ENABLE, IPV4_ACL_CONFIG}),
+        setting_source_contract=source_ipv4_acl_settings,
+        allowed_setting_scopes=frozenset({"module"}),
+        allowed_setting_node_types=frozenset({IPV4_ACL_ROUTER}),
+        module_targets_must_own_facts=True,
+    ),
+    GraphBindingContract(
+        id=IPV4_NAT_BINDING_ID, inet_version=INET_VERSION,
+        kinds=frozenset({IPV4_NAT_KIND}),
+        renderer=project_v3_ipv4_nat_to_ir,
+        requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({IPV4_NAT_SETTING_PATH}),
+        setting_source_contract=source_ipv4_nat_ini_contract,
+        allowed_setting_scopes=frozenset({"module"}),
+        allowed_setting_node_types=frozenset({IPV4_NAT_ROUTER}),
+        module_targets_must_own_facts=True,
+    ),
+    GraphBindingContract(
         id=IPV6_BINDING_ID, inet_version=INET_VERSION,
         kinds=frozenset({"network.ipv6.address@1", "network.ipv6.static-route@1",
                          "network.ipv6.router-advertisement@1", "network.ipv6.slaac-client@1",
@@ -183,6 +236,42 @@ GRAPH_BINDINGS = (
         allowed_setting_scopes=frozenset({"module"}),
         module_targets_must_own_facts=True,
         product_types=DHCP_PRODUCT_TYPES,
+    ),
+    GraphBindingContract(
+        id=SNMP_BINDING_ID, inet_version=INET_VERSION, kinds=SNMP_KINDS,
+        renderer=project_v3_snmp_to_ir, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True, app_source_contract=source_snmp_apps,
+        setting_source_contract=source_snmp_settings,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+        product_types=SNMP_PRODUCT_TYPES,
+    ),
+    GraphBindingContract(
+        id=SYSLOG_BINDING_ID, inet_version=INET_VERSION, kinds=SYSLOG_KINDS,
+        renderer=project_v3_syslog_to_ir, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True, app_source_contract=source_syslog_apps,
+        setting_source_contract=source_syslog_settings,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+        product_types=SYSLOG_PRODUCT_TYPES,
+    ),
+    GraphBindingContract(
+        id=NTP_BINDING_ID, inet_version=INET_VERSION, kinds=NTP_KINDS,
+        renderer=project_v3_ntp_to_ir, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True, app_source_contract=source_ntp_apps,
+        setting_source_contract=source_ntp_settings,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+        product_types=NTP_PRODUCT_TYPES,
+    ),
+    GraphBindingContract(
+        id=TFTP_BINDING_ID, inet_version=INET_VERSION, kinds=TFTP_KINDS,
+        renderer=project_v3_tftp_to_ir, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True, app_source_contract=source_tftp_apps,
+        setting_source_contract=source_tftp_settings,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+        product_types=TFTP_PRODUCT_TYPES,
     ),
     GraphBindingContract(
         id=DNS_BINDING_ID, inet_version=INET_VERSION, kinds=DNS_KINDS,
@@ -246,6 +335,18 @@ GRAPH_BINDINGS = (
         allowed_setting_scopes=frozenset({"pattern"}),
         allowed_setting_patterns=frozenset({"**"}),
         composition_guards=OSPF_COMPOSITION_GUARDS,
+    ),
+    GraphBindingContract(
+        id=OSPFV3_BINDING_ID, inet_version=INET_VERSION,
+        kinds=OSPFV3_KINDS, renderer=project_v3_ospfv3_to_ir,
+        requires=frozenset({IPV6_BINDING_ID}),
+        setting_claims=frozenset({OSPFV3_ROUTING_CONFIG, OSPFV3_INTERFACE_CONFIG,
+                                  OSPFV3_CHECKSUM_MODE}),
+        setting_source_contract=source_ospfv3_ini_contract,
+        allowed_setting_scopes=frozenset({"module"}),
+        allowed_setting_node_types=frozenset({OSPFV3_ROUTER}),
+        module_targets_must_own_facts=True,
+        activation_node_types=frozenset({OSPFV3_ROUTER}),
     ),
     GraphBindingContract(
         id=STP_BINDING_ID, inet_version=INET_VERSION,

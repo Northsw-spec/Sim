@@ -9,22 +9,11 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from .evidence_io import read_bounded_regular_bytes
-from .pcap import (
-    MAX_CAPTURE_BYTES, _MAGIC, inspect_ethernet_pcap,
-)
+from .pcap import MAX_CAPTURE_BYTES
+from .pcap_udp import parse_ethernet_ipv4_udp_pcap
 
 _CAPTURE_PATH = re.compile(r"results/sim-ethernet-[0-9a-f]{20}\.pcap\Z")
 _LABEL = re.compile(rb"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z")
-
-
-def _checksum_valid(data: bytes) -> bool:
-    if len(data) % 2:
-        data += b"\x00"
-    total = sum((data[pos] << 8) | data[pos + 1]
-                for pos in range(0, len(data), 2))
-    while total >> 16:
-        total = (total & 0xFFFF) + (total >> 16)
-    return total == 0xFFFF
 
 
 def _question(message: bytes) -> tuple[dict[str, Any], int]:
@@ -96,60 +85,20 @@ def _decode_response(message: bytes, request: Mapping[str, Any], server_fact: Ma
 
 
 def _ipv4_udp_packets(raw: bytes, server_port: int) -> list[dict[str, Any]]:
-    endian, precision, _digits = _MAGIC[raw[:4]]
-    cursor, index = 24, 0
-    packets = []
-    while cursor < len(raw):
-        seconds, fraction, captured_len, original_len = struct.unpack_from(
-            endian + "IIII", raw, cursor,
-        )
-        cursor += 16
-        frame = raw[cursor:cursor + captured_len - 4]  # remove the checked original FCS
-        cursor += captured_len
-        index += 1
-        if len(frame) < 14 or frame[12:14] != b"\x08\x00":
-            continue
-        if len(frame) < 34:
-            raise ValueError("truncated captured IPv4 frame")
-        ip_start = 14
-        version, ihl = frame[ip_start] >> 4, (frame[ip_start] & 15) * 4
-        total = int.from_bytes(frame[ip_start + 2:ip_start + 4], "big")
-        if version != 4 or ihl < 20 or total < ihl or ip_start + total > len(frame):
-            raise ValueError("invalid captured IPv4 header or length")
-        if not _checksum_valid(frame[ip_start:ip_start + ihl]):
-            raise ValueError("captured IPv4 checksum is invalid")
-        fragment = int.from_bytes(frame[ip_start + 6:ip_start + 8], "big")
-        if fragment & 0x8000:
-            raise ValueError("captured IPv4 reserved fragment bit is set")
-        if frame[ip_start + 9] != 17 or fragment & 0x3FFF:
-            continue
-        udp_start = ip_start + ihl
-        if total - ihl < 8:
-            raise ValueError("captured UDP header is truncated")
-        source_port, destination_port, udp_len, checksum = struct.unpack_from(
-            "!HHHH", frame, udp_start,
-        )
-        if server_port not in (source_port, destination_port):
-            continue
-        if udp_len != total - ihl or udp_len < 8:
-            raise ValueError("captured UDP length conflicts with IPv4 total length")
-        udp = frame[udp_start:udp_start + udp_len]
-        source_ip = frame[ip_start + 12:ip_start + 16]
-        destination_ip = frame[ip_start + 16:ip_start + 20]
-        if checksum:
-            pseudo = source_ip + destination_ip + b"\x00\x11" + struct.pack("!H", udp_len)
-            if not _checksum_valid(pseudo + udp):
-                raise ValueError("captured UDP checksum is invalid")
-        message = udp[8:]
-        packets.append({
-            "index": index, "timeSeconds": seconds + fraction / precision,
-            "sourceIPv4": str(ipaddress.IPv4Address(source_ip)),
-            "destinationIPv4": str(ipaddress.IPv4Address(destination_ip)),
-            "sourcePort": source_port, "destinationPort": destination_port,
-            "sourceMac": frame[6:12].hex(":"), "destinationMac": frame[:6].hex(":"),
-            "dns": message,
-        })
-    return packets
+    return [{
+        "index": packet["captureIndex"],
+        "timeSeconds": packet["timeNanoseconds"] / 1_000_000_000,
+        "sourceIPv4": packet["sourceIPv4"],
+        "destinationIPv4": packet["destinationIPv4"],
+        "sourcePort": packet["sourcePort"],
+        "destinationPort": packet["destinationPort"],
+        "sourceMac": packet["sourceMac"],
+        "destinationMac": packet["destinationMac"],
+        "dns": packet["payload"],
+    } for packet in parse_ethernet_ipv4_udp_pcap(
+        raw, required_port=server_port,
+        require_pinned_inet47_original_fcs=True,
+    )]
 
 
 def verify_dns_capture(root: Path, manifest: Mapping[str, Any], document: Mapping[str, Any]
@@ -174,7 +123,6 @@ def verify_dns_capture(root: Path, manifest: Mapping[str, Any], document: Mappin
     digest = hashlib.sha256(raw).hexdigest()
     if digest != digest_expected:
         raise ValueError("DNS capture bytes differ from their archived source hash")
-    inspect_ethernet_pcap(raw, require_pinned_inet47_original_fcs=True)
     packets = _ipv4_udp_packets(raw, server["data"]["listenPort"])
     server_ip = str(ipaddress.IPv4Address(client["data"]["destinationAddress"]))
     requests = [packet for packet in packets

@@ -29,6 +29,8 @@ from tools.typed_v3_dhcp_product_fixture import (
     typed_v3_dhcp_dual_t1_document,
 )
 from tools.typed_v3_tcp_fixture import typed_tcp_vlan_document
+from tools.typed_v3_ospfv3_fixture import ospfv3_document
+from tools.typed_v3_nat_fixture import ipv4_nat_document
 from tools.typed_v3_fault_fixture import (
     timed_link_failure_document, direct_link_document, parallel_link_document,
     high_volume_direct_link_document, high_volume_direct_link_expectations,
@@ -48,13 +50,29 @@ class EngineProofCoverageContracts(unittest.TestCase):
         suites = validate_contract(MANIFEST)
         # Requiring named protocol suites is a stronger invariant than
         # freezing the count when capabilities expand.
-        self.assertEqual(len(suites), 22)
+        self.assertEqual(len(suites), 29)
         dns = next(x for x in suites if x["id"] == "v3-dns-evidence")
         self.assertEqual(dns["expectedCases"], 2)
         self.assertEqual(dns["requiredCaseIds"], ["dns-a-positive"])
         self.assertEqual(dns["requiredNegativeIds"], ["dns-a-nxdomain"])
         self.assertEqual(dns["allCaseIds"], ["dns-a-positive", "dns-a-nxdomain"])
         self.assertIn("v3-dns-evidence", MANIFEST["proofSourceSuiteIds"])
+        ospfv3 = next(x for x in suites if x["id"] == "v3-ospfv3-evidence")
+        self.assertEqual(ospfv3["expectedCases"], 2)
+        self.assertEqual(ospfv3["requiredCaseIds"], ["typed-v3-ospfv3-route"])
+        self.assertEqual(ospfv3["requiredNegativeIds"], ["typed-v3-ospfv3-area-mismatch"])
+        self.assertEqual(
+            {"network.routing.ospfv3.instance@1", "network.routing.ospfv3.interface@1"}
+            & set(MANIFEST["requiredBoundFactKinds"]),
+            {"network.routing.ospfv3.instance@1", "network.routing.ospfv3.interface@1"},
+        )
+        self.assertIn("v3-ospfv3-evidence", MANIFEST["proofSourceSuiteIds"])
+        nat = next(x for x in suites if x["id"] == "v3-nat-evidence")
+        self.assertEqual(nat["expectedCases"], 2)
+        self.assertEqual(nat["requiredCaseIds"], ["nat-static-udp-positive"])
+        self.assertEqual(nat["requiredNegativeIds"], ["nat-static-udp-no-translation"])
+        self.assertIn("network.nat.ipv4.static-map@1", MANIFEST["requiredBoundFactKinds"])
+        self.assertIn("v3-nat-evidence", MANIFEST["proofSourceSuiteIds"])
         self.assertEqual(
             ["network.service.dns-server@2", "network.traffic.dns-query@1"],
             sorted(kind for kind in MANIFEST["requiredBoundFactKinds"]
@@ -808,8 +826,8 @@ class EngineProofCoverageContracts(unittest.TestCase):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 120)
-        self.assertEqual(len(MANIFEST["suites"]), 22)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 137)
+        self.assertEqual(len(MANIFEST["suites"]), 29)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):
                 expected = suite["allCaseIds"]
@@ -1045,9 +1063,14 @@ class EngineProofCoverageContracts(unittest.TestCase):
                 audit_engine(MANIFEST, Path(root), COMMIT)
 
     def test_every_registered_fact_kind_has_a_named_positive_source_fixture(self):
+        from tools.typed_v3_acl_fixture import ipv4_acl_document
         from tools.typed_v3_wireless_fixture import infrastructure_wlan_document
         from tools.typed_v3_ipv6_fixture import ipv6_document, ipv6_routed_document, ipv6_slaac_document
         from tools.typed_v3_dhcpv6_fixture import dhcpv6_document, dhcpv6_na_document, dhcpv6_lease_document
+        from tools.typed_v3_tftp_fixture import tftp_document
+        from tools.typed_v3_snmp_fixture import snmp_document
+        from tools.typed_v3_syslog_fixture import syslog_document
+        from tools.typed_v3_ntp_fixture import ntp_document
         from tools.typed_v3_dns_fixture import dns_document
         from tools.typed_v3_bgp_fixture import bgp_direct_pair_document
         from tools.typed_v3_ripv2_fixture import ripv2_direct_pair_document
@@ -1069,8 +1092,15 @@ class EngineProofCoverageContracts(unittest.TestCase):
             dhcpv6_na_document(),
             dhcpv6_lease_document(),
             dns_document(),
+            snmp_document(),
+            syslog_document(),
+            ntp_document(),
+            tftp_document(),
             bgp_direct_pair_document(),
             ripv2_direct_pair_document(),
+            ospfv3_document(),
+            ipv4_nat_document(),
+            ipv4_acl_document("permit"),
         )
         observed = set()
         for doc in documents:

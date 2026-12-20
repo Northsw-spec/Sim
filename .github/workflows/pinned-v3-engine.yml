@@ -55,6 +55,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$VERIFIED_HEAD_SHA"
           test -z "$(git status --porcelain)"
           ( cd third_party/sim_engine_linux_x86_64 && sha256sum --check SHA256SUMS )
+          python3 tools/audit_engine_provenance.py --verify-upstream
       - name: Provision exact pinned engine chunks independently from source path
         shell: bash
         run: |
@@ -127,6 +128,26 @@ jobs:
           python3 tools/run_v3_dns_integration.py \
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-dns-evidence"
+      - name: Verify bounded native SNMP GET and unknown-object responses
+        run: |
+          python3 tools/run_v3_snmp_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-snmp-evidence"
+      - name: Verify bounded native syslog delivery and severity filtering
+        run: |
+          python3 tools/run_v3_syslog_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-syslog-evidence"
+      - name: Verify bounded native NTPv4 clock offsets and silent-server control
+        run: |
+          python3 tools/run_v3_ntp_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-ntp-evidence"
+      - name: Verify bounded native TFTP reads and missing-file control with independent replay
+        run: |
+          python3 tools/run_v3_tftp_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-tftp-evidence"
       - name: Verify native eBGPv4 route advertisement, withdrawal and restoration
         run: |
           python3 tools/run_v3_bgp_integration.py \
@@ -198,6 +219,24 @@ jobs:
           python3 tools/run_v3_ospf_integration.py \
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-ospf-evidence" \
+            --timeout 45
+      - name: Run bounded IPv6 OSPFv3 forwarding and area-mismatch proof
+        run: |
+          python3 tools/run_v3_ospfv3_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-ospfv3-evidence" \
+            --timeout 45
+      - name: Run bounded IPv4 static UDP address-map and no-map proof
+        run: |
+          python3 tools/run_v3_nat_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-nat-evidence" \
+            --timeout 45
+      - name: Run bounded IPv4 UDP egress ACL and causal controls
+        run: |
+          python3 tools/run_v3_acl_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-acl-evidence" \
             --timeout 45
       - name: Run real v3-typed RSTP ring with compiled C++ observer and evidence replay
         run: |
@@ -279,8 +318,8 @@ jobs:
             --output "$RUNNER_TEMP/v3-live-control-evidence"
       - name: Confirm the runtime and extension builds preserved the pinned installation
         run: |
-          python3 third_party/sim_engine_linux_x86_64/restore_engine.py \
-            --verify-existing "$RUNNER_TEMP/sim-engine" \
+          python3 tools/audit_engine_provenance.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
             > "$RUNNER_TEMP/v3-reference-catalogue-evidence/installed-engine-verification.json"
       - name: Require complete native evidence before archiving
         run: |

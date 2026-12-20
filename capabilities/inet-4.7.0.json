@@ -11606,6 +11606,54 @@
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     },
     {
+      "cppSource": "sim/observers/cpp/SimSnmp.cc",
+      "cppSourceSha256": "c18fb92efe7728369af38aef70e0564f1a8cf34af023be9231504606386ca8d8",
+      "extension": "SimSnmp",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimSnmp.ned",
+      "nedSourceSha256": "486598bb32266ee18f0b181d4a9c6294999be459156242da31b63158534fc134",
+      "scope": "Bounded SNMPv2c GET over UDP/IPv4 on one direct Ethernet /24 link. Fixed public community, sysName.0 and one unknown-object control. No writes, traps, bulk or SNMPv3.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimSnmp",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimSyslog.cc",
+      "cppSourceSha256": "7804c195b0e88dfd368083ee0ce289b34752abb00b6a8b84f9c3976ff80ebfb4",
+      "extension": "SimSyslog",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimSyslog.ned",
+      "nedSourceSha256": "cd3ea5353a9ee707771fa47199e2bfc3cc9a27994063a817890616e79e39e459",
+      "scope": "Bounded RFC 5424 version 1 syslog over UDP/IPv4 on one direct Ethernet /24 link. Printable ASCII messages, NILVALUE timestamp and structured data, and severity filtering. No TCP, TLS or persistent storage.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimSyslog",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimNtp.cc",
+      "cppSourceSha256": "3ac268abb49a09b8689e78c60fabb9db982197c62ba638c1321d8b56236fc852",
+      "extension": "SimNtp",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimNtp.ned",
+      "nedSourceSha256": "7136a662062168110d1cba153c1de9734d970201f6cfd790d6bf88d51561681f",
+      "scope": "Bounded NTPv4 unicast over IPv4 on one direct Ethernet /24 link. Simulated server clock offset and optional silent server. No clock discipline, authentication or multicast.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimNtp",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimTftp.cc",
+      "cppSourceSha256": "7d6c5d7b56ff9b8c2583db02270dee10b87b57c6cbc8f8f2c08fa4bb997872b5",
+      "extension": "SimTftp",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimTftp.ned",
+      "nedSourceSha256": "9f17f113201b4c338afc40a1cc2aadfd7560ea5f9fa352e5a7d95e60c1d14d5b",
+      "scope": "Bounded TFTP octet reads over IPv4 on one direct Ethernet /24 link. One server and one client, printable ASCII content, no writes or option negotiation.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimTftp",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimDns.cc",
       "cppSourceSha256": "a6a09d4eca2e29a522725fa2e6a4f6a87e3d46249b581fa03885f60c0eeb456d",
       "extension": "SimDns",

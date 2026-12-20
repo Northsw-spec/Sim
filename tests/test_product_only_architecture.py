@@ -31,6 +31,19 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
         self.assertIn("tests/test_inet_bgpv4_binding.py", manifest["files"])
         self.assertIn("tools/run_v3_bgp_integration.py", manifest["files"])
         self.assertIn("tools/typed_v3_bgp_fixture.py", manifest["files"])
+        self.assertIn("sim/inet_ospfv3_binding.py", manifest["files"])
+        self.assertIn("sim/pcap_ospfv3.py", manifest["files"])
+        self.assertIn("tests/test_inet_ospfv3_binding.py", manifest["files"])
+        self.assertIn("tests/test_pcap_ospfv3.py", manifest["files"])
+        self.assertIn("tools/run_v3_ospfv3_integration.py", manifest["files"])
+        self.assertIn("tools/typed_v3_ospfv3_fixture.py", manifest["files"])
+        self.assertIn("sim/inet_ipv4_nat_binding.py", manifest["files"])
+        self.assertIn("sim/pcap_udp.py", manifest["files"])
+        self.assertIn("sim/pcap_ipv4_nat.py", manifest["files"])
+        self.assertIn("tests/test_inet_ipv4_nat_binding.py", manifest["files"])
+        self.assertIn("tests/test_pcap_udp.py", manifest["files"])
+        self.assertIn("tools/run_v3_nat_integration.py", manifest["files"])
+        self.assertIn("tools/typed_v3_nat_fixture.py", manifest["files"])
         self.assertIn("sim/run_lifecycle.py", manifest["files"])
         self.assertIn("sim/run_evidence_store.py", manifest["files"])
         self.assertIn("sim/run_observations.py", manifest["files"])
@@ -45,16 +58,18 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
                 encoding="utf-8"
             )
         )
-        self.assertEqual(len(required["suites"]), 22)
+        self.assertEqual(len(required["suites"]), 29)
         wlan = next(s for s in required["suites"] if s["id"] == "v3-wlan-infrastructure-evidence")
         self.assertEqual(wlan["expectedCases"], 2)
-        self.assertEqual(sum(s["expectedCases"] for s in required["suites"] if s != wlan), 118)
+        self.assertEqual(sum(s["expectedCases"] for s in required["suites"] if s != wlan), 135)
         self.assertEqual(sum(len(s.get("observationOnlyIds", []))
                              for s in required["suites"]), 9)
         for suite in required["suites"]:
             self.assertIn(suite["id"], workflow)
         self.assertIn("run_v3_dhcp_product_integration.py", workflow)
         self.assertIn("run_v3_bgp_integration.py", workflow)
+        self.assertIn("run_v3_nat_integration.py", workflow)
+        self.assertIn("run_v3_acl_integration.py", workflow)
         static = (ROOT / ".github/workflows/static-ci.yml").read_text(
             encoding="utf-8"
         )
@@ -63,7 +78,7 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
     def test_native_extensions_are_only_registered_product_extensions(self):
         allowed = {
             "SimDhcpv6Information.ned", "SimDhcpv6Information.cc",
-            "SimDns.ned", "SimDns.cc",
+            "SimDns.ned", "SimDns.cc", "SimTftp.ned", "SimTftp.cc", "SimNtp.ned", "SimNtp.cc", "SimSyslog.ned", "SimSyslog.cc", "SimSnmp.ned", "SimSnmp.cc",
             "SimDhcpv6IaNa.ned", "SimDhcpv6IaNa.cc", "SimIpv6NetworkLayer.ned",
             "SimIpv6NeighbourDiscovery.ned",
             "CheckedDhcpServer.ned", "Rfc2131DhcpClient.ned",

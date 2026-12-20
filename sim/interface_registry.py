@@ -13,6 +13,7 @@ PHYSICAL_PORTS: tuple[PhysicalPortContract, ...] = (
             "inet.node.inet.StandardHost",
             "inet.node.inet.Router",
             "inet.node.ospfv2.OspfRouter",
+            "inet.node.ospfv3.Ospfv3Router",
             "inet.node.ethernet.EthernetSwitch",
             # INET 4.7.0 AccessPoint owns an actual ethg[] NED gate.
             # A verified product bridge must establish its radio->LAN path;

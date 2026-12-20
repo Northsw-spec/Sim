@@ -352,6 +352,30 @@ PRODUCT_NED_CONTRACTS: tuple[NedTypeContract, ...] = (
         complete_parameter_inheritance=False,
     ),
     NedTypeContract(
+        "sim.observers.SimSnmp",
+        "486598bb32266ee18f0b181d4a9c6294999be459156242da31b63158534fc134",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "sim.observers.SimSyslog",
+        "cd3ea5353a9ee707771fa47199e2bfc3cc9a27994063a817890616e79e39e459",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "sim.observers.SimNtp",
+        "7136a662062168110d1cba153c1de9734d970201f6cfd790d6bf88d51561681f",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "sim.observers.SimTftp",
+        "9f17f113201b4c338afc40a1cc2aadfd7560ea5f9fa352e5a7d95e60c1d14d5b",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
         "sim.observers.SimDns",
         "d4f06a5003958b75bdb745f888f621e92c2f7725d943e7c05b84dbe712e07af0",
         implements=frozenset({"inet.applications.contract.IApp"}),

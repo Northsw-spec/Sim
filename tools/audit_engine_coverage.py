@@ -812,6 +812,105 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 observations = verify_dns_capture(original.parent, _json(original), document)
                 if case.get("dnsObservations") != observations:
                     _fail("DNS report differs from independently replayed native packets")
+            if name == "v3-snmp-evidence":
+                from sim.pcap_snmp import verify_snmp_capture
+                from tools.typed_v3_snmp_fixture import CASES, snmp_document
+                from tools.run_v3_snmp_integration import expectations
+                modes = {label: mode for mode, label in CASES.items()}
+                if identity not in modes:
+                    _fail("unknown SNMP proof case")
+                mode = modes[identity]
+                document = _json(folder / identity / "document.json")
+                if (document != snmp_document(mode)
+                        or _json(folder / identity / "expectations.json") != expectations(mode)):
+                    _fail("SNMP source or assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                if case.get("snmpObservations") != verify_snmp_capture(original.parent, _json(original), document):
+                    _fail("SNMP report differs from independently replayed packets")
+            if name == "v3-syslog-evidence":
+                from sim.pcap_syslog import verify_syslog_capture
+                from tools.typed_v3_syslog_fixture import CASES, syslog_document
+                from tools.run_v3_syslog_integration import expectations
+                modes = {label: mode for mode, label in CASES.items()}
+                if identity not in modes:
+                    _fail("unknown Syslog proof case")
+                mode = modes[identity]
+                document = _json(folder / identity / "document.json")
+                if (document != syslog_document(mode)
+                        or _json(folder / identity / "expectations.json") != expectations(mode)):
+                    _fail("Syslog source or assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                if case.get("syslogObservations") != verify_syslog_capture(original.parent, _json(original), document):
+                    _fail("Syslog report differs from independently replayed packets")
+            if name == "v3-ntp-evidence":
+                from sim.pcap_ntp import verify_ntp_capture
+                from tools.typed_v3_ntp_fixture import CASES, ntp_document
+                from tools.run_v3_ntp_integration import expectations
+                modes = {label: mode for mode, label in CASES.items()}
+                if identity not in modes:
+                    _fail("unknown NTP proof case")
+                mode = modes[identity]
+                document = _json(folder / identity / "document.json")
+                if (document != ntp_document(mode)
+                        or _json(folder / identity / "expectations.json") != expectations(mode)):
+                    _fail("NTP source or assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                if case.get("ntpObservations") != verify_ntp_capture(original.parent, _json(original), document):
+                    _fail("NTP report differs from independently replayed packets")
+            if name == "v3-tftp-evidence":
+                from sim.pcap_tftp import verify_tftp_capture
+                from tools.typed_v3_tftp_fixture import tftp_document
+                from tools.run_v3_tftp_integration import CASES, expectations
+                modes = {label: mode for mode, label in CASES.items()}
+                if identity not in modes:
+                    _fail("unknown TFTP proof case")
+                mode = modes[identity]
+                document = _json(folder / identity / "document.json")
+                if (document != tftp_document(mode)
+                        or _json(folder / identity / "expectations.json") != expectations(mode)):
+                    _fail("TFTP source or assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                if case.get("tftpObservations") != verify_tftp_capture(original.parent, _json(original), document):
+                    _fail("TFTP report differs from independently replayed packets")
+            if name == "v3-acl-evidence":
+                from sim.pcap_ipv4_acl import verify_ipv4_egress_acl
+                from tools.typed_v3_acl_fixture import ipv4_acl_document
+                from tools.run_v3_acl_integration import CASES, expectations
+                labels = {label: mode for mode, label in CASES.items()}
+                if identity not in labels:
+                    _fail("unknown IPv4 ACL proof case")
+                mode = labels[identity]
+                document = _json(folder / identity / "document.json")
+                if (document != ipv4_acl_document(mode)
+                        or _json(folder / identity / "expectations.json") != expectations(mode)):
+                    _fail("IPv4 ACL source or assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                observations = verify_ipv4_egress_acl(
+                    original.parent, _json(original), document, case=mode)
+                if case.get("aclObservations") != observations:
+                    _fail("IPv4 ACL report differs from independently replayed packets")
+            if name == "v3-nat-evidence":
+                from sim.pcap_ipv4_nat import verify_ipv4_static_udp_nat
+                from tools.typed_v3_nat_fixture import (
+                    ipv4_nat_document, nat_observation_contract,
+                )
+                from tools.run_v3_nat_integration import expectations
+                positive = identity == "nat-static-udp-positive"
+                if identity not in {"nat-static-udp-positive", "nat-static-udp-no-translation"}:
+                    _fail("unknown IPv4 static NAT evidence case")
+                document = _json(folder / identity / "document.json")
+                expected_doc = ipv4_nat_document(translation_enabled=positive)
+                expected_assertions = expectations(translation_enabled=positive)
+                if (document != expected_doc
+                        or _json(folder / identity / "expectations.json") != expected_assertions):
+                    _fail("IPv4 static NAT source or assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                observations = verify_ipv4_static_udp_nat(
+                    original.parent, _json(original), document,
+                    nat_observation_contract(), translation_enabled=positive,
+                )
+                if case.get("natObservations") != observations:
+                    _fail("IPv4 static NAT report differs from independently replayed packet bytes")
             if name == "v3-bgp-evidence":
                 from sim.verified_bgp_routes import (
                     verify_bgp_open_identifiers, verify_bgp_route_transitions,

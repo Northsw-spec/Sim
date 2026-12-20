@@ -101,7 +101,70 @@ def main(argv: list[str] | None = None) -> int:
                     page.locator("#local-api-access-key").fill(access_key)
                     page.locator("#local-api-auth-submit").click()
                     expect(page.locator("#local-api-auth-dialog")).to_be_hidden(timeout=12000)
+                    inspector_card = page.locator(
+                        ".right-panel .dropdown-card").filter(
+                            has_text="Inspektör / egenskaper")
+                    inspector_card.locator("summary").click()
+                    expect(inspector_card).to_have_js_property("open", True, timeout=12000)
                     expect(page.locator("#count-nodes")).to_have_text("0", timeout=12000)
+                    expect(page.locator("#inspector")).to_contain_text(
+                        "Övriga registrerade protokollfakta (1)", timeout=12000)
+
+                    # Exercise the schema-driven protocol editor through its full
+                    # source-validation path. OSPFv2 area facts are intentionally
+                    # ownerless, so this also protects the project-level inspector
+                    # from silently dropping ownerless protocol configuration.
+                    protocol_editor = page.locator("#inspector details").filter(
+                        has_text="Övriga registrerade protokollfakta (1)")
+                    protocol_editor.locator("summary").click()
+                    protocol_editor.locator(
+                        'select[aria-label="Aktivt protokollfaktum"]'
+                    ).select_option("network.routing.ospfv2.area@1")
+                    with page.expect_response("**/api/projects/validate", timeout=20000) as added_protocol:
+                        protocol_editor.get_by_role(
+                            "button", name="Lägg till aktivt faktum").click()
+                    assert added_protocol.value.status == 200, added_protocol.value.text()
+                    added_document = added_protocol.value.json()["document"]
+                    assert added_document["facts"] == [{
+                        "id": added_document["facts"][0]["id"],
+                        "kind": "network.routing.ospfv2.area",
+                        "kindVersion": 1,
+                        "data": {"areaId": "192.0.2.1", "ranges": ["192.0.2.0/24"]},
+                        "references": [],
+                    }]
+                    expect(protocol_editor).to_have_js_property("open", False, timeout=12000)
+                    expect(page.locator("#inspector")).to_contain_text(
+                        "network.routing.ospfv2.area@1", timeout=12000)
+
+                    protocol_editor = page.locator("#inspector details").filter(
+                        has_text="Övriga registrerade protokollfakta (1)")
+                    protocol_editor.locator("summary").click()
+                    fact_editor = page.locator("#inspector fieldset").filter(
+                        has_text="network.routing.ospfv2.area@1")
+                    fact_editor.locator("textarea").nth(0).fill(json.dumps({
+                        "areaId": "192.0.2.2", "ranges": ["198.51.100.0/24"]
+                    }))
+                    with page.expect_response("**/api/projects/validate", timeout=20000) as edited_protocol:
+                        fact_editor.get_by_role(
+                            "button", name="Spara network.routing.ospfv2.area").click()
+                    assert edited_protocol.value.status == 200, edited_protocol.value.text()
+                    edited_document = edited_protocol.value.json()["document"]
+                    assert edited_document["facts"][0]["data"] == {
+                        "areaId": "192.0.2.2", "ranges": ["198.51.100.0/24"]
+                    }
+                    expect(protocol_editor).to_have_js_property("open", False, timeout=12000)
+
+                    protocol_editor = page.locator("#inspector details").filter(
+                        has_text="Övriga registrerade protokollfakta (1)")
+                    protocol_editor.locator("summary").click()
+                    fact_editor = page.locator("#inspector fieldset").filter(
+                        has_text="network.routing.ospfv2.area@1")
+                    with page.expect_response("**/api/projects/validate", timeout=20000) as removed_protocol:
+                        fact_editor.get_by_role(
+                            "button", name="Ta bort network.routing.ospfv2.area").click()
+                    assert removed_protocol.value.status == 200, removed_protocol.value.text()
+                    assert removed_protocol.value.json()["document"]["facts"] == []
+                    fact_editor.wait_for(state="detached", timeout=12000)
 
                     # Exercise stale-response guards with real import API responses.
                     # The browser delays only delivery to the UI after the product
@@ -263,6 +326,7 @@ def main(argv: list[str] | None = None) -> int:
                         "ambiguousSourceProfileRejected": "PASS",
                         "unsupportedSourceIdentityMappingHidden": "PASS",
                         "approvedYadiLabWorkbench": "PASS",
+                        "schemaDrivenProtocolCreateEditDelete": "PASS",
                         "v3SourceDocumentationImport": "PASS",
                         "renderedNodes": 47, "documentedLinks": 46, "zones": 15,
                         "v3SaveOpen": "PASS",

@@ -14,13 +14,17 @@
     "network.ipv6.static-route@1",
     "network.layer2.stp.instance@1",
     "network.layer2.vlan.policy@1",
+    "network.nat.ipv4.static-map@1",
     "network.routing.bgpv4.instance@1",
-    "network.routing.ripv2.instance@1",
-    "network.routing.ripv2.interface@1",
     "network.routing.ospfv2.area@1",
     "network.routing.ospfv2.instance@1",
     "network.routing.ospfv2.instance@2",
     "network.routing.ospfv2.interface@1",
+    "network.routing.ospfv3.instance@1",
+    "network.routing.ospfv3.interface@1",
+    "network.routing.ripv2.instance@1",
+    "network.routing.ripv2.interface@1",
+    "network.security.ipv4.egress-acl@1",
     "network.service.dhcp-client@3",
     "network.service.dhcp-server@3",
     "network.service.dhcpv6-information-client@1",
@@ -30,19 +34,27 @@
     "network.service.dhcpv6-na-server@1",
     "network.service.dhcpv6-na-server@2",
     "network.service.dns-server@2",
+    "network.service.snmp-agent@1",
+    "network.service.syslog-collector@1",
+    "network.service.ntp-server@2",
+    "network.service.tftp-server@1",
     "network.service.tcp-echo@1",
     "network.service.udp-echo@1",
     "network.traffic.dns-query@1",
     "network.traffic.icmp@2",
     "network.traffic.icmpv6@1",
+    "network.traffic.snmp-get@1",
+    "network.traffic.syslog-send@1",
+    "network.traffic.ntp-query@1",
+    "network.traffic.tftp-read@1",
     "network.traffic.tcp-session@1",
     "network.traffic.udp-echo@1",
     "network.wlan.infrastructure@1"
   ],
   "proofSourceSuiteIds": [
+    "v3-acl-evidence",
     "v3-bgp-evidence",
     "v3-compound-evidence",
-    "v3-ripv2-evidence",
     "v3-dhcp-product-evidence",
     "v3-dhcpv6-evidence",
     "v3-dns-evidence",
@@ -50,12 +62,246 @@
     "v3-ipv6-evidence",
     "v3-mixed-evidence",
     "v3-multiapp-evidence",
+    "v3-nat-evidence",
+    "v3-ospfv3-evidence",
     "v3-ppp-evidence",
+    "v3-ripv2-evidence",
+    "v3-snmp-evidence",
+    "v3-syslog-evidence",
+    "v3-ntp-evidence",
+    "v3-tftp-evidence",
     "v3-tcp-evidence",
     "v3-udp-evidence",
     "v3-wlan-infrastructure-evidence"
   ],
   "suites": [
+    {
+      "id": "v3-acl-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 3,
+      "requiredCaseIds": [
+        "acl-udp-deny",
+        "acl-udp-permit"
+      ],
+      "requiredNegativeIds": [
+        "acl-udp-no-policy"
+      ],
+      "allCaseIds": [
+        "acl-udp-deny",
+        "acl-udp-permit",
+        "acl-udp-no-policy"
+      ]
+    },
+    {
+      "id": "v3-bgp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 1,
+      "requiredCaseIds": [
+        "typed-v3-bgpv4-direct-ebgp-route-cycle"
+      ],
+      "allCaseIds": [
+        "typed-v3-bgpv4-direct-ebgp-route-cycle"
+      ],
+      "requiredSourceByCase": {
+        "typed-v3-bgpv4-direct-ebgp-route-cycle": {
+          "documentId": "typed-v3-bgpv4-direct-ebgp-route-cycle",
+          "seed": 17,
+          "simTimeLimit": "45s",
+          "events": [
+            {
+              "id": "bgp-break-peer-link",
+              "kind": "network.fault.link-down",
+              "kindVersion": 2,
+              "ownerId": "router-core",
+              "at": "15s"
+            },
+            {
+              "id": "bgp-restore-peer-link",
+              "kind": "network.fault.link-up",
+              "kindVersion": 1,
+              "ownerId": "router-core",
+              "at": "30s"
+            }
+          ],
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.bgpv4.instance",
+              "kindVersion": 1,
+              "ownerId": "router-a",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.bgpv4.instance",
+              "kindVersion": 1,
+              "ownerId": "router-b",
+              "count": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "v3-compound-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 12,
+      "requiredCaseIds": [
+        "compound-two-pods-positive",
+        "compound-ppp-direct-positive",
+        "compound-ethernet-ppp-positive",
+        "compound-cross-pod-positive",
+        "compound-cross-ppp-positive",
+        "compound-cross-mixed-positive",
+        "compound-cross-ethernet-positive",
+        "compound-two-pods-scoped-names"
+      ],
+      "requiredNegativeIds": [
+        "compound-east-slow-control",
+        "compound-cross-pod-slow-control",
+        "compound-cross-mixed-missing-route",
+        "compound-cross-ethernet-missing-route"
+      ],
+      "allCaseIds": [
+        "compound-two-pods-positive",
+        "compound-ppp-direct-positive",
+        "compound-ethernet-ppp-positive",
+        "compound-cross-pod-positive",
+        "compound-cross-ppp-positive",
+        "compound-cross-mixed-positive",
+        "compound-cross-ethernet-positive",
+        "compound-two-pods-scoped-names",
+        "compound-east-slow-control",
+        "compound-cross-pod-slow-control",
+        "compound-cross-mixed-missing-route",
+        "compound-cross-ethernet-missing-route"
+      ]
+    },
+    {
+      "id": "v3-dhcp-product-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 7,
+      "requiredCaseIds": [
+        "typed-v3-executable-dhcp-two-hosts",
+        "typed-v3-executable-dhcp-staggered-start",
+        "typed-v3-executable-dhcp-last-usable-host",
+        "typed-v3-executable-dhcp-t1-renewal",
+        "typed-v3-executable-dhcp-t2-rebinding-after-outage",
+        "typed-v3-executable-dhcp-dual-t1-renewal"
+      ],
+      "requiredNegativeIds": [
+        "typed-v3-executable-dhcp-no-offer-before-ping"
+      ],
+      "allCaseIds": [
+        "typed-v3-executable-dhcp-two-hosts",
+        "typed-v3-executable-dhcp-staggered-start",
+        "typed-v3-executable-dhcp-no-offer-before-ping",
+        "typed-v3-executable-dhcp-last-usable-host",
+        "typed-v3-executable-dhcp-t1-renewal",
+        "typed-v3-executable-dhcp-t2-rebinding-after-outage",
+        "typed-v3-executable-dhcp-dual-t1-renewal"
+      ]
+    },
+    {
+      "id": "v3-dhcpv6-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 7,
+      "requiredCaseIds": [
+        "dhcpv6-information-dns",
+        "dhcpv6-ia-na-bound",
+        "dhcpv6-lease-renew",
+        "dhcpv6-lease-rebind"
+      ],
+      "requiredNegativeIds": [
+        "dhcpv6-information-no-dns",
+        "dhcpv6-ia-na-no-offer",
+        "dhcpv6-lease-expire"
+      ],
+      "allCaseIds": [
+        "dhcpv6-information-dns",
+        "dhcpv6-information-no-dns",
+        "dhcpv6-ia-na-bound",
+        "dhcpv6-ia-na-no-offer",
+        "dhcpv6-lease-renew",
+        "dhcpv6-lease-rebind",
+        "dhcpv6-lease-expire"
+      ]
+    },
+    {
+      "id": "v3-directed-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 4,
+      "requiredCaseIds": [
+        "source-sink-forward-positive",
+        "dual-source-mux-positive"
+      ],
+      "requiredNegativeIds": [
+        "source-sink-slower-control",
+        "dual-source-mux-slow-control"
+      ],
+      "allCaseIds": [
+        "source-sink-forward-positive",
+        "dual-source-mux-positive",
+        "source-sink-slower-control",
+        "dual-source-mux-slow-control"
+      ]
+    },
+    {
+      "id": "v3-snmp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": ["snmp-sysname-positive"],
+      "requiredNegativeIds": ["snmp-unknown-object"],
+      "allCaseIds": ["snmp-sysname-positive", "snmp-unknown-object"]
+    },
+    {
+      "id": "v3-syslog-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": ["syslog-accepted-positive"],
+      "requiredNegativeIds": ["syslog-severity-filtered"],
+      "allCaseIds": ["syslog-accepted-positive", "syslog-severity-filtered"]
+    },
+    {
+      "id": "v3-ntp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 3,
+      "requiredCaseIds": ["ntp-server-ahead-positive", "ntp-server-behind-positive"],
+      "requiredNegativeIds": ["ntp-server-silent"],
+      "allCaseIds": ["ntp-server-ahead-positive", "ntp-server-behind-positive", "ntp-server-silent"]
+    },
+    {
+      "id": "v3-tftp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 3,
+      "requiredCaseIds": ["tftp-small-positive", "tftp-boundary-positive"],
+      "requiredNegativeIds": ["tftp-file-missing"],
+      "allCaseIds": ["tftp-small-positive", "tftp-boundary-positive", "tftp-file-missing"]
+    },
+    {
+      "id": "v3-dns-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": [
+        "dns-a-positive"
+      ],
+      "requiredNegativeIds": [
+        "dns-a-nxdomain"
+      ],
+      "allCaseIds": [
+        "dns-a-positive",
+        "dns-a-nxdomain"
+      ]
+    },
     {
       "id": "v3-engine-evidence",
       "report": "suite-report.json",
@@ -83,141 +329,6 @@
         "native-v3-icmp-traffic",
         "model-only-dump-requested",
         "model-only-dump-disabled"
-      ]
-    },
-    {
-      "id": "v3-ospf-evidence",
-      "report": "suite-report.json",
-      "format": "primary-negative-nested",
-      "expectedCases": 3,
-      "requiredCaseIds": [
-        "typed-v3-ospfv2-path",
-        "typed-v3-ospfv2-nested-routers"
-      ],
-      "requiredNegativeIds": [
-        "typed-v3-ospfv2-area-mismatch"
-      ],
-      "allCaseIds": [
-        "typed-v3-ospfv2-path",
-        "typed-v3-ospfv2-nested-routers",
-        "typed-v3-ospfv2-area-mismatch"
-      ]
-    },
-    {
-      "id": "v3-rstp-evidence",
-      "report": "suite-report.json",
-      "format": "primary",
-      "expectedCases": 1,
-      "allCaseIds": [
-        "typed-v3-rstp-ring"
-      ]
-    },
-    {
-      "id": "v3-vlan-evidence",
-      "report": "suite-report.json",
-      "format": "primary-negative",
-      "expectedCases": 2,
-      "allCaseIds": [
-        "typed-v3-vlan-two-switch",
-        "typed-v3-vlan-bad-tag"
-      ]
-    },
-    {
-      "id": "v3-scale-evidence",
-      "report": "scale-report.json",
-      "format": "results",
-      "expectedCases": 10,
-      "observationOnlyIds": [
-        "one-switch-25-idle"
-      ],
-      "requiredCaseIds": [
-        "two-switch-100-ping10",
-        "two-switch-100-ping",
-        "one-switch-25-idle",
-        "two-switch-50-mixed-icmp-udp-tcp",
-        "two-switch-250-ping",
-        "two-switch-500-ping"
-      ],
-      "allCaseIds": [
-        "one-switch-10-ping",
-        "one-switch-25-ping",
-        "two-switch-50-ping",
-        "one-switch-25-idle",
-        "two-switch-100-ping",
-        "two-switch-50-ping10",
-        "two-switch-100-ping10",
-        "two-switch-250-ping",
-        "two-switch-500-ping",
-        "two-switch-50-mixed-icmp-udp-tcp"
-      ]
-    },
-    {
-      "id": "v3-udp-evidence",
-      "report": "suite-report.json",
-      "format": "results",
-      "expectedCases": 2,
-      "requiredNegativeIds": [
-        "udp-ospf-area-mismatch"
-      ],
-      "allCaseIds": [
-        "udp-ospf-positive",
-        "udp-ospf-area-mismatch"
-      ]
-    },
-    {
-      "id": "v3-tcp-evidence",
-      "report": "suite-report.json",
-      "format": "results",
-      "expectedCases": 2,
-      "requiredNegativeIds": [
-        "tcp-vlan-bad-tag"
-      ],
-      "allCaseIds": [
-        "tcp-vlan-positive",
-        "tcp-vlan-bad-tag"
-      ]
-    },
-    {
-      "id": "v3-mixed-evidence",
-      "report": "suite-report.json",
-      "format": "results",
-      "expectedCases": 6,
-      "requiredNegativeIds": [
-        "ospf-icmp-area-mismatch",
-        "vlan-rstp-icmp-bad-tag"
-      ],
-      "requiredCaseIds": [
-        "ospf-instance-v2-icmp-positive",
-        "ospf-multiarea-abr-icmp-positive"
-      ],
-      "allCaseIds": [
-        "ospf-icmp-positive",
-        "ospf-icmp-area-mismatch",
-        "vlan-rstp-icmp-positive",
-        "vlan-rstp-icmp-bad-tag",
-        "ospf-instance-v2-icmp-positive",
-        "ospf-multiarea-abr-icmp-positive"
-      ]
-    },
-    {
-      "id": "v3-multiapp-evidence",
-      "report": "suite-report.json",
-      "format": "results",
-      "expectedCases": 5,
-      "requiredNegativeIds": [
-        "shared-host-ospf-area-mismatch",
-        "shared-host-two-pings-udp-area-mismatch"
-      ],
-      "requiredCaseIds": [
-        "shared-host-three-families",
-        "shared-host-two-pings-udp-positive"
-      ],
-      "allCaseIds": [
-        "shared-host-positive",
-        "shared-host-ospf-area-mismatch",
-        "shared-host-three-families",
-        "shared-host-two-pings-udp-positive",
-        "shared-host-two-pings-udp-area-mismatch"
       ]
     },
     {
@@ -463,190 +574,6 @@
       ]
     },
     {
-      "id": "v3-ppp-evidence",
-      "report": "suite-report.json",
-      "format": "results",
-      "expectedCases": 4,
-      "requiredCaseIds": [
-        "ppp-direct-positive",
-        "ethernet-ppp-positive"
-      ],
-      "requiredNegativeIds": [
-        "ethernet-ppp-missing-route",
-        "ethernet-ppp-no-static-routes"
-      ],
-      "allCaseIds": [
-        "ppp-direct-positive",
-        "ethernet-ppp-positive",
-        "ethernet-ppp-missing-route",
-        "ethernet-ppp-no-static-routes"
-      ]
-    },
-    {
-      "id": "v3-directed-evidence",
-      "report": "suite-report.json",
-      "format": "results",
-      "expectedCases": 4,
-      "requiredCaseIds": [
-        "source-sink-forward-positive",
-        "dual-source-mux-positive"
-      ],
-      "requiredNegativeIds": [
-        "source-sink-slower-control",
-        "dual-source-mux-slow-control"
-      ],
-      "allCaseIds": [
-        "source-sink-forward-positive",
-        "dual-source-mux-positive",
-        "source-sink-slower-control",
-        "dual-source-mux-slow-control"
-      ]
-    },
-    {
-      "id": "v3-compound-evidence",
-      "report": "suite-report.json",
-      "format": "results",
-      "expectedCases": 12,
-      "requiredCaseIds": [
-        "compound-two-pods-positive",
-        "compound-ppp-direct-positive",
-        "compound-ethernet-ppp-positive",
-        "compound-cross-pod-positive",
-        "compound-cross-ppp-positive",
-        "compound-cross-mixed-positive",
-        "compound-cross-ethernet-positive",
-        "compound-two-pods-scoped-names"
-      ],
-      "requiredNegativeIds": [
-        "compound-east-slow-control",
-        "compound-cross-pod-slow-control",
-        "compound-cross-mixed-missing-route",
-        "compound-cross-ethernet-missing-route"
-      ],
-      "allCaseIds": [
-        "compound-two-pods-positive",
-        "compound-ppp-direct-positive",
-        "compound-ethernet-ppp-positive",
-        "compound-cross-pod-positive",
-        "compound-cross-ppp-positive",
-        "compound-cross-mixed-positive",
-        "compound-cross-ethernet-positive",
-        "compound-two-pods-scoped-names",
-        "compound-east-slow-control",
-        "compound-cross-pod-slow-control",
-        "compound-cross-mixed-missing-route",
-        "compound-cross-ethernet-missing-route"
-      ]
-    },
-    {
-      "id": "v3-wireless-evidence",
-      "report": "suite-report.json",
-      "format": "results",
-      "expectedCases": 2,
-      "requiredCaseIds": [
-        "wireless-typed-icmp-near-positive"
-      ],
-      "requiredNegativeIds": [
-        "wireless-typed-icmp-far-negative"
-      ],
-      "allCaseIds": [
-        "wireless-typed-icmp-near-positive",
-        "wireless-typed-icmp-far-negative"
-      ]
-    },
-    {
-      "id": "v3-dhcpv6-evidence",
-      "report": "suite-report.json",
-      "format": "results",
-      "expectedCases": 7,
-      "requiredCaseIds": [
-        "dhcpv6-information-dns",
-        "dhcpv6-ia-na-bound",
-        "dhcpv6-lease-renew",
-        "dhcpv6-lease-rebind"
-      ],
-      "requiredNegativeIds": [
-        "dhcpv6-information-no-dns",
-        "dhcpv6-ia-na-no-offer",
-        "dhcpv6-lease-expire"
-      ],
-      "allCaseIds": [
-        "dhcpv6-information-dns",
-        "dhcpv6-information-no-dns",
-        "dhcpv6-ia-na-bound",
-        "dhcpv6-ia-na-no-offer",
-        "dhcpv6-lease-renew",
-        "dhcpv6-lease-rebind",
-        "dhcpv6-lease-expire"
-      ]
-    },
-    {
-      "id": "v3-ipv6-evidence",
-      "report": "suite-report.json",
-      "format": "results",
-      "expectedCases": 6,
-      "requiredCaseIds": [
-        "ipv6-nd-onlink",
-        "ipv6-routed-positive",
-        "ipv6-slaac-positive"
-      ],
-      "requiredNegativeIds": [
-        "ipv6-isolated-prefix",
-        "ipv6-routed-no-return",
-        "ipv6-slaac-no-autonomous"
-      ],
-      "allCaseIds": [
-        "ipv6-nd-onlink",
-        "ipv6-isolated-prefix",
-        "ipv6-routed-positive",
-        "ipv6-routed-no-return",
-        "ipv6-slaac-positive",
-        "ipv6-slaac-no-autonomous"
-      ]
-    },
-    {
-      "id": "v3-wlan-infrastructure-evidence",
-      "report": "suite-report.json",
-      "format": "results",
-      "expectedCases": 2,
-      "requiredCaseIds": [
-        "infrastructure-wlan-associated"
-      ],
-      "requiredNegativeIds": [
-        "infrastructure-wlan-off-channel"
-      ],
-      "allCaseIds": [
-        "infrastructure-wlan-associated",
-        "infrastructure-wlan-off-channel"
-      ]
-    },
-    {
-      "id": "v3-dhcp-product-evidence",
-      "report": "suite-report.json",
-      "format": "results",
-      "expectedCases": 7,
-      "requiredCaseIds": [
-        "typed-v3-executable-dhcp-two-hosts",
-        "typed-v3-executable-dhcp-staggered-start",
-        "typed-v3-executable-dhcp-last-usable-host",
-        "typed-v3-executable-dhcp-t1-renewal",
-        "typed-v3-executable-dhcp-t2-rebinding-after-outage",
-        "typed-v3-executable-dhcp-dual-t1-renewal"
-      ],
-      "requiredNegativeIds": [
-        "typed-v3-executable-dhcp-no-offer-before-ping"
-      ],
-      "allCaseIds": [
-        "typed-v3-executable-dhcp-two-hosts",
-        "typed-v3-executable-dhcp-staggered-start",
-        "typed-v3-executable-dhcp-no-offer-before-ping",
-        "typed-v3-executable-dhcp-last-usable-host",
-        "typed-v3-executable-dhcp-t1-renewal",
-        "typed-v3-executable-dhcp-t2-rebinding-after-outage",
-        "typed-v3-executable-dhcp-dual-t1-renewal"
-      ]
-    },
-    {
       "id": "v3-general-model-evidence",
       "report": "suite-report.json",
       "format": "results",
@@ -767,65 +694,339 @@
       }
     },
     {
-      "id": "v3-dns-evidence",
+      "id": "v3-ipv6-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 6,
+      "requiredCaseIds": [
+        "ipv6-nd-onlink",
+        "ipv6-routed-positive",
+        "ipv6-slaac-positive"
+      ],
+      "requiredNegativeIds": [
+        "ipv6-isolated-prefix",
+        "ipv6-routed-no-return",
+        "ipv6-slaac-no-autonomous"
+      ],
+      "allCaseIds": [
+        "ipv6-nd-onlink",
+        "ipv6-isolated-prefix",
+        "ipv6-routed-positive",
+        "ipv6-routed-no-return",
+        "ipv6-slaac-positive",
+        "ipv6-slaac-no-autonomous"
+      ]
+    },
+    {
+      "id": "v3-mixed-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 6,
+      "requiredNegativeIds": [
+        "ospf-icmp-area-mismatch",
+        "vlan-rstp-icmp-bad-tag"
+      ],
+      "requiredCaseIds": [
+        "ospf-instance-v2-icmp-positive",
+        "ospf-multiarea-abr-icmp-positive"
+      ],
+      "allCaseIds": [
+        "ospf-icmp-positive",
+        "ospf-icmp-area-mismatch",
+        "vlan-rstp-icmp-positive",
+        "vlan-rstp-icmp-bad-tag",
+        "ospf-instance-v2-icmp-positive",
+        "ospf-multiarea-abr-icmp-positive"
+      ]
+    },
+    {
+      "id": "v3-multiapp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 5,
+      "requiredNegativeIds": [
+        "shared-host-ospf-area-mismatch",
+        "shared-host-two-pings-udp-area-mismatch"
+      ],
+      "requiredCaseIds": [
+        "shared-host-three-families",
+        "shared-host-two-pings-udp-positive"
+      ],
+      "allCaseIds": [
+        "shared-host-positive",
+        "shared-host-ospf-area-mismatch",
+        "shared-host-three-families",
+        "shared-host-two-pings-udp-positive",
+        "shared-host-two-pings-udp-area-mismatch"
+      ]
+    },
+    {
+      "id": "v3-nat-evidence",
       "report": "suite-report.json",
       "format": "results",
       "expectedCases": 2,
       "requiredCaseIds": [
-        "dns-a-positive"
+        "nat-static-udp-positive"
       ],
       "requiredNegativeIds": [
-        "dns-a-nxdomain"
+        "nat-static-udp-no-translation"
       ],
       "allCaseIds": [
-        "dns-a-positive",
-        "dns-a-nxdomain"
+        "nat-static-udp-positive",
+        "nat-static-udp-no-translation"
       ]
     },
     {
-      "id": "v3-bgp-evidence",
+      "id": "v3-ospf-evidence",
+      "report": "suite-report.json",
+      "format": "primary-negative-nested",
+      "expectedCases": 3,
+      "requiredCaseIds": [
+        "typed-v3-ospfv2-path",
+        "typed-v3-ospfv2-nested-routers"
+      ],
+      "requiredNegativeIds": [
+        "typed-v3-ospfv2-area-mismatch"
+      ],
+      "allCaseIds": [
+        "typed-v3-ospfv2-path",
+        "typed-v3-ospfv2-nested-routers",
+        "typed-v3-ospfv2-area-mismatch"
+      ]
+    },
+    {
+      "id": "v3-ospfv3-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 1,
-      "requiredCaseIds": ["typed-v3-bgpv4-direct-ebgp-route-cycle"],
-      "allCaseIds": ["typed-v3-bgpv4-direct-ebgp-route-cycle"],
+      "expectedCases": 2,
+      "requiredCaseIds": [
+        "typed-v3-ospfv3-route"
+      ],
+      "requiredNegativeIds": [
+        "typed-v3-ospfv3-area-mismatch"
+      ],
+      "allCaseIds": [
+        "typed-v3-ospfv3-route",
+        "typed-v3-ospfv3-area-mismatch"
+      ],
       "requiredSourceByCase": {
-        "typed-v3-bgpv4-direct-ebgp-route-cycle": {
-          "documentId": "typed-v3-bgpv4-direct-ebgp-route-cycle",
-          "seed": 17,
-          "simTimeLimit": "45s",
-          "events": [
-            {
-              "id": "bgp-break-peer-link",
-              "kind": "network.fault.link-down",
-              "kindVersion": 2,
-              "ownerId": "router-core",
-              "at": "15s"
-            },
-            {
-              "id": "bgp-restore-peer-link",
-              "kind": "network.fault.link-up",
-              "kindVersion": 1,
-              "ownerId": "router-core",
-              "at": "30s"
-            }
-          ],
+        "typed-v3-ospfv3-route": {
+          "documentId": "typed-v3-ospfv3-route",
+          "seed": 2718,
+          "simTimeLimit": "24s",
           "requiredFactCounts": [
             {
-              "kind": "network.routing.bgpv4.instance",
+              "kind": "network.routing.ospfv3.instance",
               "kindVersion": 1,
               "ownerId": "router-a",
               "count": 1
             },
             {
-              "kind": "network.routing.bgpv4.instance",
+              "kind": "network.routing.ospfv3.instance",
               "kindVersion": 1,
               "ownerId": "router-b",
               "count": 1
+            },
+            {
+              "kind": "network.routing.ospfv3.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ospfv3.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-eth1",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ospfv3.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ospfv3.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-eth1",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-host-a-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-eth1",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-eth1",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-host-b-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.static-route",
+              "kindVersion": 1,
+              "ownerId": "host-a",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.static-route",
+              "kindVersion": 1,
+              "ownerId": "host-b",
+              "count": 1
+            },
+            {
+              "kind": "network.traffic.icmpv6",
+              "kindVersion": 1,
+              "ownerId": "host-a",
+              "count": 1
             }
-          ]
+          ],
+          "events": []
+        },
+        "typed-v3-ospfv3-area-mismatch": {
+          "documentId": "typed-v3-ospfv3-area-mismatch",
+          "seed": 2718,
+          "simTimeLimit": "24s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.ospfv3.instance",
+              "kindVersion": 1,
+              "ownerId": "router-a",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ospfv3.instance",
+              "kindVersion": 1,
+              "ownerId": "router-b",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ospfv3.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ospfv3.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-eth1",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ospfv3.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ospfv3.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-eth1",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-host-a-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-eth1",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-eth1",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.address",
+              "kindVersion": 1,
+              "ownerId": "if-host-b-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.static-route",
+              "kindVersion": 1,
+              "ownerId": "host-a",
+              "count": 1
+            },
+            {
+              "kind": "network.ipv6.static-route",
+              "kindVersion": 1,
+              "ownerId": "host-b",
+              "count": 1
+            },
+            {
+              "kind": "network.traffic.icmpv6",
+              "kindVersion": 1,
+              "ownerId": "host-a",
+              "count": 1
+            }
+          ],
+          "events": []
         }
       }
+    },
+    {
+      "id": "v3-ppp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 4,
+      "requiredCaseIds": [
+        "ppp-direct-positive",
+        "ethernet-ppp-positive"
+      ],
+      "requiredNegativeIds": [
+        "ethernet-ppp-missing-route",
+        "ethernet-ppp-no-static-routes"
+      ],
+      "allCaseIds": [
+        "ppp-direct-positive",
+        "ethernet-ppp-positive",
+        "ethernet-ppp-missing-route",
+        "ethernet-ppp-no-static-routes"
+      ]
     },
     {
       "id": "v3-ripv2-evidence",
@@ -932,6 +1133,112 @@
           "events": []
         }
       }
+    },
+    {
+      "id": "v3-rstp-evidence",
+      "report": "suite-report.json",
+      "format": "primary",
+      "expectedCases": 1,
+      "allCaseIds": [
+        "typed-v3-rstp-ring"
+      ]
+    },
+    {
+      "id": "v3-scale-evidence",
+      "report": "scale-report.json",
+      "format": "results",
+      "expectedCases": 10,
+      "observationOnlyIds": [
+        "one-switch-25-idle"
+      ],
+      "requiredCaseIds": [
+        "two-switch-100-ping10",
+        "two-switch-100-ping",
+        "one-switch-25-idle",
+        "two-switch-50-mixed-icmp-udp-tcp",
+        "two-switch-250-ping",
+        "two-switch-500-ping"
+      ],
+      "allCaseIds": [
+        "one-switch-10-ping",
+        "one-switch-25-ping",
+        "two-switch-50-ping",
+        "one-switch-25-idle",
+        "two-switch-100-ping",
+        "two-switch-50-ping10",
+        "two-switch-100-ping10",
+        "two-switch-250-ping",
+        "two-switch-500-ping",
+        "two-switch-50-mixed-icmp-udp-tcp"
+      ]
+    },
+    {
+      "id": "v3-tcp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredNegativeIds": [
+        "tcp-vlan-bad-tag"
+      ],
+      "allCaseIds": [
+        "tcp-vlan-positive",
+        "tcp-vlan-bad-tag"
+      ]
+    },
+    {
+      "id": "v3-udp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredNegativeIds": [
+        "udp-ospf-area-mismatch"
+      ],
+      "allCaseIds": [
+        "udp-ospf-positive",
+        "udp-ospf-area-mismatch"
+      ]
+    },
+    {
+      "id": "v3-vlan-evidence",
+      "report": "suite-report.json",
+      "format": "primary-negative",
+      "expectedCases": 2,
+      "allCaseIds": [
+        "typed-v3-vlan-two-switch",
+        "typed-v3-vlan-bad-tag"
+      ]
+    },
+    {
+      "id": "v3-wireless-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": [
+        "wireless-typed-icmp-near-positive"
+      ],
+      "requiredNegativeIds": [
+        "wireless-typed-icmp-far-negative"
+      ],
+      "allCaseIds": [
+        "wireless-typed-icmp-near-positive",
+        "wireless-typed-icmp-far-negative"
+      ]
+    },
+    {
+      "id": "v3-wlan-infrastructure-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": [
+        "infrastructure-wlan-associated"
+      ],
+      "requiredNegativeIds": [
+        "infrastructure-wlan-off-channel"
+      ],
+      "allCaseIds": [
+        "infrastructure-wlan-associated",
+        "infrastructure-wlan-off-channel"
+      ]
     }
   ]
 }

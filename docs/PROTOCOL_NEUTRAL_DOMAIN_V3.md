@@ -17,7 +17,7 @@ produktfunktion. Körbevis är alltid commit-bundet.
 
 - `elements`: typade resurser (`kind`, `properties`, valfritt `parentId`) som kan representera både fysiska enheter, portar, logiska interface, medier och protokollens resursobjekt. INET-specifika fält hålls i explicita `properties.binding` på de resurser som verkligen har en motorbindning.
 - `relations`: namngivna, riktade relationer med två explicita ändpunkter och egna attribut. Flerpartsmedier modelleras som en resurs med flera relationer, inte som en påhittad kabel.
-- `facts`: `{id, kind, kindVersion, ownerId?, data, references}`. `kindVersion` fryser varje faktatyp på ett specifikt schemakontrakt. Schemakatalogen `capabilities/fact-model-v3.json` registrerar respektive kontrakt som `kind@version`, datatyper, obligatoriska fält, ägartyper, referensroller, kardinaliteter och deklarativa unikhetskrav.
+- `facts`: `{id, kind, kindVersion, ownerId?, data, references}`. `kindVersion` fryser varje faktatyp på ett specifikt schemakontrakt. Schemakatalogen `capabilities/fact-model-v3.json` registrerar respektive kontrakt som `kind@version`, datatyper, obligatoriska fält, ägartyper, referensroller, kardinaliteter och deklarativa unikhetskrav. Strängfält kan dessutom deklarera `minLength`, `maxLength`, `asciiOnly` och `printableOnly`. Katalogen validerar begränsningarnas typer och 8192-teckens globala budget innan den använder dem på fakta.
 
 Nya faktatyper får egna namnutrymmen och deklarativa kontrakt utan ändringar i dokumentrotens kod. En ny adapter äger själv sin källkonfiguration och sina verkliga motorobservationer. Deklarerat schema ger **aldrig** automatiskt INET-stöd.
 

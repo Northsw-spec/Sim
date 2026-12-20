@@ -1,3 +1,7 @@
+## PR #7 – avgränsad IPv4 UDP ACL
+
+ACL @1 är implementerad för en routerövergripande utgående discard-regel med bypass som standard. Native-fallen och oberoende PCAP-replay är obligatoriska. Kontrollera exakt aktuell SHA i [PR #7](https://github.com/Northsw-spec/Sim/pull/7/checks). P1 är fortsatt IN_PROGRESS.
+
 > Historisk evidens per angiven revision. Äldre Soak-resultat och grindar gäller inte aktuell styrning. Se CURRENT_PHASE.md för nuvarande status.
 
 ## Historisk checkpoint: versionsbunden eBGPv4-profil

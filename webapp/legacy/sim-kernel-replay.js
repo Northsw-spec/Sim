@@ -56,7 +56,38 @@ export function attachSimKernelReplay({api,getDocument,getEpoch,getSourceSha,get
   play.id="kernel-hop-play";play.type="button";play.disabled=true;
   const stop=make("button","Stoppa och ta bort markering","btn btn-ghost");
   stop.id="kernel-hop-stop";stop.type="button";
-  section.append(title,help,summary,current,next,play,stop);
+  const continuity=make("details");
+  continuity.hidden=true;
+  section.append(title,help,summary,continuity,current,next,play,stop);
+
+  function showContinuity(source){
+    continuity.replaceChildren();
+    continuity.hidden=!source.facts?.some(f=>f.kind==="network.layer2.cfm-ccm"&&f.kindVersion===1);
+    if(continuity.hidden)return;
+    const directions=new Map();
+    observations.forEach((hop,i)=>{
+      if(!/^ContinuityCheck(?:$|[- :])/.test(hop.messageName??""))return;
+      const key=JSON.stringify([hop.relationId,hop.sourcePortId,hop.targetPortId]);
+      if(!directions.has(key))directions.set(key,[]);
+      directions.get(key).push(i);
+    });
+    continuity.append(make("summary","CFM · sök i visade kabelhändelser"));
+    continuity.append(make("p","Urvalet bygger på meddelandenamnet ContinuityCheck i den visade delen av loggen. Det bekräftar inte ramens innehåll eller att länken är felfri."));
+    if(!directions.size)continuity.append(make("p","Inga namnträffar i den visade delen."));
+    for(const indices of directions.values()){
+      const first=observations[indices[0]];
+      const arrivals=indices.filter(i=>observations[i].receiverModuleArrivalObserved).length;
+      const row=make("p",first.sourcePortId+" → "+first.targetPortId+
+        " · "+indices.length+" sändningar · "+arrivals+" matchande mottagarhändelser");
+      const jump=make("button","Nästa träff","btn btn-outline");
+      jump.type="button";
+      jump.addEventListener("click",()=>{
+        stopPlayback();
+        showStep(indices.find(i=>i>index)??indices[0]);
+      });
+      row.append(jump);continuity.append(row);
+    }
+  }
   document.getElementById("probe-panel").append(section);
   function showStep(nextIndex,redraw=true){
     if(!observations?.length||!Number.isInteger(nextIndex)||
@@ -89,6 +120,7 @@ export function attachSimKernelReplay({api,getDocument,getEpoch,getSourceSha,get
   }
   function reset(){
     generation++;stopMarker();observations=null;index=-1;
+    continuity.replaceChildren();continuity.hidden=true;
     section.hidden=true;summary.textContent="";current.textContent="";
     next.disabled=true;play.disabled=true;highlight(null);
   }
@@ -141,6 +173,7 @@ export function attachSimKernelReplay({api,getDocument,getEpoch,getSourceSha,get
        }))
       throw Error("SendHop-händelserna matchar inte verifierade source-port-par.");
     observations=result.observations;index=-1;
+    showContinuity(source);
     section.hidden=false;
     summary.textContent="Matchande kernel-SendHop (hela loggen): "+result.matchedHops+
       " · Korrelerade mottagarmodulhändelser bland de "+observations.length+

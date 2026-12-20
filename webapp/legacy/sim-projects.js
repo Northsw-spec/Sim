@@ -14,6 +14,26 @@ export function attachSimProjects({$,state,api,validateSource,setSource,
     return {epoch:state.epoch,documentId:state.document?.id||null,
       revision:state.document?.revision??null};
   }
+  function presentationToken(){
+    capturePresentation();
+    return JSON.stringify([state.layout,
+      (state.view?.nodes||[]).map(({id,x,y})=>[id,x,y])]);
+  }
+  async function waitForSave(){
+    // A save response can arrive before validation and the project-list refresh
+    // finish. A subsequent replacement must wait for the whole transaction.
+    if(savePromise)await savePromise;
+  }
+  function beginReplacement(){
+    if(state.busy)throw Error("En annan operation pågår.");
+    return {token:{...workspaceToken(),presentation:presentationToken()},
+      generation:++replacementGeneration};
+  }
+  function ensureReplacement(ticket){
+    ensureCurrent(ticket.token,ticket.generation);
+    if(state.busy || ticket.token.presentation!==presentationToken())
+      throw Error("Arbetsytan ändrades medan projektet lästes in.");
+  }
   function ensureCurrent(token,generation,
     message="Arbetsytan ändrades medan projektet lästes in."){
     if(generation!==replacementGeneration||token.epoch!==state.epoch||
@@ -24,8 +44,9 @@ export function attachSimProjects({$,state,api,validateSource,setSource,
 
   async function doImport(files){
     const file=files?.[0];if(!file)return;
+    await waitForSave();
     const incoming=[...files];
-    if(incoming.some(f=>!/.(json|sim)$/i.test(f.name))){
+    if(incoming.some(f=>!/\.(json|sim)$/i.test(f.name))){
       // CSV/XLSX/ODS are inspected under the ORIGINAL legacy review dialog.
       // No source facts are imported until a MappingView and explicit
       // approval have passed the Sim native /api/import/apply boundary.
@@ -36,19 +57,19 @@ export function attachSimProjects({$,state,api,validateSource,setSource,
       return;
     }
     if(incoming.length!==1)throw Error("Importera en projektfil per gång.");
-    if(state.dirty && state.view?.nodes.length &&
+    if(state.dirty &&
         !window.confirm("Ersätta osparade ändringar med den importerade filen?"))return;
     if(file.size>4*1024*1024)throw Error("Projektfilen överskrider 4 MiB.");
-    const token=workspaceToken(),generation=++replacementGeneration;
+    const ticket=beginReplacement();
     const text=await file.text();
-    ensureCurrent(token,generation);
+    ensureReplacement(ticket);
     const parsed=JSON.parse(text);
     const wrapper=parsed.document?parsed:{document:parsed,viewLayout:{}};
     const doc=wrapper.document;
     if(doc?.schemaVersion!==3)
       throw Error("Endast NetworkDocument v3-projekt kan importeras; ingen migrering.");
     const verified=await validateSource(doc,wrapper.viewLayout||{positions:{},zoom:1});
-    ensureCurrent(token,generation);
+    ensureReplacement(ticket);
     setSource(verified,wrapper.name||file.name.replace(/\.(sim|json)$/i,""),
       {saved:false},!Object.keys(verified.viewLayout.positions).length);
     details("Import verifierad som Sim v3. Inga nätverksfakta har infererats.");
@@ -60,7 +81,10 @@ export function attachSimProjects({$,state,api,validateSource,setSource,
       await waitForAutoLayout();
       ensureCurrent(token,generation,
         "Arbetsytan ändrades innan sparningen hann börja.");
-      return performSave();
+      if(state.busy)throw Error("Vänta tills nätverksändringen är klar.");
+      state.busy=true;
+      try{return await performSave();}
+      finally{state.busy=false;}
     })();
     let wrapped;
     wrapped=pending.finally(()=>{if(savePromise===wrapped)savePromise=null;});
@@ -83,8 +107,10 @@ export function attachSimProjects({$,state,api,validateSource,setSource,
       if(reply.document.id!==state.document.id||
          reply.document.revision!==state.sourceRevision)
         throw Error("Layoutsvaret ändrade otillåtet nätverksrevisionen.");
+      capturePresentation();
       if(JSON.stringify(state.layout)!==snapshot){
-        state.baseLayoutRevision=reply.layoutRevision;
+        state.layout.layoutRevision=state.baseLayoutRevision=reply.layoutRevision;
+        state.dirty=true;
         throw Error("Layouten flyttades under sparningen. Spara den nya placeringen igen.");
       }
       state.layout=reply.viewLayout;
@@ -105,14 +131,29 @@ export function attachSimProjects({$,state,api,validateSource,setSource,
     }
     const response=await api("/api/projects/save",payload);
     if(epoch!==state.epoch)throw Error("Sparsvaret hör till en äldre arbetsyta.");
-    if(JSON.stringify(state.layout)!==layoutSnapshot)
-      throw Error("Noden flyttades under sparningen. Den nya placeringen finns kvar; spara igen.");
     const verified=await validateSource(response.document,response.viewLayout);
     if(epoch!==state.epoch)throw Error("Arbetsytan ändrades under kontroll av sparsvaret.");
-    if(JSON.stringify(state.layout)!==layoutSnapshot)
-      throw Error("Noden flyttades under sparverifieringen. Spara den nya placeringen igen.");
+    if(verified.document.id!==state.document.id ||
+       verified.document.revision!==response.revision ||
+       (state.projectId && response.id!==state.projectId))
+      throw Error("Sparsvaret hör inte till det aktuella projektet.");
+    // The server already committed this revision. Retain any newer view edits
+    // and use the committed revision for the next layout-only save.
+    capturePresentation();
+    const changed=JSON.stringify(state.layout)!==layoutSnapshot;
+    if(changed){
+      const current=clone(state.layout);
+      current.layoutRevision=verified.viewLayout.layoutRevision??0;
+      verified.viewLayout=current;
+    }
     setSource(verified,response.name,{saved:true,projectId:response.id,
       baseRevision:response.revision});
+    if(changed){
+      state.dirty=true;
+      notice("Nätverket sparades. Layouten ändrades under sparningen och behöver sparas igen.");
+      await listProjects();
+      return;
+    }
     details("Sparat atomiskt: revision "+response.revision);
     await listProjects();
   }
@@ -131,16 +172,17 @@ export function attachSimProjects({$,state,api,validateSource,setSource,
     if([...select.options].some(o=>o.value===current))select.value=current;
   }
   async function openSaved(){
+    await waitForSave();
     const id=$("saved-projects").value;if(!id)throw Error("Välj ett sparat projekt.");
     if(state.dirty && !window.confirm("Öppna sparat projekt och kasta osparade ändringar?"))return;
-    const token=workspaceToken(),generation=++replacementGeneration;
+    const ticket=beginReplacement();
     const p=await api("/api/projects/"+encodeURIComponent(id));
-    ensureCurrent(token,generation);
+    ensureReplacement(ticket);
     const doc=p.document;
     if(doc?.schemaVersion!==3)
       throw Error("Sparat projekt är inte NetworkDocument v3; ingen migrering.");
     const verified=await validateSource(doc,p.viewLayout);
-    ensureCurrent(token,generation);
+    ensureReplacement(ticket);
     setSource(verified,p.name,{projectId:p.id,
       baseRevision:p.document.revision,saved:true},false);
     details("Sparat v3-projekt öppnat.");
@@ -188,5 +230,6 @@ export function attachSimProjects({$,state,api,validateSource,setSource,
   }
   return {importProject:doImport,saveProject:doSave,refreshProjectList:listProjects,
     openProject:openSaved,exportSpreadsheet,downloadProject,
+    waitForSave,beginReplacement,ensureReplacement,
     invalidatePendingLoads(){replacementGeneration++;}};
 }

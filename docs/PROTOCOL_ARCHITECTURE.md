@@ -24,7 +24,7 @@ avser hela definitioner enligt Python AST.
 | P0, grafstruktur och porttillstånd blandades | `validate_v3` minskade från 379 till 22 rader. `v3_structure.py`, `v3_topology.py` och `v3_native_root.py` äger respektive kontroll. | `test_semantic_v3` prövar flera samtidiga fel, nästa dokument samt listor och objekt i fyra referensfält. | Lokalt godkänt. Nya faktatyper behöver egna versionskontrakt. |
 | P1, katalogfel vid avvikande källhash | `model_catalogue.py` filtrerar före sidindelning och bygger bara sidans svar. `AppState` minskade från 610 till 515 rader. | `test_http_api` prövar filtrering, detalj och full täckning vid källavvikelse. | Rättat. Klassificeringsfilen läses fortfarande för varje anrop. |
 | P1, kostnad för adapterisolering | `inventory_context.py` kopierar enbart godkända JSON-typer. `profile_adapter_pipeline.py` mäter CPU och Python-minne. | `test_inventory_context` och `test_adapter_stage_architecture` prövar cykler, alias, felaktiga typer samt mutation av kopia, original och delad baslinje. | Lokalt godkänt. Se `V3_SCALE_PROOF.md` för mätgränser. |
-| P1, återstående produktacceptans | Fullständig motor- och UI-matris, därefter fortsatt modularisering enligt fasordningen. | GitHub Actions och oberoende granskning av råresultat för aktuell SHA. | Öppen. Inga nya protokoll eller releaseanspråk. |
+| P1, återstående produktacceptans | Fullständig motor- och UI-matris, därefter fortsatt modularisering enligt fasordningen. | GitHub Actions och oberoende granskning av råresultat för aktuell SHA. | Öppen. OSPFv3 @1 passerade sin begränsade nativegrind på exact HEAD `98b3715fb492e1d821c255b5c7bcf21248a9c547`. PR #7 har därefter lagt till en statisk UDP NAT-profil med eget obligatoriskt nativebevis. |
 
 ## Moduler och auktoritet
 
@@ -86,11 +86,11 @@ En adversariell granskning fann att en OSPF-specifik återanslutningsregel tidig
 
 I `3c02a96` flyttades den typade `RuntimeCompositionGuard`-deklarationen till `GraphBindingContract` i `sim/protocol_contracts.py`. OSPF-adaptern i `sim/inet_ospfv2_binding.py` äger sin versionsbundna profilpredicate, INET-version, endpoint-typ, event kind, förklaring och eventuella exakta bibliotekshash. `sim/runtime_interactions.py` är nu en neutral evaluator som inte känner till OSPF eller INET-typnamn. `52a81e1` lade till registryvalidering som kräver att varje guards INET-version matchar adaptern som deklarerar den; dormant registreringar valideras också. Hash/predicate måste deklareras tillsammans, guard-identiteter och scopes måste vara unika, och ett fel eller en icke-boolsk predicaterespons avvisas fail-closed. Källregressionen finns i `tests/test_protocol_architecture_layers.py`.
 
-Detta är en strukturkorrigering, inte ny protokollfunktion. Den enda tillåtna OSPF-återanslutningsprofilen kräver fortfarande exakt verifierad produktbibliotekshash samt explicit Ethernet och point-to-point area `0.0.0.0` interface-fakta vid båda ändarna. Stock INET-biblioteket och den testade broadcastprofilen blockeras. Det fullständiga native-beteendet måste verifieras igen med OMNeT++ 6.4.0 / INET 4.7.0 på aktuell integrations-HEAD; källtestet bevisar inte motoreffekt.
+Detta är en strukturkorrigering, inte ny protokollfunktion. Denna begränsning gäller den tidigare OSPFv2-återanslutningsprofilen. Den kräver exakt verifierad produktbibliotekshash och explicit Ethernet samt point-to-point area `0.0.0.0` vid båda ändarna. Stock INET och den tidigare testade broadcastprofilen blockeras för just den OSPFv2-profilen. OSPFv3 @1 använder en separat stock-`Ospfv3Router`-adapter i PR #7. Den avgränsade profilen passerade exact-head native-grinden på `98b3715fb492e1d821c255b5c7bcf21248a9c547`; detta förändrar inte OSPFv2-profilens begränsningar.
 
 ## Aktuella arkitekturkorrektioner — native-root applications och compile-manifest
 
-Den här sektionen beskriver den aktiva produktarkitekturen efter native-root- och manifestkorrigeringarna i b339cb1, e0819ab och a3c3164. Nuvarande SHA och exact-HEAD native-, Linux/G5-, Static- och Extended-status finns i live PR #6; lokala tester eller tidigare SHA bevisar inte beteende på den aktuella revisionen.
+Den här sektionen beskriver produktarkitekturen efter native-root- och manifestkorrigeringarna i b339cb1, e0819ab och a3c3164. PR #6 är historisk och mergad. Nuvarande uppföljning och exact-head-status finns i [CURRENT_PHASE.md](CURRENT_PHASE.md) och live PR #7. Källtester eller resultat från tidigare SHA verifierar inte beteendet på nyare revisioner.
 
 ### Versionsbundet native-root-ägarskap
 
@@ -312,6 +312,14 @@ att skilja *känd, uttryckligen registrerad källfunktion* från
 Det är aldrig tillåtet att omvandla denna katalog till ett generellt
 påstående att alla kombinationer fungerar.
 
+Samma svar innehåller `graphFactSchemas` med faktaschemat för exakt de
+registrerade faktaversionerna. YadiLab-inspektören använder det för att visa
+en generell skapa-/ändra-väg för registrerade fakta som saknar en särskild
+formpanel. Dedikerade paneler visas endast när samtliga faktaversioner de kan
+skriva finns i bindningsregistret. Äldre eller oregistrerade fakta bevaras i
+källan, får en tydlig varning och kan inte köras. Schemat möjliggör korrekt
+källinmatning men utökar inte native-beviset.
+
 ## Obligatoriskt arbetsflöde för ett nytt viktigt protokoll
 
 1. **Definiera versionerat källkontrakt:** välj entydiga
@@ -349,8 +357,7 @@ eller ett NED-namn är inte ett påstående om native verifiering. DNS A/UDP
 har en separat native-verifierad revision. Den avgränsade eBGPv4-profilen
 passerade native-grind och oberoende replay på produktkod-HEAD
 `5c5e3db618b7737751cbde7b38a0d62ba9df9d7f`. En efterföljande fail-closed
-validering av peer-timers har en riktad regression. Aktuell exact-head-status
-finns i [PR #6 live-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks).
+validering av peer-timers har en riktad regression. Historiska native- och exact-head-resultat finns i PR #6:s arkiv. Main och den aktuella PR:n måste bedömas med sina egna revisionsbundna kontroller.
 
 | Produktområde | Nödvändigt arkitekturarbete | Särskilt viktigt bevis |
 |---|---|---|
@@ -358,11 +365,14 @@ finns i [PR #6 live-checkar](https://github.com/Northsw-spec/Sim/pull/6/checks).
 | IPv6, SLAAC och DHCPv6 | Gränssnitt, prefix, NDP, routerannonsering, versionerade IPv6-fakta | Faktiskt tilldelade IPv6-adresser och NDP-paket |
 | DNS | `dns-server@2` och `dns-query@1`, A-post med positivt svar eller NXDOMAIN på en direkt Ethernet-/IPv4-länk | Exact-HEAD native A- och NXDOMAIN-fall med kontrollerad råpaketreplay; recursion, cache, andra posttyper och TCP fallback ingår inte |
 | ARP/NDP | Exponerade men inte fabricerade cache-/neighbor-observationer | Faktiska cachetillstånd, broadcast/unicast och timeouts |
-| OSPFv2/v3 utökat | Flera områden, redistribution, adjacens, kostnader | Negativa adjacensfall och omkonvergens |
-| BGPv4 @1, bounded native-profil | Exakt två direktanslutna eBGP-routrar på Ethernet-/30, ett explicit anslutet prefix per router och typade AS-nummer, router-ID:n och timers. INET 4.7.0 kräver router-ID lika med lokal peer-interfaceadress. Peers måste ha olika `connectRetryTime`-värden. | Native OPEN/UPDATE, ICMP före/under/efter peer-länkbortfall, route install/withdraw/reinstall och oberoende replay av INET-routingtabell passerade på `5c5e3db`. Aktuell exact-head CI finns i PR-checkarna. iBGP, policyfilter, multipath, redistribution, alternativ failoverväg, IPv6/MP-BGP och generell RFC-konformitet ingår inte |
+| OSPFv3 @1, begränsad profil | Två `Ospfv3Router`-moduler, två `StandardHost`, en IPv6-configurator, tre direkta Ethernet-/64-länkar, explicita host-defaultvägar och typade process-/interfacefakta. Se [adapterkontraktet](TYPED_OSPFV3_BINDING.md) | Nativefallen för routing och area mismatch, OSPFv3 Hello/LSU-PCAP, ICMPv6-forwarding och oberoende replay passerade på exact HEAD `98b3715fb492e1d821c255b5c7bcf21248a9c547`. Detta verifierar endast den dokumenterade profilen och SHA:n | 
+ | Resterande OSPFv2/v3-bredd | Fler områden, redistribution, flerroutersadjacens och omkonvergens utöver verifierade profiler | Negativa adjacensfall, faktisk route-installation och omkonvergens för varje uttryckligen stödd profil |
+| BGPv4 @1, bounded native-profil | Exakt två direktanslutna eBGP-routrar på Ethernet-/30, ett explicit anslutet prefix per router och typade AS-nummer, router-ID:n och timers. INET 4.7.0 kräver router-ID lika med lokal peer-interfaceadress. Peers måste ha olika `connectRetryTime`-värden. | Native OPEN/UPDATE, ICMP före/under/efter peer-länkbortfall, route install/withdraw/reinstall och oberoende replay av INET-routingtabell passerade på produktkod-HEAD `5c5e3db`. iBGP, policyfilter, multipath, redistribution, alternativ failoverväg, IPv6/MP-BGP och generell RFC-konformitet ingår inte |
 | RIPv2 @1, bounded direkt router-par | Två INET Router-moduler, direkt Ethernet-/30, en StandardHost på eget /24 per router, inga routerägda statiska rutter, och separata typade timer- och interfacefakta. | Positiv route learning och ICMP, kausal `NoRIP`-kontroll på peer-port samt oberoende replay av hashbunden `.rt`-fil. Registreringen kräver exakt-head native-bevis innan stöd rapporteras. Se `docs/TYPED_RIPV2_BINDING.md`. Flerroutersnät, RIPng, route-utgång och allmän RFC-konformitet ingår inte |
 | L2, VLAN, STP, LACP | Dynamiska trunks, loopar, aggregat, MAC-tabeller | Fysiska porttillstånd, broadcastkontroll och loopskydd |
-| NAT/PAT och ACL | Typed match/order/actions, protokollriktning och state | Paket före/efter översättning, blockerade flöden |
+| IPv4 statisk UDP-adressöversättning @1 | En `Router`, en direktansluten `StandardHost`, explicit adresserade inside/outside-interface och en address-wide UDP-map. Se [adapterkontraktet](TYPED_IPV4_NAT_BINDING.md) | Positiv request/reply med översatta adresser, bevarade portar och payload samt en matchad kontroll utan map. Hashbunden PCAP-replay, checksummor och tidsordning krävs. Stateful NAT, TCP, PAT, ACL och flera maps ingår inte |
+| IPv4 UDP egress ACL @1 | En Router, två direktanslutna StandardHosts, en uttrycklig UDP-destinationsport med discard och bypass som standard. Se [adapterkontraktet](TYPED_IPV4_ACL_BINDING.md). | Native kräver deny, permit och kontroll utan policy med oberoende PCAP-replay. Resultat gäller endast exakt verifierad SHA. |
+| Ytterligare NAT/PAT och ACL-profiler | Versionsbundna matchvillkor, ordning, åtgärder och state enligt separat faktakontrakt | Paket före/efter varje regel och relevanta blockeringsfall |
 | QoS och köer | Klassificering, scheduler, shaping, ködimensioner | Observerad fördröjning, drop och fairness |
 | Trådlöst | AP-anslutning, säkerhet, roaming och verkligt radiotillstånd | MAC-management, autentisering, handoff |
 | Felsökning | Native paketfångst, tidslinje, exporterbar evidens | Reproducerbara och källbundna felrapporter |
