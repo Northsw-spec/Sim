@@ -98,8 +98,14 @@ def _profile(document: Mapping[str, Any], plan: EngineIR, inventory: Mapping[str
 
 def source_ntp_apps(document: Mapping[str, Any]) -> dict[str, list[dict[str, Any]]]:
     facts = document["facts"]
-    server, = (f for f in facts if (f["kind"], f["kindVersion"]) == (SERVER, 2))
-    client, = (f for f in facts if (f["kind"], f["kindVersion"]) == (CLIENT, 1))
+    servers = [f for f in facts if (f["kind"], f["kindVersion"]) == (SERVER, 2)]
+    clients = [f for f in facts if (f["kind"], f["kindVersion"]) == (CLIENT, 1)]
+    if not servers or not clients:
+        raise DocumentError("MISSING_BINDING", "NTP needs a server and a client before it can run")
+    if len(servers) != 1 or len(clients) != 1:
+        raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "NTP supports one server and one client")
+    server, = servers
+    client, = clients
     address, = (f["data"]["address"] for f in facts
                 if f["kind"] == "network.ipv4.address" and f["kindVersion"] == 1
                 and f["ownerId"] == next(r["targetId"] for r in server["references"] if r["role"] == "interface"))

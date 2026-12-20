@@ -108,13 +108,18 @@ def _set_fields(panel, values: dict[str, Any]) -> None:
             control.fill(str(value))
 
 
-def _apply(page, panel, button_name: str) -> dict[str, Any]:
+def _apply(page, panel, button_name: str,
+           engine_compilable: bool | None = None) -> dict[str, Any]:
     with page.expect_response("**/api/projects/validate", timeout=20000) as result:
         panel.get_by_role("button", name=button_name, exact=True).click()
     response = result.value
     assert response.status == 200, (
         f"{button_name} returned HTTP {response.status}: {response.text()}")
-    return response.json()["document"]
+    payload = response.json()
+    if engine_compilable is not None:
+        assert payload["engineCompilable"] is engine_compilable, (
+            button_name, payload.get("engineBlocker"))
+    return payload["document"]
 
 
 def _fact(document: dict[str, Any], kind: str) -> dict[str, Any]:
@@ -180,14 +185,14 @@ def _exercise_pair(page, *, title: str, server_kind: str, client_kind: str,
     _selected_node(page, "matrix-server")
     panel = _panel(page, title)
     _set_fields(panel, server_create)
-    document = _apply(page, panel, server_create_button)
+    document = _apply(page, panel, server_create_button, engine_compilable=False)
     _assert_data(document, server_kind, server_expected, "matrix-server")
     _assert_references(document, server_kind, [
         {"role": "interface", "targetId": "if-matrix-server-eth0"}])
 
     panel = _panel(page, title)
     _set_fields(panel, server_update)
-    document = _apply(page, panel, server_update_button)
+    document = _apply(page, panel, server_update_button, engine_compilable=False)
     _assert_data(document, server_kind, server_updated, "matrix-server")
     _assert_references(document, server_kind, [
         {"role": "interface", "targetId": "if-matrix-server-eth0"}])
@@ -195,7 +200,7 @@ def _exercise_pair(page, *, title: str, server_kind: str, client_kind: str,
     _selected_node(page, "matrix-client")
     panel = _panel(page, title)
     _set_fields(panel, client_create)
-    document = _apply(page, panel, client_create_button)
+    document = _apply(page, panel, client_create_button, engine_compilable=True)
     _assert_data(document, client_kind, client_expected, "matrix-client")
     _assert_references(document, client_kind, [
         {"role": "interface", "targetId": "if-matrix-client-eth0"},
@@ -203,19 +208,19 @@ def _exercise_pair(page, *, title: str, server_kind: str, client_kind: str,
 
     panel = _panel(page, title)
     _set_fields(panel, client_update)
-    document = _apply(page, panel, client_update_button)
+    document = _apply(page, panel, client_update_button, engine_compilable=True)
     _assert_data(document, client_kind, client_updated, "matrix-client")
     _assert_references(document, client_kind, [
         {"role": "interface", "targetId": "if-matrix-client-eth0"},
         {"role": "destination", "targetId": "matrix-server"}])
 
     panel = _panel(page, title)
-    document = _apply(page, panel, delete_button)
+    document = _apply(page, panel, delete_button, engine_compilable=False)
     assert not any(fact["kind"] == client_kind for fact in document["facts"])
 
     _selected_node(page, "matrix-server")
     panel = _panel(page, title)
-    document = _apply(page, panel, delete_button)
+    document = _apply(page, panel, delete_button, engine_compilable=True)
     assert not any(fact["kind"] == server_kind for fact in document["facts"])
 
 

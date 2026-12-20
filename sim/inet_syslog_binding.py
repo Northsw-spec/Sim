@@ -95,8 +95,14 @@ def _profile(document: Mapping[str, Any], plan: EngineIR, inventory: Mapping[str
 
 def source_syslog_apps(document: Mapping[str, Any]) -> dict[str, list[dict[str, Any]]]:
     facts = document["facts"]
-    server, = (f for f in facts if (f["kind"], f["kindVersion"]) == (SERVER, 1))
-    client, = (f for f in facts if (f["kind"], f["kindVersion"]) == (CLIENT, 1))
+    servers = [f for f in facts if (f["kind"], f["kindVersion"]) == (SERVER, 1)]
+    clients = [f for f in facts if (f["kind"], f["kindVersion"]) == (CLIENT, 1)]
+    if not servers or not clients:
+        raise DocumentError("MISSING_BINDING", "Syslog needs a collector and a sender before it can run")
+    if len(servers) != 1 or len(clients) != 1:
+        raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "Syslog supports one collector and one sender")
+    server, = servers
+    client, = clients
     addresses = {f["ownerId"]: f["data"]["address"] for f in facts
                  if (f["kind"], f["kindVersion"]) == ("network.ipv4.address", 1)}
     def address(owner):
