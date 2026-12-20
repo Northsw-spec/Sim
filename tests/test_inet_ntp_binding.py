@@ -33,7 +33,7 @@ class NtpBindingTests(unittest.TestCase):
             lambda d: d["facts"][-2]["data"].update(respond=1),
             lambda d: d["facts"][-1]["data"].update(samples=0),
             lambda d: d["facts"][-1]["data"].update(samples=3),
-            lambda d: d["simulation"].update(simTimeLimit="345000000s"),
+            lambda d: d["simulation"].update(simTimeLimit="395000000s"),
             lambda d: d["facts"][-1]["references"][1].update(targetId="client"),
             lambda d: d["inetOverrides"]["settings"].append(
                 {"scope": "module", "moduleId": "client", "path": "numApps", "value": 0}),
