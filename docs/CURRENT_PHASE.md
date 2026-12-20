@@ -5,9 +5,11 @@
 
 ## P1 – integrerad acceptans
 
-## Pågående arbete i PR #7
+## Pågående arbete i PR #10
 
-PR #7 är öppen som Draft på `fix/main-release-artifact-layout`. P1 förblir `IN_PROGRESS`, P3 är `NOT_STARTED` och ingen merge eller fasövergång är godkänd.
+PR #9 har squash-mergats till `main@b62951349142a17d6f94502262d13e4c90169446`. Efter merge passerade [Static CI 50683305123](https://github.com/Northsw-spec/Sim/actions/runs/50683305123), [Linuxpaketering 50683305118](https://github.com/Northsw-spec/Sim/actions/runs/50683305118) och [pinned OMNeT++/INET 50683305138](https://github.com/Northsw-spec/Sim/actions/runs/50683305138) på samma SHA.
+
+[PR #10](https://github.com/Northsw-spec/Sim/pull/10) är Draft på `refactor/ui-shell-responsibilities`, från exakt ovanstående `main`-SHA. Uppgiften delar UI-skalets dokument-/arbetsytelivscykel, layout, projekt/importflöden och topologiåtgärder i avgränsade moduler. Det publika `/`-gränssnittet och ett enda kanoniskt arbetsytetillstånd bevaras. PR #10:s egna exact-head-kontroller är ännu inte slutförda. P1 förblir `IN_PROGRESS`, P3 `NOT_STARTED`; ingen merge eller fasövergång är godkänd.
 
 ### Protokollkoppling
 
@@ -17,7 +19,7 @@ YadiLab-inspektören hämtar nu de 47 aktiva faktaversionerna och deras scheman 
 
 Det maskinläsbara proof-kontraktet kräver **47 faktatyper**, **29 sviter** och **137 obligatoriska nativefall**. Varje registrerad faktatyp ska finnas i `capabilities/fact-model-v3.json` och proof-kontraktet. Varje adapterägd Sim-modul ska finnas i INET-produktinventeringen, och dess NED/C++-källor ska finnas i releasekällmanifestet med matchande SHA-256. Ett nytt enhetstest kontrollerar hela denna kedja.
 
-Senaste avslutade exact-head-kontroll före den här katalogregressionen gällde `e9ca5037ce4c409c34c525f2e86ead8257511e64`. [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/50652499971), [Linuxpaketering](https://github.com/Northsw-spec/Sim/actions/runs/50652499925) och [pinned native](https://github.com/Northsw-spec/Sim/actions/runs/50652499922) passerade på den SHA:n. Denna kod- och dokumentändring kräver en ny kontroll på exakt slutlig HEAD. Följ [PR #7:s live-checkar](https://github.com/Northsw-spec/Sim/pull/7/checks) för aktuell status.
+Post-merge-kontrollerna på `main@b62951349142a17d6f94502262d13e4c90169446` är dokumenterade ovan. De gäller inte PR #10. Kontrollera PR #10:s Static-, Linux- och native-workflows på dess exakta slutliga HEAD innan den görs redo.
 
 ACL @1 är redan registrerad med deny, permit och no-policy-kontroller i native-matrisen. Den tidigare formuleringen om att ACL var nästa ofärdiga profil har blivit inaktuell.
 
