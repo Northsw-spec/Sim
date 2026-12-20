@@ -110,22 +110,6 @@ NED_VECTOR_CONTRACTS: tuple[NedVectorSlotContract, ...] = (
              "25b0ac998ee06b1e3c11bc3fcb611b94e04df7250b888df473837f42bfcf9112"),
         ),
     ),
-    NedVectorSlotContract(
-        "inet.node.inet.ManetRouter",
-        "5c9678c27fd7a893e27405a23a1b48b61d766089b459b3a8a16d64998f9e9c92",
-        "inet.node.base.ApplicationLayerNodeBase",
-        "7ba10fd2ff3659396a141489e8cbb13596cbbc351a6779e66f7e76c441dcbda4",
-        "app", "numApps", "inet.applications.contract.IApp",
-        "a52777aaecb248d3afd3d753fc255ec8199b030fc0cad0dc79f04c87870b4d4a",
-        inherited_through=(
-            ("inet.node.inet.AdhocHost",
-             "90e0572e043825dd9f576529ef7cec325af9f10879fc32a34181af8d9eec4814"),
-            ("inet.node.inet.WirelessHost",
-             "b9c61aca56085377a0f1715c58c843da8e90a71b122d31a1548977fea8cf3fe0"),
-            ("inet.node.inet.StandardHost",
-             "25b0ac998ee06b1e3c11bc3fcb611b94e04df7250b888df473837f42bfcf9112"),
-        ),
-    ),
 )
 MAX_REVIEWED_VECTOR_SIZE = 256
 
@@ -190,28 +174,6 @@ NED_CONTRACTS: tuple[NedTypeContract, ...] = (
             "dumpAddresses": "bool",
             "dumpRoutes": "bool",
         },
-    ),
-
-    NedTypeContract(
-        "inet.routing.aodv.Aodv",
-        "893a082ca2670c7764e62db01927f025931474f107437dd548db893171da2682",
-        parent="inet.common.SimpleModule",
-        implements=frozenset({"inet.applications.contract.IApp"}),
-        complete_parameter_inheritance=False,
-    ),
-    NedTypeContract(
-        "inet.applications.sctpapp.SctpClient",
-        "0851ecb8eea9d0e11b03d036450772699728368f9e8acf8de92a1650c2655b83",
-        parent="inet.common.SimpleModule",
-        implements=frozenset({"inet.applications.contract.IApp"}),
-        complete_parameter_inheritance=False,
-    ),
-    NedTypeContract(
-        "inet.applications.sctpapp.SctpServer",
-        "58f31759796bee633424978cdf2761adda04c76cabdf3754474c6b56c71b4b4a",
-        parent="inet.common.SimpleModule",
-        implements=frozenset({"inet.applications.contract.IApp"}),
-        complete_parameter_inheritance=False,
     ),
 
     # The following five application types are used by the existing native
@@ -395,41 +357,5 @@ PRODUCT_NED_CONTRACTS: tuple[NedTypeContract, ...] = (
         implements=frozenset({"inet.applications.contract.IApp"}),
         complete_parameter_inheritance=False,
     ),
-    NedTypeContract(
-        "sim.observers.SimNtp",
-        "0f2e1c6d46cabd270abdafb2207b0ac8bad8f4aba5a03810c146c57475f76432",
-        implements=frozenset({"inet.applications.contract.IApp"}),
-        complete_parameter_inheritance=False,
-    ),
-    NedTypeContract(
-        "sim.observers.SimSnmp",
-        "6466a6f1f53780ee1b8d05c4877453c4105ad939b11fca5b2bbfdf5c170fd19c",
-        implements=frozenset({"inet.applications.contract.IApp"}),
-        complete_parameter_inheritance=False,
-    ),
-    *(NedTypeContract(
-        ned_type=f"sim.observers.{name}",
-        source_sha256=digest,
-        implements=frozenset({"inet.applications.contract.IApp"}),
-        complete_parameter_inheritance=False,
-    ) for name, digest in (
-        ("SimSyslog", "cd3ea5353a9ee707771fa47199e2bfc3cc9a27994063a817890616e79e39e459"),
-        ("SimTftp", "9f17f113201b4c338afc40a1cc2aadfd7560ea5f9fa352e5a7d95e60c1d14d5b"),
-        ("SimStun", "a6efc51c2e3e412928799c8a9781ec411acea30acffba35e1962828895ecc986"),
-        ("SimHttp", "907e385546410fb46d02c57800736c6eb5dd045cd24be19337b22f7e42572842"),
-        ("SimTelnet", "f2931bd2dd479afc50431a40e258fa563fafaffabc7d0e0245df6143fa39ea33"),
-        ("SimLdap", "bf9ce1f10988bfd2e3da7a5cb8314ca5c8dd9f1cd732860846a7736be47f57e0"),
-        ("SimFtp", "518e2f7a123e1dcb9afafde0e7ad81ced36ae1d5931d2d7f72b9932df1d5764a"),
-        ("SimCoap", "9170a69eb7deb394ac2a7b7218477a6bc46a098fa19c36a3f71736560a813214"),
-        ("SimModbus", "0a15dc815ed6d23f0ce6adb903c70f97aba2088a90d0adfcf3c220095821d782"),
-        ("SimMqtt", "881d582988da76ce1ca827abc9dd8bbc639cff8c6d05e1b068232c748823f387"),
-        ("SimSmtp", "ecf80ff37254b70bba02a58c9b0877a7ef9463142a40c3296eaf37f9914ebbd7"),
-        ("SimSip", "b2a5bdefeb9d8e162641d44d3b3d7dcc286f2d8b520078cd4a47af65bed1d053"),
-        ("SimRtp", "f264ec723d6901f2008b7f5b1ea8c19584f066db4d0fcd7fd10ce6470e421b0c"),
-        ("SimMdns", "6dc7b7354a2d8fce26481d4c29eda6fe9444767b438d75ab5f966516dcd29712"),
-        ("SimLlmnr", "89903811f77b21a7d36b52f4b736715a8dbe2ae12ae389d50a0eba79ecf98afc"),
-        ("SimSsdp", "5a0e4866c6f12083525a1653c4ef3ac0145ecd67fe2121c20448763e27f7bfd9"),
-        ("SimBfd", "64d135fe69886fd656ee9d1b5a09da8213244e38dad77925167fb0f7723586c0"),
-    )),
 )
 EFFECTIVE_NED_CONTRACTS = NED_CONTRACTS + PRODUCT_NED_CONTRACTS

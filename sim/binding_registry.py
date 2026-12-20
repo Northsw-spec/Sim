@@ -30,11 +30,6 @@ from .inet_ipv4_nat_binding import (
     ROUTER as IPV4_NAT_ROUTER, SETTING_PATH as IPV4_NAT_SETTING_PATH,
     project_v3_ipv4_nat_to_ir, source_ipv4_nat_ini_contract,
 )
-from . import inet_aodv_binding as aodv
-from . import inet_gpsr_binding as gpsr
-from . import inet_arp_binding as arp
-from . import inet_eigrp_binding as eigrp
-from . import inet_igmp_binding as igmp
 from .inet_ipv4_acl_binding import (
     BINDING_ID as IPV4_ACL_ID, KIND as IPV4_ACL_KIND, ROUTER as IPV4_ACL_ROUTER,
     ENABLE as IPV4_ACL_ENABLE, CONFIG as IPV4_ACL_CONFIG,
@@ -62,9 +57,6 @@ from .inet_ospfv3_binding import (
     INTERFACE_CONFIG as OSPFV3_INTERFACE_CONFIG, CHECKSUM_MODE as OSPFV3_CHECKSUM_MODE,
     project_v3_ospfv3_to_ir, source_ospfv3_ini_contract,
 )
-from . import inet_gptp_binding as gptp
-from . import inet_mrp_binding as mrp
-from . import inet_cfm_binding as cfm
 from .inet_stp_binding import (BINDING_ID as STP_BINDING_ID,
                                project_v3_stp_to_ir, source_stp_node_contract)
 from .inet_vlan_binding import (BINDING_ID as VLAN_BINDING_ID,
@@ -72,10 +64,6 @@ from .inet_vlan_binding import (BINDING_ID as VLAN_BINDING_ID,
 from .inet_udp_echo_binding import (BINDING_ID as UDP_ECHO_BINDING_ID,
                                    KINDS as UDP_ECHO_KINDS, project_v3_udp_echo_to_ir,
                                    source_udp_app_contract)
-from .inet_sctp_binding import (
-    BINDING_ID as SCTP_ID, KINDS as SCTP_KINDS, project_v3_sctp,
-    source_sctp_apps, source_sctp_nodes,
-)
 from .inet_tcp_echo_binding import (BINDING_ID as TCP_ECHO_BINDING_ID,
                                    KINDS as TCP_ECHO_KINDS, project_v3_tcp_session_to_ir,
                                    source_tcp_app_contract)
@@ -92,25 +80,6 @@ from .inet_dhcp_binding import (
     PRODUCT_NED_TYPES as DHCP_PRODUCT_TYPES, project_v3_dhcp_to_ir,
     source_dhcp_app_contract,
 )
-from . import inet_ntp_binding as ntp
-from . import inet_snmp_binding as snmp
-from . import inet_syslog_binding as syslog
-from . import inet_tftp_binding as tftp
-from . import inet_stun_binding as stun
-from . import inet_http_binding as http
-from . import inet_telnet_binding as telnet
-from . import inet_ldap_binding as ldap
-from . import inet_ftp_binding as ftp
-from . import inet_coap_binding as coap
-from . import inet_modbus_binding as modbus
-from . import inet_mqtt_binding as mqtt
-from . import inet_smtp_binding as smtp
-from . import inet_sip_binding as sip
-from . import inet_rtp_binding as rtp
-from . import inet_mdns_binding as mdns
-from . import inet_llmnr_binding as llmnr
-from . import inet_ssdp_binding as ssdp
-from . import inet_bfd_binding as bfd
 from .inet_dns_binding import (
     BINDING_ID as DNS_BINDING_ID, KINDS as DNS_KINDS, PRODUCT_TYPES as DNS_PRODUCT_TYPES,
     project_v3_dns_to_ir, source_dns_apps, source_dns_settings,
@@ -119,7 +88,6 @@ from .inet_bgpv4_binding import (
     BINDING_ID as BGPV4_BINDING_ID, KINDS as BGPV4_KINDS,
     project_v3_bgpv4_to_ir, source_bgp_ini_contract, source_bgp_node_contract,
 )
-from .inet_ripng_binding import KIND as RIPNG_KIND
 from .inet_ripv2_binding import (
     BINDING_ID as RIPV2_BINDING_ID, KINDS as RIPV2_KINDS,
     project_v3_ripv2_to_ir, source_ripv2_ini_contract, source_ripv2_node_contract,
@@ -166,8 +134,7 @@ GRAPH_BINDINGS = (
     ),
     GraphBindingContract(
         id=IPV4_BINDING_ID, inet_version=INET_VERSION,
-        kinds=frozenset({"network.ipv4.address@1", "network.ipv4.static-route@1",
-                         igmp.GROUP + "@1"}),
+        kinds=frozenset({"network.ipv4.address@1", "network.ipv4.static-route@1"}),
         renderer=project_v3_ipv4_to_ir,
         setting_claims=frozenset({"config", "addStaticRoutes", "assignAddresses",
                                   "addManualRoutes",
@@ -178,41 +145,6 @@ GRAPH_BINDINGS = (
         setting_source_contract=source_ipv4_ini_contract,
         activation_node_types=frozenset({CONFIGURATOR}),
         allowed_setting_scopes=frozenset({"module", "global"}),
-    ),
-    GraphBindingContract(
-        id=igmp.BINDING_ID, inet_version=INET_VERSION,
-        kinds=frozenset({igmp.QUERIER + "@1", igmp.pim.KIND + "@1", igmp.pim.SPARSE + "@1"}), renderer=igmp.project,
-        requires=frozenset({IPV4_BINDING_ID}),
-        node_parameter_claims=frozenset({"multicastForwarding", "hasPim"}),
-        node_source_contract=igmp.source_nodes,
-        setting_prefixes=frozenset({igmp.PREFIX}),
-        setting_claims=frozenset({igmp.pim.CONFIG, igmp.pim.RP}),
-        setting_source_contract=igmp.source_settings,
-        allowed_setting_scopes=frozenset({"module"}),
-        allowed_setting_node_types=frozenset({igmp.ROUTER}),
-        module_targets_must_own_facts=True,
-    ),
-    GraphBindingContract(
-        id=eigrp.BINDING_ID, inet_version=INET_VERSION,
-        kinds=frozenset({eigrp.KIND + "@1"}), renderer=eigrp.project,
-        requires=frozenset({IPV4_BINDING_ID}),
-        node_parameter_claims=frozenset({"hasEigrp"}),
-        node_source_contract=eigrp.source_nodes,
-        setting_claims=frozenset({eigrp.CONFIG, eigrp.TABLE6}),
-        setting_source_contract=eigrp.source_settings,
-        allowed_setting_scopes=frozenset({"module"}),
-        allowed_setting_node_types=frozenset({eigrp.ROUTER}),
-        module_targets_must_own_facts=True,
-    ),
-    GraphBindingContract(
-        id=arp.BINDING_ID, inet_version=INET_VERSION,
-        kinds=frozenset({arp.KIND + "@1"}), renderer=arp.project_v3_arp,
-        requires=frozenset({IPV4_BINDING_ID}),
-        setting_prefixes=frozenset({arp.PREFIX}),
-        setting_source_contract=arp.source_arp_settings,
-        allowed_setting_scopes=frozenset({"module"}),
-        allowed_setting_node_types=arp.SUPPORTED,
-        module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
         id=IPV4_ACL_ID, inet_version=INET_VERSION,
@@ -290,177 +222,6 @@ GRAPH_BINDINGS = (
         product_types=DHCP_PRODUCT_TYPES,
     ),
     GraphBindingContract(
-        id=ntp.BINDING_ID, inet_version=INET_VERSION, kinds=ntp.KINDS,
-        renderer=ntp.project, requires=frozenset({IPV4_BINDING_ID}),
-        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
-        emits_host_apps=True, app_source_contract=ntp.source_apps,
-        setting_source_contract=ntp.source_settings,
-        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
-        product_types=frozenset({ntp.APP}),
-    ),
-    GraphBindingContract(
-        id=snmp.BINDING_ID, inet_version=INET_VERSION, kinds=snmp.KINDS,
-        renderer=snmp.project, requires=frozenset({IPV4_BINDING_ID}),
-        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
-        emits_host_apps=True, app_source_contract=snmp.source_apps,
-        setting_source_contract=snmp.source_settings,
-        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
-        product_types=frozenset({snmp.APP}),
-    ),
-    GraphBindingContract(
-        id=syslog.BINDING_ID, inet_version=INET_VERSION, kinds=syslog.KINDS,
-        renderer=syslog.project, requires=frozenset({IPV4_BINDING_ID}),
-        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
-        emits_host_apps=True, app_source_contract=syslog.source_apps,
-        setting_source_contract=syslog.source_settings,
-        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
-        product_types=frozenset({syslog.APP}),
-    ),
-    GraphBindingContract(
-        id=tftp.BINDING_ID, inet_version=INET_VERSION, kinds=tftp.KINDS,
-        renderer=tftp.project, requires=frozenset({IPV4_BINDING_ID}),
-        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
-        emits_host_apps=True, app_source_contract=tftp.source_apps,
-        setting_source_contract=tftp.source_settings,
-        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
-        product_types=frozenset({tftp.APP}),
-    ),
-    GraphBindingContract(
-        id=stun.BINDING_ID, inet_version=INET_VERSION, kinds=stun.KINDS,
-        renderer=stun.project, requires=frozenset({IPV4_BINDING_ID}),
-        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
-        emits_host_apps=True, app_source_contract=stun.source_apps,
-        setting_source_contract=stun.source_settings,
-        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
-        product_types=frozenset({stun.APP}),
-    ),
-    GraphBindingContract(
-        id=http.BINDING_ID, inet_version=INET_VERSION, kinds=http.KINDS,
-        renderer=http.project, requires=frozenset({IPV4_BINDING_ID}),
-        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
-        emits_host_apps=True, app_source_contract=http.source_apps,
-        setting_source_contract=http.source_settings,
-        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
-        product_types=frozenset({http.APP}),
-    ),
-    GraphBindingContract(
-        id=telnet.BINDING_ID, inet_version=INET_VERSION, kinds=telnet.KINDS,
-        renderer=telnet.project, requires=frozenset({IPV4_BINDING_ID}),
-        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
-        emits_host_apps=True, app_source_contract=telnet.source_apps,
-        setting_source_contract=telnet.source_settings,
-        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
-        product_types=frozenset({telnet.APP}),
-    ),
-    GraphBindingContract(
-        id=ldap.BINDING_ID, inet_version=INET_VERSION, kinds=ldap.KINDS,
-        renderer=ldap.project, requires=frozenset({IPV4_BINDING_ID}),
-        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
-        emits_host_apps=True, app_source_contract=ldap.source_apps,
-        setting_source_contract=ldap.source_settings,
-        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
-        product_types=frozenset({ldap.APP}),
-    ),
-    GraphBindingContract(
-        id=ftp.BINDING_ID, inet_version=INET_VERSION, kinds=ftp.KINDS,
-        renderer=ftp.project, requires=frozenset({IPV4_BINDING_ID}),
-        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
-        emits_host_apps=True, app_source_contract=ftp.source_apps,
-        setting_source_contract=ftp.source_settings,
-        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
-        product_types=frozenset({ftp.APP}),
-    ),
-    GraphBindingContract(
-        id=coap.BINDING_ID, inet_version=INET_VERSION, kinds=coap.KINDS,
-        renderer=coap.project, requires=frozenset({IPV4_BINDING_ID}),
-        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
-        emits_host_apps=True, app_source_contract=coap.source_apps,
-        setting_source_contract=coap.source_settings,
-        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
-        product_types=frozenset({coap.APP}),
-    ),
-    GraphBindingContract(
-        id=modbus.BINDING_ID, inet_version=INET_VERSION, kinds=modbus.KINDS,
-        renderer=modbus.project, requires=frozenset({IPV4_BINDING_ID}),
-        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
-        emits_host_apps=True, app_source_contract=modbus.source_apps,
-        setting_source_contract=modbus.source_settings,
-        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
-        product_types=frozenset({modbus.APP}),
-    ),
-    GraphBindingContract(
-        id=mqtt.BINDING_ID, inet_version=INET_VERSION, kinds=mqtt.KINDS,
-        renderer=mqtt.project, requires=frozenset({IPV4_BINDING_ID}),
-        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
-        emits_host_apps=True, app_source_contract=mqtt.source_apps,
-        setting_source_contract=mqtt.source_settings,
-        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
-        product_types=frozenset({mqtt.APP}),
-    ),
-    GraphBindingContract(
-        id=smtp.BINDING_ID, inet_version=INET_VERSION, kinds=smtp.KINDS,
-        renderer=smtp.project, requires=frozenset({IPV4_BINDING_ID}),
-        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
-        emits_host_apps=True, app_source_contract=smtp.source_apps,
-        setting_source_contract=smtp.source_settings,
-        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
-        product_types=frozenset({smtp.APP}),
-    ),
-    GraphBindingContract(
-        id=sip.BINDING_ID, inet_version=INET_VERSION, kinds=sip.KINDS,
-        renderer=sip.project, requires=frozenset({IPV4_BINDING_ID}),
-        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
-        emits_host_apps=True, app_source_contract=sip.source_apps,
-        setting_source_contract=sip.source_settings,
-        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
-        product_types=frozenset({sip.APP}),
-    ),
-    GraphBindingContract(
-        id=rtp.BINDING_ID, inet_version=INET_VERSION, kinds=rtp.KINDS,
-        renderer=rtp.project, requires=frozenset({IPV4_BINDING_ID}),
-        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
-        emits_host_apps=True, app_source_contract=rtp.source_apps,
-        setting_source_contract=rtp.source_settings,
-        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
-        product_types=frozenset({rtp.APP}),
-    ),
-    GraphBindingContract(
-        id=mdns.BINDING_ID, inet_version=INET_VERSION, kinds=mdns.KINDS,
-        renderer=mdns.project, requires=frozenset({IPV4_BINDING_ID}),
-        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
-        emits_host_apps=True, app_source_contract=mdns.source_apps,
-        setting_source_contract=mdns.source_settings,
-        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
-        product_types=frozenset({mdns.APP}),
-    ),
-    GraphBindingContract(
-        id=llmnr.BINDING_ID, inet_version=INET_VERSION, kinds=llmnr.KINDS,
-        renderer=llmnr.project, requires=frozenset({IPV4_BINDING_ID}),
-        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
-        emits_host_apps=True, app_source_contract=llmnr.source_apps,
-        setting_source_contract=llmnr.source_settings,
-        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
-        product_types=frozenset({llmnr.APP}),
-    ),
-    GraphBindingContract(
-        id=ssdp.BINDING_ID, inet_version=INET_VERSION, kinds=ssdp.KINDS,
-        renderer=ssdp.project, requires=frozenset({IPV4_BINDING_ID}),
-        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
-        emits_host_apps=True, app_source_contract=ssdp.source_apps,
-        setting_source_contract=ssdp.source_settings,
-        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
-        product_types=frozenset({ssdp.APP}),
-    ),
-    GraphBindingContract(
-        id=bfd.BINDING_ID, inet_version=INET_VERSION, kinds=bfd.KINDS,
-        renderer=bfd.project, requires=frozenset({IPV4_BINDING_ID}),
-        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
-        emits_host_apps=True, app_source_contract=bfd.source_apps,
-        setting_source_contract=bfd.source_settings,
-        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
-        product_types=frozenset({bfd.APP}),
-    ),
-    GraphBindingContract(
         id=DNS_BINDING_ID, inet_version=INET_VERSION, kinds=DNS_KINDS,
         renderer=project_v3_dns_to_ir, requires=frozenset({IPV4_BINDING_ID}),
         setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
@@ -483,10 +244,10 @@ GRAPH_BINDINGS = (
         module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
-        id=RIPV2_BINDING_ID, inet_version=INET_VERSION, kinds=RIPV2_KINDS | frozenset({RIPNG_KIND + "@1"}),
-        renderer=project_v3_ripv2_to_ir,
+        id=RIPV2_BINDING_ID, inet_version=INET_VERSION, kinds=RIPV2_KINDS,
+        renderer=project_v3_ripv2_to_ir, requires=frozenset({IPV4_BINDING_ID}),
         setting_claims=frozenset({
-            "rip.mode", "rip.routingTableModule", "rip.udpPort", "rip.ripConfig", "rip.startupTime",
+            "rip.mode", "rip.udpPort", "rip.ripConfig", "rip.startupTime",
             "rip.updateInterval", "rip.routeExpiryTime", "rip.routePurgeTime",
             "rip.holdDownTime", "rip.triggeredUpdate", "rip.triggeredUpdateDelay",
         }),
@@ -536,38 +297,6 @@ GRAPH_BINDINGS = (
         activation_node_types=frozenset({OSPFV3_ROUTER}),
     ),
     GraphBindingContract(
-        id=gptp.BINDING_ID, inet_version=INET_VERSION,
-        kinds=frozenset({gptp.KIND + "@1"}), renderer=gptp.project,
-        node_parameter_claims=frozenset({"hasGptp"}),
-        node_source_contract=gptp.source_nodes,
-        setting_claims=frozenset({gptp.RESOLUTION, *gptp.LAYER}),
-        setting_prefixes=frozenset({"gptp."}),
-        setting_source_contract=gptp.source_settings,
-        allowed_setting_scopes=frozenset({"module", "global"}),
-    ),
-    GraphBindingContract(
-        id=mrp.BINDING_ID, inet_version=INET_VERSION,
-        kinds=frozenset({mrp.KIND + "@1"}), renderer=mrp.project,
-        node_parameter_claims=frozenset({"hasMrp"}),
-        node_source_contract=mrp.source_nodes,
-        setting_claims=frozenset({"mrp.mrpRole", "mrp.uuid0", "mrp.uuid1",
-                                  "mrp.ringPort1", "mrp.ringPort2", "mrp.timingProfile"}),
-        setting_source_contract=mrp.source_settings,
-        allowed_setting_scopes=frozenset({"module"}),
-        allowed_setting_node_types=frozenset({mrp.SWITCH}),
-        module_targets_must_own_facts=True,
-    ),
-    GraphBindingContract(
-        id=cfm.BINDING_ID, inet_version=INET_VERSION,
-        kinds=frozenset({cfm.KIND + "@1"}), renderer=cfm.project,
-        requires=frozenset({mrp.BINDING_ID}),
-        setting_claims=frozenset({cfm.ENABLE, cfm.PERIOD}),
-        setting_source_contract=cfm.source_settings,
-        allowed_setting_scopes=frozenset({"module"}),
-        allowed_setting_node_types=frozenset({mrp.SWITCH}),
-        module_targets_must_own_facts=True,
-    ),
-    GraphBindingContract(
         id=STP_BINDING_ID, inet_version=INET_VERSION,
         kinds=frozenset({"network.layer2.stp.instance@1"}),
         renderer=project_v3_stp_to_ir,
@@ -603,37 +332,6 @@ GRAPH_BINDINGS = (
         setting_source_contract=source_link_transition_ini_contract,
         allowed_setting_scopes=frozenset({"module"}),
         allowed_setting_node_types=frozenset({SCENARIO_MANAGER_NED}),
-    ),
-    GraphBindingContract(
-        id=gpsr.BINDING_ID, inet_version=INET_VERSION, kinds=frozenset({gpsr.KIND + "@1", gpsr.DSDV + "@1"}),
-        renderer=gpsr.project, requires=frozenset({IPV4_BINDING_ID}),
-        setting_prefixes=frozenset({"routing."}),
-        setting_source_contract=gpsr.source_settings,
-        allowed_setting_scopes=frozenset({"module"}),
-        allowed_setting_node_types=frozenset({gpsr.MANET_ROUTER}),
-        module_targets_must_own_facts=True,
-    ),
-    GraphBindingContract(
-        id=aodv.BINDING_ID, inet_version=INET_VERSION, kinds=frozenset({aodv.KIND + "@1"}),
-        renderer=aodv.project, requires=frozenset({IPV4_BINDING_ID}),
-        setting_claims=frozenset({"numApps", aodv.CONNECTED}),
-        setting_prefixes=frozenset({"app["}),
-        emits_host_apps=True, app_source_contract=aodv.source_apps,
-        setting_source_contract=aodv.source_settings,
-        allowed_setting_scopes=frozenset({"module"}),
-        allowed_setting_node_types=frozenset({aodv.ADHOC_HOST}),
-        module_targets_must_own_facts=True,
-    ),
-    GraphBindingContract(
-        id=SCTP_ID, inet_version=INET_VERSION, kinds=SCTP_KINDS,
-        renderer=project_v3_sctp, requires=frozenset({IPV4_BINDING_ID}),
-        node_parameter_claims=frozenset({"hasSctp"}),
-        node_source_contract=source_sctp_nodes,
-        setting_claims=frozenset({"numApps"}),
-        setting_prefixes=frozenset({"app["}),
-        emits_host_apps=True, app_source_contract=source_sctp_apps,
-        allowed_setting_scopes=frozenset({"module"}),
-        module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
         id=TCP_ECHO_BINDING_ID, inet_version=INET_VERSION,

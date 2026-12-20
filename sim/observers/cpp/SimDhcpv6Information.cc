@@ -67,11 +67,9 @@ class SimDhcpv6Information final : public ApplicationBase, public UdpSocket::ICa
     void sendRequest() {
         const auto *ipv6 = ie->getProtocolData<Ipv6InterfaceData>();
         const auto& local = ipv6->getLinkLocalAddress();
-        if (local.isUnspecified() || ipv6->isTentativeAddress(local)) {
-            scheduleAfter(1, timer);
-            return;
-        }
-        xid = (uint32_t(getId()) + requests) & 0xffffff;
+        if (local.isUnspecified() || ipv6->isTentativeAddress(local))
+            throw cRuntimeError("DHCPv6 startTime precedes usable IPv6 link-local address");
+        xid = uint32_t(getId()) & 0xffffff;
         Bytes msg = header(11, xid);
         option(msg, 1, duid);
         option(msg, 6, par("requestDns").boolValue() ? Bytes{0, 23} : Bytes{0, 24});
@@ -105,8 +103,7 @@ class SimDhcpv6Information final : public ApplicationBase, public UdpSocket::ICa
             socket.joinMulticastGroup(L3Address(Ipv6Address("ff02::1:2")), ie->getInterfaceId());
         else {
             socket.setMulticastOutputInterface(ie->getInterfaceId());
-            if (!accepted)
-                scheduleAt(std::max(simTime(), SimTime(par("startTime").doubleValue())), timer);
+            scheduleAt(std::max(simTime(), SimTime(par("startTime").doubleValue())), timer);
         }
     }
     void handleMessageWhenUp(cMessage *msg) override {
@@ -135,7 +132,7 @@ class SimDhcpv6Information final : public ApplicationBase, public UdpSocket::ICa
             ++replies;
         }
         else {
-            if (port != 547 || bytes[0] != 7 || transaction(bytes) != xid || !requests ||
+            if (port != 547 || bytes[0] != 7 || transaction(bytes) != xid || requests != 1 ||
                 !opts.count(1) || opts[1] != duid || !opts.count(2) || opts[2].empty() || accepted)
                 return;
             bool wantsDns = par("requestDns").boolValue();

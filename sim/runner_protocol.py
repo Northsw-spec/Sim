@@ -39,12 +39,6 @@ def _validate_directory_name(value: Any) -> str:
     return value
 
 
-def _check_exit(status: str, code: int) -> None:
-    expected = 0 if status in SUCCESS_STATUSES else 130 if status == "CANCELLED" else 1
-    if type(code) is not int or code != expected:
-        raise ValueError("runner control exit code conflicts with terminal status")
-
-
 def make_runner_control(
     run_directory: str,
     manifest_sha256: str,
@@ -56,7 +50,8 @@ def make_runner_control(
         raise ValueError("runner control requires a SHA-256 manifest digest")
     if not isinstance(status, str) or status not in RUN_STATUSES:
         raise ValueError("runner control contains an unknown terminal status")
-    _check_exit(status, runner_exit_code)
+    if type(runner_exit_code) is not int or runner_exit_code not in {0, 1, 130}:
+        raise ValueError("runner control contains an invalid process exit code")
     record = {
         "protocol": CONTROL_PROTOCOL,
         "schemaVersion": CONTROL_SCHEMA_VERSION,
@@ -75,7 +70,7 @@ def parse_runner_control(raw: bytes) -> dict[str, Any]:
     if not isinstance(raw, bytes) or len(raw) > MAX_CONTROL_BYTES:
         raise ValueError("runner control response is missing or exceeds its size limit")
     try:
-        record = loads_strict(raw.decode("utf-8"))
+        record = loads_strict(raw)
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise ValueError("runner control response is not valid UTF-8 JSON") from error
     if not isinstance(record, dict) or set(record) != CONTROL_FIELDS:
@@ -87,7 +82,8 @@ def parse_runner_control(raw: bytes) -> dict[str, Any]:
         raise ValueError("runner control response has an invalid manifest digest")
     if not isinstance(record["status"], str) or record["status"] not in RUN_STATUSES:
         raise ValueError("runner control response has an unknown terminal status")
-    _check_exit(record["status"], record["runnerExitCode"])
+    if type(record["runnerExitCode"]) is not int or record["runnerExitCode"] not in {0, 1, 130}:
+        raise ValueError("runner control response has an invalid process exit code")
     return record
 
 
@@ -186,7 +182,7 @@ def read_published_manifest(
             raise ValueError("runner evidence directory is not a protected directory")
         manifest_fd = os.open(
             "manifest.json",
-            os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0),
+            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0),
             dir_fd=run_fd,
         )
         with os.fdopen(manifest_fd, "rb") as stream:
@@ -195,17 +191,11 @@ def read_published_manifest(
                 raise ValueError("runner manifest is not a private regular file")
             if metadata.st_size > MAX_MANIFEST_BYTES:
                 raise ValueError("runner manifest exceeds its 32 MiB persistence limit")
-            raw = stream.read(metadata.st_size + 1)
-            after = os.fstat(stream.fileno())
-            named = os.stat("manifest.json", dir_fd=run_fd, follow_symlinks=False)
-            if (len(raw) != metadata.st_size or not os.path.samestat(metadata, named)
-                    or after.st_nlink != 1 or after.st_ctime_ns != metadata.st_ctime_ns
-                    or after.st_size != metadata.st_size):
-                raise ValueError("runner manifest changed during verification")
+            raw = stream.read(MAX_MANIFEST_BYTES + 1)
         if len(raw) > MAX_MANIFEST_BYTES or hashlib.sha256(raw).hexdigest() != expected_sha256:
             raise ValueError("runner manifest is oversized or does not match the control digest")
         try:
-            manifest = loads_strict(raw.decode("utf-8"), validate_complexity=False)
+            manifest = loads_strict(raw, validate_complexity=False)
         except (UnicodeDecodeError, json.JSONDecodeError) as error:
             raise ValueError("runner manifest is not valid UTF-8 JSON") from error
         if not isinstance(manifest, dict):

@@ -23,7 +23,7 @@ ROOT_NETWORK = "inet.networks.ethernet.LinearNetwork"
 ROOT_HOST = "inet.node.inet.StandardHost"
 PING_APP = "inet.applications.pingapp.PingApp"
 APPLICATION_LAYER = "inet.node.base.ApplicationLayerNodeBase"
-NODE_TYPES = frozenset({"inet.node.inet.StandardHost", "inet.node.inet.AdhocHost", "inet.node.inet.ManetRouter"})
+NODE_TYPES = frozenset({"inet.node.inet.StandardHost", "inet.node.inet.AdhocHost"})
 def source_icmp_app_contract(
     document: Mapping[str, Any],
 ) -> dict[str, list[dict[str, Any]]]:
@@ -352,7 +352,7 @@ def project_v3_icmp_to_ir(
                 "DUPLICATE_SEMANTIC_AUTHORITY",
                 "typed ICMP PingApp conflicts with source NED application parameters",
             )
-        if node.ned_type in {"inet.node.inet.AdhocHost", "inet.node.inet.ManetRouter"} and not addresses.get(source):
+        if node.ned_type == "inet.node.inet.AdhocHost" and not addresses.get(source):
             raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                 "typed ad-hoc ICMP requires an explicit source IPv4 address")
         destinations = [ref["targetId"] for ref in probe["references"]

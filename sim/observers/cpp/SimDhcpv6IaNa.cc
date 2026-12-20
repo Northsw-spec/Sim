@@ -128,12 +128,9 @@ class SimDhcpv6IaNa final : public ApplicationBase, public UdpSocket::ICallback 
     void sendClient(bool request) {
         const auto *ipv6 = ie->getProtocolData<Ipv6InterfaceData>();
         auto local = ipv6->getLinkLocalAddress();
-        if (local.isUnspecified() || ipv6->isTentativeAddress(local)) {
-            state = State::Idle;
-            scheduleAfter(1, timer);
-            return;
-        }
-        xid = (solicits ? xid + 1 : uint32_t(getId())) & 0xffffff;
+        if (local.isUnspecified() || ipv6->isTentativeAddress(local))
+            throw cRuntimeError("IA_NA starts before link-local DAD completes");
+        xid = (uint32_t(getId()) + (request ? 1 : 0)) & 0xffffff;
         Bytes msg = header(request ? 3 : 1, xid);
         option(msg, 1, duid);
         if (request) option(msg, 2, serverDuid);
@@ -186,52 +183,28 @@ class SimDhcpv6IaNa final : public ApplicationBase, public UdpSocket::ICallback 
             socket.joinMulticastGroup(L3Address(Ipv6Address("ff02::1:2")), ie->getInterfaceId());
         else {
             socket.setMulticastOutputInterface(ie->getInterfaceId());
-            // An interrupted exchange needs a fresh Solicit. Keep a lease only
-            // when the interface still owns it after the node restart.
-            if (state == State::Dad || state == State::Bound ||
-                state == State::Renewing || state == State::Rebinding) {
-                if (ie->getProtocolData<Ipv6InterfaceData>()->hasAddress(lease)) {
-                    scheduleAt(simTime(), timer);
-                    return;
-                }
-            }
-            state = State::Idle;
             scheduleAt(std::max(simTime(), SimTime(par("startTime").doubleValue())), timer);
         }
     }
     void handleMessageWhenUp(cMessage *msg) override {
         if (msg != timer) { socket.processMessage(msg); return; }
         if (state == State::Idle) { sendClient(false); return; }
-        // A restart or slow DAD can span several lease deadlines.
-        if (simTime() >= expireAt) {
-            auto data = ie->getProtocolDataForUpdate<Ipv6InterfaceData>();
-            if (data->hasAddress(lease)) data->removeAddress(lease);
-            state = State::Expired;
-            ++expired;
-            return;
-        }
         if (state == State::Dad) {
             const auto *data = ie->getProtocolData<Ipv6InterfaceData>();
-            if (!data->hasAddress(lease)) { state = State::Failed; return; }
-            if (data->isTentativeAddress(lease)) {
-                scheduleAt(std::min(expireAt, simTime() + SimTime(1, SIMTIME_S)), timer);
-                return;
+            if (!data->hasAddress(lease)) state = State::Failed;
+            else if (!data->isTentativeAddress(lease)) {
+                state = State::Bound; ++bound;
+                if (par("manageLease").boolValue()) scheduleAt(renewAt, timer);
             }
-            state = State::Bound;
-            ++bound;
+            else scheduleAt(simTime() + 1, timer);
         }
-        if (!par("manageLease").boolValue()) return;
-        if (simTime() < renewAt) {
-            scheduleAt(renewAt, timer);
-            return;
+        else if (state == State::Bound) sendLeaseMessage(false);
+        else if (state == State::Renewing) sendLeaseMessage(true);
+        else if (state == State::Rebinding) {
+            auto data = ie->getProtocolDataForUpdate<Ipv6InterfaceData>();
+            if (data->hasAddress(lease)) data->removeAddress(lease);
+            state = State::Expired; ++expired;
         }
-        const auto *ipv6 = ie->getProtocolData<Ipv6InterfaceData>();
-        auto local = ipv6->getLinkLocalAddress();
-        if (local.isUnspecified() || ipv6->isTentativeAddress(local)) {
-            scheduleAt(std::min(expireAt, simTime() + SimTime(1, SIMTIME_S)), timer);
-            return;
-        }
-        sendLeaseMessage(simTime() >= rebindAt);
     }
     void socketDataArrived(UdpSocket *, Packet *packet) override {
         auto src = packet->getTag<L3AddressInd>()->getSrcAddress();

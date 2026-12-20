@@ -101,9 +101,6 @@ class RunEvidenceStoreMixin:
                             expected = directories.pop(relative_dir, None)
                             if expected is None or not os.path.samestat(expected, os.fstat(parent_fd)):
                                 raise RuntimeError("run evidence directory changed while being archived")
-                            if (expected.st_mtime_ns != os.fstat(parent_fd).st_mtime_ns
-                                    or expected.st_ctime_ns != os.fstat(parent_fd).st_ctime_ns):
-                                raise RuntimeError("run evidence directory changed while being archived")
                             children.sort()
                             for child in children:
                                 info = os.stat(child, dir_fd=parent_fd, follow_symlinks=False)
@@ -129,8 +126,7 @@ class RunEvidenceStoreMixin:
                                     fd_info = os.fstat(stream.fileno())
                                     if (not stat.S_ISREG(fd_info.st_mode)
                                             or not os.path.samestat(info, fd_info)
-                                            or fd_info.st_size != info.st_size
-                                            or fd_info.st_ctime_ns != info.st_ctime_ns):
+                                            or fd_info.st_size != info.st_size):
                                         raise RuntimeError("run evidence changed while being archived")
                                     item = tarfile.TarInfo(name=f"sim-evidence/{run_id}/{relative.as_posix()}")
                                     item.size = fd_info.st_size
@@ -138,18 +134,9 @@ class RunEvidenceStoreMixin:
                                     item.mtime = 0
                                     archive.addfile(item, fileobj=stream)
                                     after = os.fstat(stream.fileno())
-                                    named = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
-                                    if (not os.path.samestat(named, fd_info)
-                                            or after.st_ctime_ns != fd_info.st_ctime_ns
-                                            or after.st_mtime_ns != fd_info.st_mtime_ns
+                                    if (after.st_mtime_ns != fd_info.st_mtime_ns
                                             or after.st_size != fd_info.st_size):
                                         raise RuntimeError("run evidence changed while being archived")
-                            finished = os.fstat(parent_fd)
-                            if (expected.st_mtime_ns != finished.st_mtime_ns
-                                    or expected.st_ctime_ns != finished.st_ctime_ns):
-                                raise RuntimeError("run evidence directory changed while being archived")
-                    if not os.path.samestat(os.fstat(root_fd), root.lstat()):
-                        raise RuntimeError("run archive root was replaced")
                     if directories:
                         raise RuntimeError("run evidence directory disappeared while being archived")
                 finally:

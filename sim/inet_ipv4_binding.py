@@ -14,9 +14,8 @@ from collections.abc import Mapping
 from typing import Any
 
 from .domain import DocumentError
-from .inet_igmp_binding import memberships
 from .physical_bindings import resolve_port
-from .inet_wlan_interface_binding import ADHOC_HOST, MANET_ROUTER, INFRASTRUCTURE_STATION, resolve_wlan_interface
+from .inet_wlan_interface_binding import ADHOC_HOST, INFRASTRUCTURE_STATION, resolve_wlan_interface
 # A data-only kind key avoids a protocol-adapter import cycle here.
 # Only executable @3 DHCP clients may reserve an unaddressed IPv4 port.
 RUNTIME_DHCP_CLIENT = "network.service.dhcp-client@3"
@@ -32,7 +31,7 @@ ETHERNET_NODE_TYPES = frozenset({
 })
 # WLAN is a distinct, version-verified *logical* interface family.
 # AdhocHost static-route support is NOT granted by an IP address proof.
-IPV4_NODE_TYPES = ETHERNET_NODE_TYPES | frozenset({ADHOC_HOST, MANET_ROUTER, INFRASTRUCTURE_STATION})
+IPV4_NODE_TYPES = ETHERNET_NODE_TYPES | frozenset({ADHOC_HOST, INFRASTRUCTURE_STATION})
 BINDING_ID = "inet-4.7.0-ipv4-network-configurator-v1"
 
 
@@ -154,7 +153,6 @@ def _render_ipv4_settings(
     inventory: Mapping[str, Any],
     *, config_module_path: str | None = None,
     dynamic_ports: list[dict[str, Any]] | None = None,
-    groups: tuple[tuple[str, str], ...] = (),
 ) -> list[dict[str, Any]]:
     """Render typed v3 IPv4 facts into the pinned INET configuration."""
     dynamic_ports = dynamic_ports or []
@@ -288,13 +286,6 @@ def _render_ipv4_settings(
     # authored <interface address=... netmask=...> facts; native v3 rejects
     # omitted IPv4-capable interfaces below, rather than filling gaps.
 
-    for port_id, group in groups:
-        port = ports[port_id]
-        ET.SubElement(root, "multicast-group", {
-            "hosts": "{{module:" + port["deviceId"] + "}}",
-            "interfaces": _interface_name(port, devices, inventory),
-            "address": group,
-        })
     xml = ET.tostring(root, encoding="unicode", short_empty_elements=True)
     emitted.append({
         "scope": "module", "moduleId": config_id, "path": "config",
@@ -405,7 +396,6 @@ def source_ipv4_ini_contract(
          if fact["kind"] + "@" + str(fact["kindVersion"]) == RUNTIME_DHCP_CLIENT),
         key=lambda item: item["id"],
     )
-    groups = memberships(document, inventory)
     if not addresses and not routes and not dynamic_facts:
         return _source_route_dump_settings(plan)
     elements = {item["id"]: item for item in document["elements"]}
@@ -526,16 +516,6 @@ def source_ipv4_ini_contract(
         if "metric" in fact["data"]:
             args["metric"] = str(fact["data"]["metric"])
         ET.SubElement(root, "route", args)
-    for port_id, group in groups:
-        interface = elements[port_id]
-        owner = interface["parentId"]
-        binding = {"deviceId": owner, "kind": "ethernet",
-                   "binding": interface["properties"]["binding"]}
-        ET.SubElement(root, "multicast-group", {
-            "hosts": "{{module:" + owner + "}}",
-            "interfaces": _interface_name(binding, devices, inventory),
-            "address": group,
-        })
     settings.append(EngineSetting(
         "module", "config", {"type": "xml", "value": ET.tostring(
             root, encoding="unicode", short_empty_elements=True)},
@@ -610,7 +590,6 @@ def project_v3_ipv4_to_ir(
     from dataclasses import replace
     from .engine_ir import EngineSetting
 
-    groups = memberships(document, inventory)
     if not ipv4_addresses and not static_routes and not dynamic_ids:
         return replace(plan, settings=plan.settings + _route_dump_observation_setting(plan))
 
@@ -628,7 +607,7 @@ def project_v3_ipv4_to_ir(
         {item["id"]: item for item in interfaces},
         [node.stable_fingerprint() for node in plan.nodes],
         [setting.stable_fingerprint() for setting in plan.settings],
-        inventory, config_module_path=config_module_path, groups=tuple(groups),
+        inventory, config_module_path=config_module_path,
         dynamic_ports=[
             interface for interface in interfaces
             if interface["id"] in dynamic_ids

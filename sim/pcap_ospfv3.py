@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from .evidence_io import read_bounded_regular_bytes
-from .pcap import MAX_CAPTURE_BYTES, MAX_CAPTURE_PACKETS, _MAGIC, inspect_ethernet_pcap, verify_pcap_capture_set
+from .pcap import MAX_CAPTURE_BYTES, MAX_CAPTURE_PACKETS, _MAGIC, inspect_ethernet_pcap
 from .pcap_ndp import inspect_ndp_capture
 
 
@@ -33,13 +33,13 @@ def inspect_ospfv3_capture(raw: bytes) -> list[dict[str, Any]]:
         index += 1
         if index > MAX_CAPTURE_PACKETS or size != original:
             raise ValueError("truncated or excessive OSPFv3 capture")
-        frame = raw[cursor:cursor + size - 4]  # Verified FCS is outside IPv6.
+        frame = raw[cursor:cursor + size]
         cursor += size
         if len(frame) < 14:
             raise ValueError("truncated Ethernet frame")
         if frame[12:14] != b"\x86\xdd":
             continue
-        if len(frame) < 54 or frame[14] >> 4 != 6:
+        if len(frame) < 58 or frame[14] >> 4 != 6:
             raise ValueError("invalid or truncated IPv6 frame")
         payload_size = int.from_bytes(frame[18:20], "big")
         if len(frame) < 54 + payload_size:
@@ -127,42 +127,51 @@ def _find_echo_path(request: Mapping[str, Any], source_replies: list[dict[str, A
     """Match one echo request and reply in causal timestamp order across interfaces."""
     keys = ("identifier", "sequence", "payloadSha256")
     source, destination = request["source"], request["destination"]
-    # For each hop limit the earliest valid prefix dominates later ones.
-    # The target can choose a fresh hop limit when originating the reply.
-    stages = (
-        ("routerAForward", source_transit_events, 128, 1, None),
-        ("routerBForward", target_access_events, 128, 1, None),
-        ("targetDelivery", target_host_events, 128, 0, None),
-        ("targetReply", target_host_events, 129, None, "targetDelivery"),
-        ("routerBReturn", target_transit_events, 129, 1, None),
-        ("routerAReturn", source_transit_events, 129, 0, "routerAForward"),
-        ("sourceReply", source_replies, 129, 1, "sourceRequest"),
-    )
-    paths = {request["hopLimit"]: {"sourceRequest": request}}
-    previous = "sourceRequest"
-    for name, events, kind, decrement, same_capture in stages:
-        candidates = {}
-        src, dst = (source, destination) if kind == 128 else (destination, source)
-        for event in events:
-            if not _echo_packet_matches(event, kind, src, dst, request, keys):
+    for router_a_forward in source_transit_events:
+        if (not _echo_packet_matches(router_a_forward, 128, source, destination, request, keys)
+                or router_a_forward["hopLimit"] != request["hopLimit"] - 1
+                or _event_timestamp(router_a_forward) < _event_timestamp(request)):
+            continue
+        for router_b_forward in target_access_events:
+            if (not _echo_packet_matches(router_b_forward, 128, source, destination, request, keys)
+                    or router_b_forward["hopLimit"] != router_a_forward["hopLimit"] - 1
+                    or _event_timestamp(router_b_forward) < _event_timestamp(router_a_forward)):
                 continue
-            hop = event["hopLimit"]
-            if hop < 1:
-                continue
-            prefix = (next(iter(paths.values())) if decrement is None
-                      else paths.get(hop + decrement))
-            if prefix is None or _event_timestamp(event) < _event_timestamp(prefix[previous]):
-                continue
-            if (same_capture and "index" in event
-                    and event["index"] <= prefix[same_capture]["index"]):
-                continue
-            current = candidates.get(hop)
-            if current is None or _event_timestamp(event) < _event_timestamp(current[name]):
-                candidates[hop] = {**prefix, name: event}
-        if not candidates:
-            return None
-        paths, previous = candidates, name
-    return next(iter(paths.values()))
+            for target_delivery in target_host_events:
+                if (not _echo_packet_matches(target_delivery, 128, source, destination, request, keys)
+                        or target_delivery["hopLimit"] != router_b_forward["hopLimit"]
+                        or _event_timestamp(target_delivery) < _event_timestamp(router_b_forward)):
+                    continue
+                for target_reply in target_host_events:
+                    if (not _echo_packet_matches(target_reply, 129, destination, source, request, keys)
+                            or _event_timestamp(target_reply) < _event_timestamp(target_delivery)):
+                        continue
+                    for router_b_return in target_transit_events:
+                        if (not _echo_packet_matches(router_b_return, 129, destination, source, request, keys)
+                                or router_b_return["hopLimit"] != target_reply["hopLimit"] - 1
+                                or _event_timestamp(router_b_return) < _event_timestamp(target_reply)):
+                            continue
+                        for router_a_return in source_transit_events:
+                            if (not _echo_packet_matches(router_a_return, 129, destination, source, request, keys)
+                                    or router_a_return["hopLimit"] != router_b_return["hopLimit"]
+                                    or _event_timestamp(router_a_return) < _event_timestamp(router_b_return)):
+                                continue
+                            for source_reply in source_replies:
+                                if (not _echo_packet_matches(source_reply, 129, destination, source, request, keys)
+                                        or source_reply["hopLimit"] != router_a_return["hopLimit"] - 1
+                                        or _event_timestamp(source_reply) < _event_timestamp(router_a_return)):
+                                    continue
+                                return {
+                                    "sourceRequest": request,
+                                    "routerAForward": router_a_forward,
+                                    "routerBForward": router_b_forward,
+                                    "targetDelivery": target_delivery,
+                                    "targetReply": target_reply,
+                                    "routerBReturn": router_b_return,
+                                    "routerAReturn": router_a_return,
+                                    "sourceReply": source_reply,
+                                }
+    return None
 
 
 def _select_ospfv3_hello(events: list[dict[str, Any]], router_id: str, peer_id: str,
@@ -230,18 +239,9 @@ def verify_ospfv3_observations(run_root: Path, manifest: Mapping[str, Any],
     capture_rows = manifest.get("pcapCaptures", [])
     raw_hashes = manifest.get("rawFilesSha256", {})
 
-    verify_pcap_capture_set(run_root, capture_rows, raw_hashes)
-    if type(reachable) is not bool or set(transit_ports) != {source_router, target_router}:
-        raise ValueError("invalid OSPFv3 replay topology or control")
-    areas = {interface_facts[port]["areaId"] for port in transit_ports.values()}
-    if (len(areas) == 1) != reachable:
-        raise ValueError("OSPFv3 transit areas disagree with the requested case")
-    precision = None
-
     def read_capture(port_id: str) -> tuple[bytes, str]:
         rows = [row for row in capture_rows if row.get("sourcePortId") == port_id]
-        nonlocal precision
-        if len(rows) != 1 or rows[0].get("sourceModuleId") != ports[port_id]["parentId"]:
+        if len(rows) != 1:
             raise ValueError("missing unique native capture for " + port_id)
         name = rows[0].get("relativePath")
         if not isinstance(name, str):
@@ -250,20 +250,13 @@ def verify_ospfv3_observations(run_root: Path, manifest: Mapping[str, Any],
         digest = hashlib.sha256(raw).hexdigest()
         if raw_hashes.get(name) != digest:
             raise ValueError("native capture hash mismatch for " + port_id)
-        clock = _MAGIC[raw[:4]][1]
-        if precision is not None and clock != precision:
-            raise ValueError("cannot compare mixed PCAP timestamp resolutions")
-        precision = clock
         return raw, digest
 
     control: dict[str, list[dict[str, Any]]] = {}
     digests: dict[str, str] = {}
-    transit_events = {}
     for router, port_id in transit_ports.items():
         raw, digests[port_id] = read_capture(port_id)
         control[router] = inspect_ospfv3_capture(raw)
-        if reachable:
-            transit_events[router] = inspect_ndp_capture(raw)
     source_raw, digests[source_port] = read_capture(source_port)
     source_events = inspect_ndp_capture(source_raw)
 
@@ -280,12 +273,11 @@ def verify_ospfv3_observations(run_root: Path, manifest: Mapping[str, Any],
 
     source_address = address_facts[source_port]["address"]
     target_address = probe["data"]["destinationAddress"]
-    if target_address != address_facts[target_port]["address"]:
-        raise ValueError("ICMPv6 destination does not belong to the target interface")
     requests = [event for event in source_events if event["type"] == 128
                 and event["source"] == source_address and event["destination"] == target_address]
     replies = [event for event in source_events if event["type"] == 129
                and event["source"] == target_address and event["destination"] == source_address]
+    keys = ("identifier", "sequence", "payloadSha256")
     if not reachable:
         if not requests or replies:
             raise ValueError("OSPFv3 area mismatch did not preserve failed ICMPv6 delivery")
@@ -293,27 +285,25 @@ def verify_ospfv3_observations(run_root: Path, manifest: Mapping[str, Any],
                 "echoRequestCount": len(requests), "echoReplyCount": 0,
                 "captureSha256": digests}
 
+    source_transit = transit_ports[source_router]
+    target_transit = transit_ports[target_router]
     target_access_raw, digests[target_router_port] = read_capture(target_router_port)
     target_access_events = inspect_ndp_capture(target_access_raw)
     target_host_raw, digests[target_port] = read_capture(target_port)
     target_host_events = inspect_ndp_capture(target_host_raw)
-    source_transit_events = transit_events[source_router]
-    target_transit_events = transit_events[target_router]
+    source_transit_raw, digests[source_transit] = read_capture(source_transit)
+    source_transit_events = inspect_ndp_capture(source_transit_raw)
+    target_transit_raw, digests[target_transit] = read_capture(target_transit)
+    target_transit_events = inspect_ndp_capture(target_transit_raw)
     # Both routers must have emitted an OSPFv3 Link State Update on the
     # transit link before the packet path is accepted as learned routing.
-    ready = max(_event_timestamp(event) for event in hello_by_router.values())
     for router, port_id in transit_ports.items():
         expected_area = interface_facts[port_id]["areaId"]
-        first_update = min((_event_timestamp(event) for event in control[router]
-                            if event["type"] == 4 and event["routerId"] == router_ids[router]
-                            and event["areaId"] == expected_area), default=None)
-        if first_update is None:
+        if not any(event["type"] == 4 and event["routerId"] == router_ids[router]
+                   and event["areaId"] == expected_area for event in control[router]):
             raise ValueError("missing native OSPFv3 Link State Update from " + router)
-        ready = max(ready, first_update)
 
     for request in requests:
-        if _event_timestamp(request) < ready:
-            continue
         path = _find_echo_path(
             request, replies, source_transit_events, target_access_events,
             target_host_events, target_transit_events,

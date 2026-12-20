@@ -11,7 +11,6 @@ from .engine_ir import EngineIR
 WIRELESS_NODES = frozenset({
     "inet.node.inet.WirelessHost",
     "inet.node.inet.AdhocHost",
-    "inet.node.inet.ManetRouter",
     "inet.node.wireless.AccessPoint",
 })
 SCALAR_MEDIUM = (

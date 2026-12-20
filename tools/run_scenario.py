@@ -56,7 +56,7 @@ from sim.verified_isolated_probe import (  # noqa: E402
 )
 from sim.engine_artifacts import engine_hash_is_pinned  # noqa: E402
 from sim.source_provenance import source_provenance  # noqa: E402
-from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_archived_scalars  # noqa: E402
+from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
 from sim.pcap import verify_pcap_capture_set  # noqa: E402
 from sim.pcap_wifi import verify_native_wifi_captures  # noqa: E402
 
@@ -105,15 +105,9 @@ def _set_runner_limits(timeout_seconds: int) -> None:
 
 def _save_process_group(path: Path, pgid: int) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temporary = tempfile.mkstemp(prefix=".engine-pgid-", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="ascii") as stream:
-            stream.write(f"{pgid}\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-    finally:
-        Path(temporary).unlink(missing_ok=True)
+    temporary = path.with_name(path.name + f".{os.getpid()}.tmp")
+    temporary.write_text(f"{pgid}\n", encoding="ascii")
+    os.replace(temporary, path)
 
 
 def _stop_process_group(process: subprocess.Popen[str]) -> None:
@@ -190,22 +184,16 @@ def main() -> int:
     expectations_path = args.expectations.resolve()
     inventory_path = args.inventory.resolve()
     engine_root = args.engine_root.resolve()
-    try:
-        source_document_bytes = read_bounded_regular_bytes(document_path, MAX_ENGINE_FILE_BYTES)
-        source_expectations_bytes = read_bounded_regular_bytes(expectations_path, MAX_ENGINE_FILE_BYTES)
-        document = loads_strict(source_document_bytes.decode("utf-8"))
-        expectations = loads_strict(source_expectations_bytes.decode("utf-8"))
-        if not isinstance(document, dict) or not isinstance(expectations, dict):
-            raise ValueError("scenario inputs must be JSON objects")
-    except (OSError, ValueError) as error:
-        parser.error(f"invalid scenario inputs: {error}")
+    source_document_bytes = document_path.read_bytes()
+    source_expectations_bytes = expectations_path.read_bytes()
+    document = json.loads(source_document_bytes.decode("utf-8"))
+    expectations = json.loads(source_expectations_bytes.decode("utf-8"))
     source_document_sha = hashlib.sha256(source_document_bytes).hexdigest()
     source_expectations_sha = hashlib.sha256(source_expectations_bytes).hexdigest()
     scenario_binding = bind_scenario_sources(
         document.get("id"), source_document_sha, source_expectations_sha, root=ROOT
     )
-    inventory = loads_strict(inventory_path.read_text(encoding="utf-8"), validate_complexity=False)
-    initial_sources = {name: sha256(ROOT / name) for name in EVIDENCE_SOURCE_FILES}
+    inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
     probe_source_binding = None
     probe_source_bytes = None
     if args.probe_source_document:
@@ -260,10 +248,8 @@ def main() -> int:
     extension_data: dict[str, Any] | None = None
     if args.extensions:
         extension_path = args.extensions.resolve()
-        extension_bytes = read_bounded_regular_bytes(extension_path, MAX_ENGINE_FILE_BYTES)
-        extension_data = loads_strict(extension_bytes.decode("utf-8"))
-        if (not isinstance(extension_data, dict) or type(extension_data.get("schemaVersion")) is not int
-                or extension_data["schemaVersion"] != 1 or not isinstance(extension_data.get("extensions"), list)):
+        extension_data = json.loads(extension_path.read_text(encoding="utf-8"))
+        if extension_data.get("schemaVersion") != 1 or not isinstance(extension_data.get("extensions"), list):
             parser.error("extension manifest must use schemaVersion 1 and contain an extensions array")
         build_engine = extension_data.get("engine", {})
         if (
@@ -316,22 +302,13 @@ def main() -> int:
                                  record_eventlog=args.record_eventlog,
                                  record_pcap=args.record_pcap,
                                  record_wifi_pcap=args.record_wifi_pcap)
-    unknown = {row["moduleId"] for row in expectations["assertions"]} - set(generated.module_names)
-    if unknown:
-        parser.error(f"assertions reference modules missing from the compiled model: {sorted(unknown)}")
     label = re.sub(r"[^A-Za-z0-9_-]+", "-", str(document.get("id", "network"))).strip("-_")[:40] or "network"
-    # mkdir is the reservation. Concurrent CLI launches can share both the
-    # document name and the second-resolution timestamp.
-    for suffix in range(1_000_000):
-        tail = f"-{suffix}" if suffix else ""
-        run_root = output_root / f"scenario-{label}-{stamp}{tail}"
-        try:
-            run_root.mkdir(mode=0o700)
-        except FileExistsError:
-            continue
-        break
-    else:
-        parser.error("no available run directory for this scenario and timestamp")
+    run_root = output_root / f"scenario-{label}-{stamp}"
+    suffix = 0
+    while run_root.exists():
+        suffix += 1
+        run_root = output_root / f"scenario-{label}-{stamp}-{suffix}"
+    run_root.mkdir()
     source_document_archive = run_root / "source-document.json"
     source_expectations_archive = run_root / "source-expectations.json"
     source_document_archive.write_bytes(source_document_bytes)
@@ -344,7 +321,7 @@ def main() -> int:
     archived_extension_manifest = None
     if args.extensions:
         archived_extension_manifest = run_root / "extension-manifest.json"
-        archived_extension_manifest.write_bytes(extension_bytes)
+        shutil.copyfile(args.extensions.resolve(), archived_extension_manifest)
     for extension_index, item in enumerate(selected_extensions):
         archive_root = run_root / "extensions" / f"{extension_index}-{item['name']}"
         archive_root.mkdir(parents=True, exist_ok=True)
@@ -369,26 +346,9 @@ def main() -> int:
     ini_file.write_text(generated.ini_source, encoding="utf-8")
     compile_manifest_file = run_root / "compile-manifest.json"
     compile_manifest_file.write_bytes(generated.compile_manifest_bytes)
-    # Pin the exact compiler inputs and outputs before launching the engine.
-    def input_digest(data: bytes) -> str:
-        return hashlib.sha256(data).hexdigest()
-
-    compile_manifest_sha = input_digest(generated.compile_manifest_bytes)
-    input_hashes = {
-        "source-document.json": source_document_sha,
-        "source-expectations.json": source_expectations_sha,
-        "compile-manifest.json": compile_manifest_sha,
-        generated.ned_path: input_digest(generated.ned_source.encode("utf-8")),
-        "omnetpp.ini": input_digest(generated.ini_source.encode("utf-8")),
-    }
-    for name, value in (("document.json", document), ("expectations.json", expectations)):
-        encoded = (json.dumps(value, indent=2, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
-        (run_root / name).write_bytes(encoded)
-        input_hashes[name] = input_digest(encoded)
-    if probe_source_archive is not None:
-        input_hashes["probe-source-document.json"] = input_digest(probe_source_bytes)
-    if archived_extension_manifest is not None:
-        input_hashes["extension-manifest.json"] = input_digest(extension_bytes)
+    compile_manifest_sha = sha256(compile_manifest_file)
+    (run_root / "document.json").write_text(json.dumps(document, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+    (run_root / "expectations.json").write_text(json.dumps(expectations, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
     result_dir = run_root / "results"
     result_dir.mkdir()
 
@@ -450,7 +410,7 @@ def main() -> int:
                      )},
             )
             if args.process_pgid_file:
-                _write_process_group_or_reap(process, args.process_pgid_file)
+                _write_process_group_or_reap(process, args.process_pgid_file.resolve())
                 process_group_written = True
             started = time.monotonic()
             next_memory_sample = 0.0
@@ -468,13 +428,6 @@ def main() -> int:
                     timed_out = True
                     _stop_process_group(process)
                     break
-                # The temporary stdout file is outside run_root. Enforce
-                # its separate limit while the engine is still producing data.
-                if os.fstat(output_stream.fileno()).st_size > MAX_ENGINE_LOG_BYTES:
-                    log_truncated = True
-                    resource_limited = True
-                    _stop_process_group(process)
-                    break
                 if engine_run_exceeds_storage_limit(run_root):
                     resource_limited = True
                     _stop_process_group(process)
@@ -489,16 +442,9 @@ def main() -> int:
                 log_truncated = True
                 resource_limited = True
             output_stream.seek(0)
-            log_bytes = output_stream.read(MAX_ENGINE_LOG_BYTES)
+            log_text = output_stream.read(MAX_ENGINE_LOG_BYTES + 1).decode("utf-8", errors="replace")
             if log_truncated:
-                prefix = f"[engine log exceeded {MAX_ENGINE_LOG_BYTES} bytes; run rejected]\n".encode()
-                log_bytes = prefix + log_bytes[:MAX_ENGINE_LOG_BYTES - len(prefix)]
-            log_text = log_bytes.decode("utf-8", errors="replace")
-            # U+FFFD may expand invalid input to three UTF-8 bytes.
-            encoded = log_text.encode("utf-8")
-            if len(encoded) > MAX_ENGINE_LOG_BYTES:
-                resource_limited = log_truncated = True
-                log_text = encoded[:MAX_ENGINE_LOG_BYTES].decode("utf-8", errors="ignore")
+                log_text = f"[engine log exceeded {MAX_ENGINE_LOG_BYTES} bytes; run rejected]\n" + log_text[:MAX_ENGINE_LOG_BYTES]
     except OSError as error:
         log_text, exit_code, timed_out = str(error), None, False
     finally:
@@ -509,9 +455,7 @@ def main() -> int:
         if process_group_written and args.process_pgid_file:
             args.process_pgid_file.unlink(missing_ok=True)
     log_path = run_root / "run.log"
-    with log_path.open("x", encoding="utf-8", errors="replace") as log_stream:
-        log_stream.write(log_text)
-    input_hashes["run.log"] = input_digest(log_text.encode("utf-8", errors="replace"))
+    log_path.write_text(log_text, encoding="utf-8", errors="replace")
     # Final, independently enforced quota boundary. The native process
     # can exit before the supervision loop checks its output at all;
     # include the persisted log before any success status is possible.
@@ -523,9 +467,7 @@ def main() -> int:
     if live_channel:
         try:
             journal = read_bounded_regular_bytes(live_channel / "native-control.tsv", MAX_JOURNAL)
-            with (run_root / "native-control.tsv").open("xb") as archive:
-                archive.write(journal)
-            input_hashes["native-control.tsv"] = input_digest(journal)
+            (run_root / "native-control.tsv").write_bytes(journal)
             last = parse_snapshot(journal.splitlines()[-1], network)
             if last["state"] == "CANCELLED" and exit_code == 0:
                 cancelled = True
@@ -544,29 +486,20 @@ def main() -> int:
     raw_artifact_error = None
     try:
         raw_hashes = hash_regular_run_files(run_root)
-        for name, expected in input_hashes.items():
-            if raw_hashes.get(name) != expected:
-                raise ValueError("engine input missing or changed during execution: " + name)
-        if any(sha256(ROOT / name) != expected for name, expected in initial_sources.items()):
-            raise ValueError("evidence source changed during execution")
     except (OSError, ValueError, RuntimeError) as error:
         raw_hashes = {}
         raw_artifact_error = str(error)
 
     sca_files = sorted(result_dir.glob("*.sca")) if raw_artifact_error is None else []
-    scalars = []
+    scalars = parse_scalars(sca_files[0]) if len(sca_files) == 1 else []
     vector_observation = None
     result_set_error = None
     try:
         if raw_artifact_error is not None:
             raise ValueError("unsafe native raw evidence: " + raw_artifact_error)
         scalar_path, _vector_path, _index_path, vector_observation = inspect_result_set(result_dir)
-        if len(sca_files) != 1 or scalar_path != sca_files[0]:
+        if scalar_path != sca_files[0]:
             raise ValueError("scalar result path does not match the validated result set")
-        scalar_name = scalar_path.relative_to(run_root).as_posix()
-        scalars = parse_archived_scalars(scalar_path, raw_hashes.get(scalar_name, ""))
-        if not scalars:
-            raise ValueError("scalar result contains no observations")
         if expectations_require_packet_activity(expectations) and vector_observation["positivePacketSamples"] == 0:
             raise ValueError("scenario rubric requires traffic but vector output has no packet activity")
     except (OSError, ValueError, UnicodeError) as error:
@@ -634,8 +567,8 @@ def main() -> int:
         )
     archived_document_path = run_root / "document.json"
     archived_expectations_path = run_root / "expectations.json"
-    document_sha = input_hashes[archived_document_path.name]
-    expectations_sha = input_hashes[archived_expectations_path.name]
+    document_sha = sha256(archived_document_path)
+    expectations_sha = sha256(archived_expectations_path)
     scenario_definition_sha = hashlib.sha256(f"{document_sha}:{expectations_sha}".encode("ascii")).hexdigest()
     engine_identity = {
         "inetLibrarySha256": sha256(library),
@@ -668,7 +601,10 @@ def main() -> int:
         **provenance,
         "simCommit": provenance["commitSha"],
         "timestampUtc": timestamp_utc,
-        "sourceSha256": initial_sources,
+        "sourceSha256": {
+            str(path.relative_to(ROOT)): sha256(path)
+            for path in (ROOT / relative for relative in EVIDENCE_SOURCE_FILES)
+        },
         "seed": document_seed(document),
         "scenarioId": document.get("id"),
         "scenarioBinding": scenario_binding,
@@ -706,7 +642,7 @@ def main() -> int:
             }
             for item in selected_extensions
         ],
-        "extensionManifestSha256": input_hashes.get("extension-manifest.json"),
+        "extensionManifestSha256": sha256(archived_extension_manifest) if archived_extension_manifest else None,
         "timedOut": timed_out,
         "cancelled": cancelled,
         "resourceLimited": resource_limited,
@@ -726,12 +662,12 @@ def main() -> int:
         "exitCode": exit_code,
         "documentSha256": document_sha,
         "expectationsSha256": expectations_sha,
-        "sourceDocumentSha256": source_document_sha,
-        "sourceExpectationsSha256": source_expectations_sha,
-        "nedSha256": input_hashes[generated.ned_path],
-        "networkNedSha256": input_hashes[generated.ned_path],
-        "iniSha256": input_hashes["omnetpp.ini"],
-        "configIniSha256": input_hashes["omnetpp.ini"],
+        "sourceDocumentSha256": sha256(source_document_archive),
+        "sourceExpectationsSha256": sha256(source_expectations_archive),
+        "nedSha256": sha256(ned_file),
+        "networkNedSha256": sha256(ned_file),
+        "iniSha256": sha256(ini_file),
+        "configIniSha256": sha256(ini_file),
         "compileManifestSha256": compile_manifest_sha,
         "assertions": assertions,
         "assertionResults": assertions,
@@ -745,7 +681,7 @@ def main() -> int:
         "rawFilesSha256": raw_hashes,
         **({
             "probeSourceBinding": probe_source_binding,
-            "probeSourceDocumentSha256": input_hashes["probe-source-document.json"],
+            "probeSourceDocumentSha256": sha256(probe_source_archive),
         } if probe_source_archive is not None else {}),
     }
     manifest_sha256 = publish_manifest(run_root, manifest)

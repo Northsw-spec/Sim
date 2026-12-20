@@ -30,17 +30,6 @@ from .runner_protocol import RUN_STATUSES, MAX_CONTROL_BYTES
 PROCESS_RUN_ROOT_ENV = "SIM_PROCESS_OWNER_RUN_ROOT"
 
 
-def _proc_bytes(directory: int, name: str, limit: int) -> bytes:
-    # procfs reports st_size=0 for live cmdline and environ streams. Pin
-    # their PID directory, then bound the actual read instead of using stat.
-    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=directory)
-    with os.fdopen(fd, "rb") as stream:
-        data = stream.read(limit + 1)
-    if len(data) > limit:
-        raise ValueError("process identity exceeds its read limit")
-    return data
-
-
 def now_utc() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -81,9 +70,6 @@ class RunLifecycleMixin:
     def _update_run(self, run_id: str, **updates: Any) -> dict[str, Any]:
         with self.lock:
             run = self.runs[run_id]
-            if (run.get("status") in self.TERMINAL_RUN_STATUSES
-                    and updates.get("status") in self.ACTIVE_RUN_STATUSES):
-                raise InterruptedError("run already terminated during shutdown")
             candidate = {**run, **updates, "updatedAt": now_utc()}
             self._persist_run(candidate)
             run.clear()
@@ -157,7 +143,7 @@ class RunLifecycleMixin:
         run-root token injected by this application's Popen call. A missing
         or inaccessible /proc environment fails closed.
         """
-        if type(pgid) is not int or not 1 < pgid <= 2**31 - 1 or pgid == os.getpgrp():
+        if type(pgid) is not int or pgid <= 1:
             return False
         proc_root = Path("/proc")
         if not proc_root.is_dir():
@@ -169,20 +155,16 @@ class RunLifecycleMixin:
             if not entry.name.isdigit():
                 continue
             try:
-                pid = int(entry.name)
-                directory = os.open(entry, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-                try:
-                    if os.getpgid(pid) != pgid or os.getsid(pid) != pgid:
-                        continue
-                    command = _proc_bytes(directory, "cmdline", 64 * 1024)
-                    if not any(marker in command for marker in markers):
-                        continue
-                    environ = _proc_bytes(directory, "environ", 128 * 1024)
-                    if (expected in environ.split(b"\x00") and os.getpgid(pid) == pgid
-                            and os.path.samestat(os.fstat(directory), entry.stat())):
-                        return True
-                finally:
-                    os.close(directory)
+                stat_text = (entry / "stat").read_text(encoding="ascii")
+                fields = stat_text[stat_text.rfind(")") + 1:].split()
+                if len(fields) < 3 or int(fields[2]) != pgid:
+                    continue
+                command = read_bounded_regular_bytes(entry / "cmdline", 64 * 1024)
+                if not any(marker in command for marker in markers):
+                    continue
+                environ = read_bounded_regular_bytes(entry / "environ", 128 * 1024)
+                if expected in environ.split(b"\x00"):
+                    return True
             except (OSError, ValueError, UnicodeError, RuntimeError):
                 continue
         return False
@@ -270,10 +252,10 @@ class RunLifecycleMixin:
     _terminate_group_id = staticmethod(terminate_group_id)
 
     def shutdown(self, grace: float = 4.0) -> None:
+        if self._shutting_down.is_set():
+            return
+        self._shutting_down.set()
         with self.lock:
-            if self._shutting_down.is_set():
-                return
-            self._shutting_down.set()
             active = [dict(run) for run in self.runs.values() if run.get("status") in self.ACTIVE_RUN_STATUSES]
             workers = list(self.workers.values())
         for run in active:
@@ -283,8 +265,7 @@ class RunLifecycleMixin:
             except OSError:
                 pass
             process = run.get("process")
-            if (isinstance(process, subprocess.Popen) and run.get("processKind") == "preparation"
-                    and process.poll() is None):
+            if isinstance(process, subprocess.Popen) and run.get("processKind") == "preparation":
                 self._terminate_process_group(process, grace=1.0)
         deadline = time.monotonic() + grace
         for worker in workers:
@@ -292,24 +273,15 @@ class RunLifecycleMixin:
                 worker.join(max(0.0, deadline - time.monotonic()))
         for run in active:
             run_root = Path(run["runDirectory"])
-            # The worker may have switched from preparation to the runner
-            # while we waited. Never signal a process from the stale snapshot.
-            with self.lock:
-                process = self.runs.get(run["id"], {}).get("process")
+            process = run.get("process")
             if isinstance(process, subprocess.Popen) and process.poll() is None:
                 self._terminate_process_group(process, grace=1.0)
             self._terminate_recorded_engine_group(run_root, grace=1.0)
             with self.lock:
                 current = self.runs.get(run["id"])
                 if current and current.get("status") in self.ACTIVE_RUN_STATUSES:
-                    current.update(status="INTERRUPTED", finishedAt=now_utc(), updatedAt=now_utc(),
-                                   error="service shutdown stopped the active run",
-                                   process=None, processKind=None, processGroupId=None)
-                    try:
-                        self._persist_run(current)
-                    except (OSError, RuntimeError) as error:
-                        # Keep cleaning up other runs even on a full disk.
-                        current["error"] += f" (journal write failed: {error})"
+                    current.update({"status": "INTERRUPTED", "finishedAt": now_utc(), "error": "service shutdown stopped the active run", "process": None})
+                    self._persist_run(current)
 
     def get_run(self, run_id: str) -> dict[str, Any]:
         if not ID_RE.fullmatch(run_id):
@@ -336,7 +308,6 @@ class RunLifecycleMixin:
             process = run.get("process")
             process_kind = run.get("processKind")
             self._persist_run(run)
-        if (isinstance(process, subprocess.Popen) and process_kind in {None, "preparation"}
-                and process.poll() is None):
+        if isinstance(process, subprocess.Popen) and process_kind in {None, "preparation"}:
             self._terminate_process_group(process, grace=1.0)
         return self.get_run(run_id)

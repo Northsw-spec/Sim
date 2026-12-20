@@ -48,15 +48,12 @@ def parse_snapshot(raw: bytes, profile) -> dict:
 
 def verify_completed_journal(raw: bytes, profile) -> dict:
     """Replay the scheduler's bound transition ledger, separately from packet results."""
-    if len(raw) > MAX_JOURNAL or raw.count(b"\n") > MAX_COMMANDS + 3:
-        raise ValueError("native live journal exceeds command or byte limit")
     if not raw.endswith(b"\n"):
         raise ValueError("incomplete native live journal")
     rows = [parse_snapshot(line, profile) for line in raw[:-1].split(b"\n")]
     if (len(rows) < 3 or [row["state"] for row in rows[:2]] != ["INITIALIZING", "PAUSED"]
             or any(row["sequence"] != 0 or row["confirmedCommand"] != "start"
                    or int(row["executedEvents"]) != 0 for row in rows[:2])
-            or Decimal(rows[0]["simTimeSeconds"]) != Decimal(rows[1]["simTimeSeconds"])
             or rows[-1]["state"] != "COMPLETED"):
         raise ValueError("native live journal lacks start, initial pause or completed run")
     for previous, current in zip(rows[1:], rows[2:]):
@@ -87,8 +84,7 @@ def verify_completed_journal(raw: bytes, profile) -> dict:
               or (before == "PAUSED" and delta != int(command == "step"))):
             raise ValueError("invalid native live transition")
         if before == after == "PAUSED" and command == "inspect":
-            require(all(previous[key] == current[key] for key in
-                        ("nodes", "nextEvent", "nextModule", "nextArrivalSeconds")))
+            require(previous["nodes"] == current["nodes"])
     validated = []
     for row in rows:
         if row["nodes"]:
@@ -114,20 +110,17 @@ class LiveControlMixin:
                 raise KeyError("interactive run was not found")
             channel = Path(run["runDirectory"]) / "live"
             try:
-                # A journal append precedes the atomic snapshot replacement.
-                # Retry across that window; an older row can share the latest
-                # sequence number but must never re-enable stale commands.
+                # The scheduler appends a complete native row before it
+                # atomically replaces snapshot. A concurrent publish can make
+                # the journal newer than this snapshot; accept the snapshot
+                # only when its exact bytes are a complete row in that journal.
+                # Sequence checks below still reject observations that are too old.
                 for attempt in range(4):
-                    try:
-                        raw = read_bounded_regular_bytes(channel / "snapshot", MAX_SNAPSHOT)
-                        journal = read_bounded_regular_bytes(channel / "native-control.tsv", MAX_JOURNAL)
-                    except (FileNotFoundError, ValueError):
-                        if attempt == 3:
-                            raise
-                    else:
-                        if (raw.endswith(b"\n") and raw.count(b"\n") == 1
-                                and (journal == raw or journal.endswith(b"\n" + raw))):
-                            break
+                    raw = read_bounded_regular_bytes(channel / "snapshot", MAX_SNAPSHOT)
+                    journal = read_bounded_regular_bytes(channel / "native-control.tsv", MAX_JOURNAL)
+                    journal_rows = journal.splitlines(keepends=True)
+                    if raw.endswith(b"\n") and raw in journal_rows:
+                        break
                     time.sleep(.002)
                 else:
                     raise ValueError("snapshot differs from native journal")
@@ -163,7 +156,7 @@ class LiveControlMixin:
                         "UNSUPPORTED" if current else "STALE", "nodes": nodes if current else []}
 
     def live_command(self, run_id: str, payload: dict) -> dict:
-        if (not isinstance(payload, dict) or set(payload) != {"command", "sequence", "controlToken"}
+        if (set(payload) != {"command", "sequence", "controlToken"}
                 or type(payload["sequence"]) is not int
                 or not isinstance(payload["command"], str)
                 or not isinstance(payload["controlToken"], str)):

@@ -566,10 +566,11 @@ function bind(){
     notice("ELK-förhandsvisningen avbröts. Nätverket ändrades inte.");
   });
   click("new-project",async()=>{
-    if(state.dirty&&state.view?.nodes.length&&
+    if(state.dirty&&
         !window.confirm("Kasta osparade ändringar?"))return;
-    projects.invalidatePendingLoads();
+    const ticket=projects.beginReplacement();
     const verified=await validateSource(emptyDocument(),{positions:{},zoom:1});
+    projects.ensureReplacement(ticket);
     setSource(verified,"Nytt Sim-nätverk",{saved:false});
   });
   click("empty-add",addNode);click("add-node",addNode);click("add-zone",addZone);
@@ -618,7 +619,7 @@ function bind(){
     getDocument:()=>state.document,
     getEpoch:()=>state.epoch,
     makeEmptyDocument:emptyDocument,
-    confirmReplace:()=>!state.view?.nodes.length || !state.dirty ||
+    confirmReplace:()=>!state.dirty ||
       window.confirm("Ersätta nuvarande arbetsyta med granskad källdokumentation? "+
         "Spara först om du vill behålla nuvarande osparade ändringar."),
     notify:details,

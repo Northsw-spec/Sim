@@ -136,7 +136,8 @@ def _check_field_schema(definition: Any, path: str, depth: int = 0) -> None:
                          ("minProperties", "maxProperties")):
         if lower in definition or upper in definition:
             low, high = definition.get(lower, 0), definition.get(upper, 2**31 - 1)
-            if type(low) is not int or type(high) is not int or low < 0 or high < low:
+            if (type(low) is not int or type(high) is not int
+                    or (lower != "minimum" and low < 0) or high < low):
                 _error("INVALID_FACT_CATALOGUE", "invalid schema numeric bound", path)
     if kind == "array" and "items" in definition:
         _check_field_schema(definition["items"], path + ".items", depth + 1)

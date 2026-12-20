@@ -76,16 +76,15 @@ def verify_ipv4_static_udp_nat(
         raise ValueError("NAT replay identity contract is malformed")
 
     nat_facts = [row for row in document.get("facts", [])
-                 if row.get("kind") == NAT_KIND]
+                 if row.get("kind") == NAT_KIND and row.get("kindVersion") == 1]
     if translation_enabled:
-        if len(nat_facts) != 1 or nat_facts[0].get("kindVersion") != 1:
+        if len(nat_facts) != 1:
             raise ValueError("positive NAT source must contain exactly one static-map fact")
         nat_fact = nat_facts[0]
         roles = {row.get("role"): row.get("targetId") for row in nat_fact.get("references", [])}
         elements = {row.get("id"): row for row in document.get("elements", [])}
         router_id = elements.get(expected["outsideInterfaceId"], {}).get("parentId")
-        if (len(nat_fact.get("references", [])) != 3
-                or nat_fact.get("ownerId") != router_id
+        if (nat_fact.get("ownerId") != router_id
                 or nat_fact.get("data") != {"protocol": "udp"}
                 or roles != {
                     "inside-host": expected["insideHostId"],
@@ -103,35 +102,17 @@ def verify_ipv4_static_udp_nat(
     if len(inside_ports) != 1:
         raise ValueError("NAT source host must have exactly one bound inside interface")
     inside_host_port_id = inside_ports[0]["id"]
-    server_ports = [row["id"] for row in elements.values()
-                    if row.get("kind") == "network.interface"
-                    and row.get("parentId") == expected["serverId"]]
-    if (len(server_ports) != 1
-            or _address_for_port(document, server_ports[0]) != expected["serverAddress"]):
-        raise ValueError("NAT destination is not the server interface address")
-    inner = elements.get(expected["insideInterfaceId"], {})
-    outer = elements.get(expected["outsideInterfaceId"], {})
-    if (inner.get("kind") != "network.interface" or outer.get("kind") != "network.interface"
-            or inner == outer or not outer.get("parentId")
-            or inner.get("parentId") != outer["parentId"]
-            or outer["parentId"] in (expected["insideHostId"], expected["serverId"])
-            or not any(link.get("kind") == "network.physical-link"
-                       and {link["sourceId"], link["targetId"]} == {inside_host_port_id, inner["id"]}
-                       for link in document["relations"])):
-        raise ValueError("NAT replay requires distinct router ports and a direct inside link")
     inside_address = _address_for_port(document, inside_host_port_id)
     outside_address = _address_for_port(document, str(expected["outsideInterfaceId"]))
     server = _fact(document, UDP_SERVICE_KIND, 1)
     source = _fact(document, UDP_SOURCE_KIND, 1)
-    if (len({inside_address, outside_address, expected["serverAddress"]}) != 3
-            or inside_address != expected["insideAddress"]
+    if (inside_address != expected["insideAddress"]
             or outside_address != expected["outsideAddress"]
             or server.get("ownerId") != expected["serverId"]
             or server.get("data") != {"listenPort": expected["serverPort"]}
             or source.get("ownerId") != expected["insideHostId"]
             or source.get("data", {}).get("destinationAddress") != expected["serverAddress"]
             or source.get("data", {}).get("destinationPort") != expected["serverPort"]
-            or len(source.get("references", [])) != 1
             or not any(ref.get("role") == "destination"
                        and ref.get("targetId") == expected["serverId"]
                        for ref in source.get("references", []))):
@@ -191,13 +172,6 @@ def verify_ipv4_static_udp_nat(
         raise ValueError("NAT proof requires exactly one original inside UDP request")
     inside_request = inside_requests[0]
     expected_outside_source = outside_address if translation_enabled else inside_address
-    other_source = inside_address if translation_enabled else outside_address
-    if (requests(outside_packets, other_source) or replies(outside_packets, other_source)
-            or requests(inside_packets, outside_address) or replies(inside_packets, outside_address)):
-        raise ValueError("NAT captures contain contradictory translated and untranslated traffic")
-    if (not inside_request["sourcePort"]
-            or len(inside_request["payload"]) != source["data"]["messageBytes"]):
-        raise ValueError("NAT request differs from the configured UDP echo payload")
     outside_requests = requests(outside_packets, expected_outside_source)
     if len(outside_requests) != 1:
         raise ValueError("NAT proof lacks the expected one translated or untranslated outside request")

@@ -14,11 +14,11 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
-from .sca import is_packet_vector_signal, MAX_VEC_LINE_LENGTH, MAX_VECTOR_RECORDS
+from .sca import is_packet_vector_signal, MAX_VEC_LINE_LENGTH
 
 MAX_TIMELINE_VECTOR_BYTES = 16 * 1024 * 1024
 MAX_VISIBLE_SAMPLES = 250
-_MAX_VECTOR_DEFINITIONS = MAX_VECTOR_RECORDS
+_MAX_VECTOR_DEFINITIONS = 20_000
 _VECTOR_RE = re.compile(r"^[0-9]+$")
 
 
@@ -93,19 +93,14 @@ def observed_packet_vectors(vector_file: Path | bytes) -> dict[str, Any]:
                 raise ValueError("packet vector event number is malformed")
             observed_count += 1
             event_number = int(event) if event is not None else None
-            # Unary minus applies the ambient Decimal context and can
-            # round distinct timestamps into ties. copy_negate is exact.
-            order = (timestamp.copy_negate(), -(event_number if event_number is not None else -1),
-                     -index, -line_number)
-            if len(earliest) == MAX_VISIBLE_SAMPLES and order <= earliest[0][:4]:
-                continue
             datum = {
                 "engineModule": module[:300], "signal": signal[:300],
                 "vectorId": index, "eventNumber": event_number,
                 "simTimeSeconds": str(timestamp), "rawValue": str(magnitude),
                 "sourceLine": line_number,
             }
-            key = (*order, datum)
+            key = (-timestamp, -(event_number if event_number is not None else -1),
+                   -index, -line_number, datum)
             if len(earliest) < MAX_VISIBLE_SAMPLES:
                 heapq.heappush(earliest, key)
             elif key > earliest[0]:

@@ -103,3 +103,16 @@ assert.ok(requests.some(item=>item.path==="/api/projects"),
 assert.ok(savedProjects.options.some(option=>option.value==="saved-race-test"),
   "the newly saved project should appear in the project selector");
 console.log("PASS: saved-project waits for imported auto-layout and refreshes the project list");
+
+const replacement=projects.beginReplacement();
+state.layout.positions.nodeA.x++;
+assert.throws(()=>projects.ensureReplacement(replacement),/Arbetsytan ändrades/,
+  "an asynchronous open or new-project operation must preserve newer layout edits");
+const nextReplacement=projects.beginReplacement();
+projects.beginReplacement();
+assert.throws(()=>projects.ensureReplacement(nextReplacement),/Arbetsytan ändrades/,
+  "a later replacement must invalidate an earlier one");
+state.busy=true;
+assert.throws(()=>projects.beginReplacement(),/operation pågår/);
+state.busy=false;
+console.log("PASS: project replacement preserves concurrent workspace changes");

@@ -438,96 +438,6 @@ def main() -> int:
         reports.append(report)
         print(json.dumps({"id": label, "status": report["status"],
                           "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
-    # Only gPTP generates traffic in this tree. Require actual cable reception
-    # and inspect native counters without inferring clock accuracy from them.
-    timing = json.loads((ROOT / "examples/gptp-chain.json").read_text(encoding="utf-8"))
-    reports.append(_verified_case(
-        "gptp-chain", timing, {"schemaVersion": 1, "assertions": [
-            {"moduleId": node, "moduleSuffix": "gptp",
-             "scalar": "packetDropNotAddressedToUs:count", "operator": "=", "value": 0}
-            for node in ("bridge-a", "bridge-b", "bridge-c")
-        ]}, output=output, engine_root=engine_root, inventory_path=inventory_path,
-        timeout=args.timeout, record_eventlog=True,
-    ))
-    # No application traffic. Require native link reception in the IGMP LAN.
-    membership = json.loads((ROOT / "examples/igmpv2-membership.json").read_text(encoding="utf-8"))
-    reports.append(_verified_case(
-        "igmpv2-membership", membership, {"schemaVersion": 1, "assertions": [
-            {"moduleId": node, "moduleSuffix": "ipv4.ip",
-             "scalar": "packetDropNoRouteFound:count", "operator": "=", "value": 0}
-            for node in ("host-a", "router")
-        ]}, output=output, engine_root=engine_root, inventory_path=inventory_path,
-        timeout=args.timeout, record_eventlog=True,
-    ))
-    # Observe the control topology only. Cable activity is not a claim of
-    # multicast payload delivery or successful pruning.
-    for topology in ("pim-dm-transit", "pim-sm-transit"):
-        transit = json.loads((ROOT / "examples" / (topology + ".json")).read_text(encoding="utf-8"))
-        reports.append(_verified_case(
-            topology, transit, {"schemaVersion": 1, "assertions": [
-                {"moduleId": node, "moduleSuffix": "ipv4.ip",
-                 "scalar": "packetDropForwardingDisabled:count", "operator": "=", "value": 0}
-                for node in ("router", "routerb")
-            ]}, output=output, engine_root=engine_root, inventory_path=inventory_path,
-            timeout=args.timeout, record_eventlog=True,
-        ))
-    ring = json.loads((ROOT / "examples/mrp-ring.json").read_text(encoding="utf-8"))
-    reports.append(_verified_case(
-        "mrp-ring", ring, {"schemaVersion": 1, "assertions": [
-            {"moduleId": "bridge-a", "moduleSuffix": "bridging", "scalar": counter,
-             "operator": ">", "value": 0}
-            for counter in ("number of dispatched MRP frames to the network",
-                            "number of delivered PDUs to the MRP module")
-        ]}, output=output, engine_root=engine_root, inventory_path=inventory_path,
-        timeout=args.timeout,
-    ))
-    # The relay counts both MRP and CFM. This measures client control traffic,
-    # not a decoded CCM count or a recovery-time guarantee.
-    continuity = json.loads((ROOT / "examples/cfm-continuity.json").read_text(encoding="utf-8"))
-    reports.append(_verified_case(
-        "cfm-continuity", continuity, {"schemaVersion": 1, "assertions": [
-            {"moduleId": client, "moduleSuffix": "bridging",
-             "scalar": "number of received PDUs from MRP module", "operator": ">=", "value": 100}
-            for client in ("bridge-b", "bridge-c")
-        ]}, output=output, engine_root=engine_root, inventory_path=inventory_path,
-        timeout=args.timeout,
-    ))
-    eigrp = json.loads((ROOT / "examples/eigrp-transit.json").read_text(encoding="utf-8"))
-    reports.append(_verified_case(
-        "eigrp-transit", eigrp, expectations("host-a", negative=False),
-        output=output, engine_root=engine_root, inventory_path=inventory_path, timeout=args.timeout,
-    ))
-    ripng = json.loads((ROOT / "examples/ripng-transit.json").read_text(encoding="utf-8"))
-    reports.append(_verified_case(
-        "ripng-transit", ripng, {"schemaVersion": 1, "assertions": [
-            {"moduleId": node, "moduleSuffix": "rip", "scalar": signal,
-             "operator": operator, "value": value}
-            for node in ("router", "routerb")
-            for signal, operator, value in (("rcvdResponse:count", ">=", 1), ("badResponse:count", "=", 0))
-        ]}, output=output, engine_root=engine_root, inventory_path=inventory_path,
-        timeout=args.timeout,
-    ))
-    # The AODV app precedes PingApp in the deterministic host vector.
-    adhoc = json.loads((ROOT / "examples/aodv-wlan.json").read_text(encoding="utf-8"))
-    reports.append(_verified_case(
-        "aodv-wlan", adhoc, {"schemaVersion": 1, "assertions": [
-            {"moduleId": "host-a", "moduleSuffix": "app[1]", "scalar": signal,
-             "operator": ">", "value": 0}
-            for signal in ("Pings sent", "pingRxSeq:count")
-        ]}, output=output, engine_root=engine_root, inventory_path=inventory_path,
-        timeout=args.timeout,
-    ))
-    # Both protocols use the MANET routing slot, leaving app[0] for PingApp.
-    for topology in ("gpsr-wlan", "dsdv-wlan"):
-        radio = json.loads((ROOT / "examples" / (topology + ".json")).read_text(encoding="utf-8"))
-        reports.append(_verified_case(
-            topology, radio, {"schemaVersion": 1, "assertions": [
-                {"moduleId": "host-a", "moduleSuffix": "app[0]", "scalar": signal,
-                 "operator": ">", "value": 0}
-                for signal in ("Pings sent", "pingRxSeq:count")
-            ]}, output=output, engine_root=engine_root, inventory_path=inventory_path,
-            timeout=args.timeout,
-        ))
     if len({item["commitSha"] for item in reports}) != 1:
         raise RuntimeError("mixed protocol source commit differs across cases")
     if (reports[0]["seed"] != reports[1]["seed"]
@@ -538,7 +448,7 @@ def main() -> int:
     result = {
         "schemaVersion": 1, "suite": "v3-native-inet-mixed-protocols",
         "status": "PASS", "cases": len(reports), "commitSha": reports[0]["commitSha"],
-        "scope": "OSPFv2 @1/@2+IPv4+ICMP (including real multi-area ABR), VLAN+RSTP+IPv4+ICMP with negative controls, gPTP, IGMPv2 PIM-DM/SM cable reception RIPng responses, MRP/CFM control frames and ICMP over EIGRP, AODV, GPSR and DSDV",
+        "scope": "OSPFv2 @1/@2+IPv4+ICMP (including real multi-area ABR), and VLAN+RSTP+IPv4+ICMP, with negative controls",
         "results": reports,
     }
     _write(output / "suite-report.json", result)

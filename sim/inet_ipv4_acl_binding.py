@@ -57,7 +57,6 @@ def _source_profile(document, plan, inventory):
     if len(router_ports) != 2:
         _fail("UNSUPPORTED_ACL_TOPOLOGY", "ACL profile requires exactly two router interfaces")
     used = set()
-    used_gates = set()
 
     def endpoint(host):
         hp = [p for p in ports if p.get("parentId") == host]
@@ -85,9 +84,6 @@ def _source_profile(document, plan, inventory):
         def gate(p):
             b = p["properties"]["binding"]
             return p["parentId"], b["gate"], b["index"]
-        if gate(rp) in used_gates:
-            _fail("UNSUPPORTED_ACL_TOPOLOGY", "ACL router interfaces share a compiled Ethernet gate")
-        used_gates.add(gate(rp))
         if (len(compiled) != 1 or compiled[0].direction != "bidirectional"
                 or {(e.node_id, e.gate, e.index) for e in (compiled[0].source, compiled[0].target)}
                 != {gate(host_port), gate(rp)}):
@@ -104,8 +100,7 @@ def _source_profile(document, plan, inventory):
                 net = ipaddress.IPv4Network((str(addr), d["prefixLength"]), strict=False)
             except (KeyError, ValueError, TypeError) as error:
                 raise DocumentError("INVALID_FACT_VALUE", "invalid ACL interface address") from error
-            if (addr.is_multicast or addr.is_loopback or addr.is_reserved or addr.packed[0] == 0
-                    or str(addr) != d["address"] or type(d["prefixLength"]) is not int
+            if (str(addr) != d["address"] or type(d["prefixLength"]) is not int
                     or not 1 <= d["prefixLength"] <= 30 or addr in (net.network_address, net.broadcast_address)):
                 _fail("INVALID_FACT_VALUE", "ACL requires canonical usable IPv4 addresses")
             return addr, net
@@ -124,7 +119,7 @@ def _source_profile(document, plan, inventory):
         _fail("UNSUPPORTED_ACL_PROFILE", "ACL and NAT on the same router are outside this profile")
     # Raw overrides could change the stack, policy or hook ordering. Fail closed
     # for global/pattern settings as well as settings on this router.
-    protected = ("hasipsec", "spdconfig", "ipv4.typename", "nattable.config", "ipsec.typename")
+    protected = ("hasipsec", "spdconfig", "ipv4.typename", "ipv4.nattable.config")
     def conflicts(path):
         folded = path.casefold()
         return any(folded == p or folded.endswith("." + p) for p in protected)

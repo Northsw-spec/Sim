@@ -40,7 +40,7 @@ def now_utc() -> str:
 
 
 def _finite_number(value: Any) -> bool:
-    return type(value) is int or (type(value) is float and math.isfinite(value))
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def _document_device_ids(document: dict[str, Any]) -> set[str]:
@@ -336,20 +336,7 @@ class ProjectStoreMixin:
             self._project_from_bytes(staged, project_id)
 
             if backup_name is not None and old_raw is not None:
-                # A crash while writing directly to .bak leaves a partial
-                # rollback image that startup can mistake for the old project.
-                staged_backup = f".{project_id}.{secrets.token_hex(8)}.tmp"
-                try:
-                    self._write_at(directory_fd, staged_backup, old_raw)
-                    if self._read_project_bytes_at(directory_fd, staged_backup) != old_raw:
-                        raise OSError("staged project backup differs from the original")
-                    os.replace(staged_backup, backup_name,
-                               src_dir_fd=directory_fd, dst_dir_fd=directory_fd)
-                finally:
-                    try:
-                        os.unlink(staged_backup, dir_fd=directory_fd)
-                    except FileNotFoundError:
-                        pass
+                self._write_at(directory_fd, backup_name, old_raw)
                 # Make the rollback copy durable before replacing the old name.
                 os.fsync(directory_fd)
 
@@ -452,8 +439,8 @@ class ProjectStoreMixin:
         journal_name = f".{project_id}.txn"
         temporary_name = f".{project_id}.{secrets.token_hex(8)}.tmp"
         raw = (json.dumps(state, sort_keys=True, separators=(",", ":")) + "\n").encode("ascii")
+        self._write_at(directory_fd, temporary_name, raw)
         try:
-            self._write_at(directory_fd, temporary_name, raw)
             os.replace(
                 temporary_name, journal_name,
                 src_dir_fd=directory_fd, dst_dir_fd=directory_fd,
@@ -551,8 +538,6 @@ class ProjectStoreMixin:
                 old_raw = self._read_project_bytes_at(directory_fd, filename)
                 current = self._project_from_bytes(old_raw, project_id)
                 current_revision = current["document"]["revision"]
-                if "name" not in payload:
-                    name = current["name"]
                 # A Save advances one source document. The project file ID
                 # is a storage identity, not permission to replace its
                 # NetworkDocument with a different source document ID.
@@ -583,23 +568,12 @@ class ProjectStoreMixin:
                     raise RuntimeError("project layout changed on disk; reload it before saving")
 
                 if "viewLayout" not in payload:
-                    # Retain geometry for surviving objects. A removed device
-                    # or reconnected cable must not prevent a document-only save.
-                    devices = _document_device_ids(document)
-                    ports = {r["id"]: (r["sourceId"], r["targetId"]) for r in document.get("relations", [])}
-                    retained = dict(current_layout)
-                    retained["positions"] = {key: pos for key, pos in current_layout["positions"].items()
-                                             if key in devices}
-                    if "lockedPositions" in retained:
-                        retained["lockedPositions"] = [
-                            key for key in retained["lockedPositions"] if key in devices
-                        ]
-                    if "routes" in retained:
-                        retained["routes"] = {
-                            key: route for key, route in retained["routes"].items()
-                            if ports.get(key) == (route["sourcePortId"], route["targetPortId"])
-                        }
-                    layout = _project_layout(retained, devices, ports, document["id"])
+                    # An omitted view is not a request to discard existing
+                    # positions. Verify it against the proposed source graph.
+                    layout = _project_layout(
+                        current_layout, _document_device_ids(document),
+                        {r["id"]: (r["sourceId"], r["targetId"])
+                         for r in document.get("relations", [])}, document["id"])
                 # A nonzero saved layout revision must also be carried in
                 # the view payload itself. Otherwise a stale revision-zero
                 # view could be submitted with a fresh request guard.
@@ -767,8 +741,7 @@ class ProjectStoreMixin:
                     or set(parsed_journal) != {"version", "state", "hadPrevious"}
                     or type(parsed_journal.get("version")) is not int
                     or parsed_journal["version"] != 1
-                    or not isinstance(parsed_journal.get("state"), str)
-                    or parsed_journal["state"] not in {"prepared", "committed"}
+                    or parsed_journal.get("state") not in {"prepared", "committed"}
                     or type(parsed_journal.get("hadPrevious")) is not bool):
                 raise RuntimeError("interrupted project journal has an unsupported contract")
             journal = parsed_journal

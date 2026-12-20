@@ -19,6 +19,23 @@ INV = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf
 
 
 class RecursiveSchemaTests(unittest.TestCase):
+    def test_signed_integer_bounds_and_nonnegative_cardinalities(self):
+        from sim.fact_schema import _check_field_schema, _field
+        signed = {"type": "integer", "minimum": -60000, "maximum": 60000}
+        _check_field_schema(signed, "offset")
+        for value in (-60000, -1, 0, 60000):
+            _field(value, signed, "offset")
+        for value in (-60001, 60001, True):
+            with self.subTest(value=value), self.assertRaises(DocumentError):
+                _field(value, signed, "offset")
+        for schema in (
+            {"type": "array", "minItems": -1},
+            {"type": "object", "maxProperties": -1},
+            {"type": "integer", "minimum": 2, "maximum": 1},
+        ):
+            with self.subTest(schema=schema), self.assertRaises(DocumentError):
+                _check_field_schema(schema, "invalid")
+
     def test_existing_typed_engine_fixtures_remain_valid(self):
         for factory in (typed_ospf_document, typed_stp_document, typed_vlan_document):
             with self.subTest(factory=factory.__name__):

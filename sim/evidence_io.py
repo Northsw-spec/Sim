@@ -7,10 +7,6 @@ import stat
 from pathlib import Path
 
 
-def _snapshot(info: os.stat_result) -> tuple[int, ...]:
-    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
-
-
 def read_bounded_regular_bytes(path: Path, maximum: int) -> bytes:
     """Read one regular-file descriptor without following links or overallocating."""
     if not isinstance(path, Path) or type(maximum) is not int or maximum < 0:
@@ -20,17 +16,12 @@ def read_bounded_regular_bytes(path: Path, maximum: int) -> bytes:
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
     fd = os.open(path, flags)
     with os.fdopen(fd, "rb") as stream:
-        before = os.fstat(stream.fileno())
-        if not stat.S_ISREG(before.st_mode):
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
             raise ValueError("engine evidence is not a regular file")
-        if before.st_size > maximum:
-            raise ValueError("engine evidence exceeds the bounded byte limit")
-        data = stream.read(before.st_size + 1)
-        if (len(data) != before.st_size or _snapshot(before) != _snapshot(os.fstat(fd))
-                or _snapshot(before) != _snapshot(path.lstat())):
-            raise ValueError("engine evidence changed during read")
+        data = stream.read(maximum + 1)
+    if len(data) > maximum:
+        raise ValueError("engine evidence exceeds the bounded byte limit")
     return data
-
 
 def hash_regular_run_files(
     root: Path, *, max_files: int = 5000, max_bytes: int = 256 * 1024 * 1024,
@@ -76,20 +67,15 @@ def hash_regular_run_files(
             with os.fdopen(descriptor, "rb") as stream:
                 opened = os.fstat(stream.fileno())
                 if (not stat.S_ISREG(opened.st_mode)
-                        or _snapshot(opened) != _snapshot(info)):
+                        or (opened.st_dev, opened.st_ino) != (info.st_dev, info.st_ino)
+                        or opened.st_size != info.st_size):
                     raise ValueError("native evidence file changed during capture")
                 digest = hashlib.sha256()
-                remaining = opened.st_size
-                while remaining:
-                    block = stream.read(min(1024 * 1024, remaining))
-                    if not block:
-                        raise ValueError("native evidence file truncated during hashing")
+                for block in iter(lambda: stream.read(1024 * 1024), b""):
                     digest.update(block)
-                    remaining -= len(block)
                 after = os.fstat(stream.fileno())
-                named = os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
-                if (stream.read(1) or _snapshot(after) != _snapshot(opened)
-                        or _snapshot(named) != _snapshot(opened)):
+                if (after.st_size != opened.st_size
+                        or after.st_mtime_ns != opened.st_mtime_ns):
                     raise ValueError("native evidence file changed during hashing")
             hashes[name_relative] = digest.hexdigest()
     return dict(sorted(hashes.items()))

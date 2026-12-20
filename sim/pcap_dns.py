@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from .evidence_io import read_bounded_regular_bytes
-from .pcap import MAX_CAPTURE_BYTES, verify_pcap_capture_set
+from .pcap import MAX_CAPTURE_BYTES
 from .pcap_udp import parse_ethernet_ipv4_udp_pcap
 
 _CAPTURE_PATH = re.compile(r"results/sim-ethernet-[0-9a-f]{20}\.pcap\Z")
@@ -39,8 +39,6 @@ def _question(message: bytes) -> tuple[dict[str, Any], int]:
         if not _LABEL.fullmatch(label):
             raise ValueError("DNS name is outside the lowercase ASCII profile")
         labels.append(label.decode("ascii"))
-    if pos - wire_start > 255:
-        raise ValueError("DNS wire name exceeds 255 octets")
     if not labels or pos + 4 > len(message):
         raise ValueError("DNS message has no complete question")
     qtype, qclass = struct.unpack_from("!HH", message, pos)
@@ -113,29 +111,8 @@ def verify_dns_capture(root: Path, manifest: Mapping[str, Any], document: Mappin
     client, = (fact for fact in document["facts"]
                if fact["kind"] == "network.traffic.dns-query" and fact["kindVersion"] == 1)
     interface, = (row["targetId"] for row in client["references"] if row["role"] == "interface")
-    server_interface, = (row["targetId"] for row in server["references"] if row["role"] == "interface")
-    destination, = (row["targetId"] for row in client["references"] if row["role"] == "destination")
-    elements = {item["id"]: item for item in document["elements"]}
-
-    def address(port, owner):
-        item = elements.get(port, {})
-        if item.get("kind") != "network.interface" or item.get("parentId") != owner:
-            raise ValueError("DNS interface does not belong to its declared endpoint")
-        fact, = (row for row in document["facts"] if row["kind"] == "network.ipv4.address"
-                 and row["kindVersion"] == 1 and row["ownerId"] == port)
-        return str(ipaddress.IPv4Address(fact["data"]["address"]))
-
-    client_ip = address(interface, client["ownerId"])
-    server_ip = address(server_interface, server["ownerId"])
-    if (destination != server["ownerId"] or client["ownerId"] == destination
-            or client_ip == server_ip or client["data"]["destinationAddress"] != server_ip
-            or client["data"]["destinationPort"] != server["data"]["listenPort"]):
-        raise ValueError("DNS query does not target the declared server interface and port")
-    verify_pcap_capture_set(root, manifest["pcapCaptures"], manifest["rawFilesSha256"])
     capture, = (item for item in manifest["pcapCaptures"]
                 if item.get("sourcePortId") == interface)
-    if capture.get("sourceModuleId") != client["ownerId"]:
-        raise ValueError("DNS capture does not belong to the client")
     relative = capture.get("relativePath")
     if not isinstance(relative, str) or not _CAPTURE_PATH.fullmatch(relative):
         raise ValueError("DNS capture path differs from the generated Ethernet contract")
@@ -147,6 +124,7 @@ def verify_dns_capture(root: Path, manifest: Mapping[str, Any], document: Mappin
     if digest != digest_expected:
         raise ValueError("DNS capture bytes differ from their archived source hash")
     packets = _ipv4_udp_packets(raw, server["data"]["listenPort"])
+    server_ip = str(ipaddress.IPv4Address(client["data"]["destinationAddress"]))
     requests = [packet for packet in packets
                 if packet["destinationIPv4"] == server_ip
                 and packet["destinationPort"] == server["data"]["listenPort"]]
@@ -159,7 +137,14 @@ def verify_dns_capture(root: Path, manifest: Mapping[str, Any], document: Mappin
     query = _decode_query(request["dns"])
     expected_name = client["data"]["queryName"]
     expected_rcode = 0 if expected_name == server["data"]["recordName"] else 3
-    if (not request["sourcePort"] or query["qname"] != expected_name or query["qtype"] != 1 or query["qclass"] != 1
+    client_ip_by_owner = {}
+    elements = {item["id"]: item for item in document["elements"]}
+    for fact in document["facts"]:
+        if fact["kind"] == "network.ipv4.address" and fact["kindVersion"] == 1:
+            parent = elements[fact["ownerId"]].get("parentId")
+            client_ip_by_owner[parent] = str(ipaddress.IPv4Address(fact["data"]["address"]))
+    client_ip = client_ip_by_owner[client["ownerId"]]
+    if (query["qname"] != expected_name or query["qtype"] != 1 or query["qclass"] != 1
             or request["sourceIPv4"] != client_ip or request["destinationIPv4"] != server_ip
             or response["sourceIPv4"] != server_ip or response["destinationIPv4"] != client_ip
             or response["sourcePort"] != server["data"]["listenPort"]

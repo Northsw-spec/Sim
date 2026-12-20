@@ -198,10 +198,8 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
                 )
                 try:
                     with self.lock:
-                        if self._shutting_down.is_set() or cancel_file.exists():
-                            raise InterruptedError("shutdown or cancellation during preparation launch")
-                        self._update_run(run_id, process=process, processKind="preparation",
-                                         processGroupId=process.pid)
+                        self.runs[run_id].update({"process": process, "processKind": "preparation", "processGroupId": process.pid})
+                        self._persist_run(self.runs[run_id])
                     while True:
                         finished = process.poll() is not None
                         if cancel_file.exists() or self._shutting_down.is_set():
@@ -313,21 +311,6 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
             output.write("\n")
         return document, document_path, expectations_path
 
-    def _fit_run_preview(self, current: dict[str, Any], updates: dict[str, Any]) -> None:
-        """Fit optional previews into the same byte budget used by the durable journal."""
-        record = {**current, **updates}
-        record.pop("process", None)
-        summary = updates["manifest"]
-        while len(json.dumps(record, indent=2, ensure_ascii=False, sort_keys=True).encode("utf-8")) + 1 > self.MAX_RUN_METADATA_BYTES:
-            if summary["scalars"] or summary["assertions"]:
-                for key in ("scalars", "assertions"):
-                    del summary[key][len(summary[key]) // 2:]
-            elif "productExtensions" in summary:
-                del summary["productExtensions"]
-            else:
-                break
-            summary["previewTruncated"] = True
-
     def _run_worker(self, run_id: str, request: dict[str, Any], run_root: Path,
                     record_eventlog: bool = False, record_pcap: bool = False) -> None:
         cancel_file = run_root / "cancel.request"
@@ -336,18 +319,12 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
         final_error: str | None = None
         exit_code: int | None = None
         tail: str | None = None
-        evidence: dict[str, Any] = {}
         runner_output = run_root / "runner-output.log"
         try:
             self._update_run(run_id, status="PREPARING", process=None, processKind=None, startedAt=now_utc())
             if cancel_file.exists() or self._shutting_down.is_set():
                 raise InterruptedError("run cancelled while preparing")
             document, document_path, expectations_path = self._materialize_run_inputs(request, run_root)
-            # Keep the pre-launch identity independent of the runner's archive.
-            document_digest = hashlib.sha256(
-                read_bounded_regular_bytes(document_path, self.MAX_RUN_BYTES)).hexdigest()
-            expectations_digest = hashlib.sha256(
-                read_bounded_regular_bytes(expectations_path, self.MAX_RUN_BYTES)).hexdigest()
             compile_document(document, self.inventory, record_pcap=record_pcap)
             if cancel_file.exists() or self._shutting_down.is_set():
                 raise InterruptedError("run cancelled while preparing")
@@ -461,8 +438,8 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
                             final_error = "native evidence is bound to a different product run ID"
                         else:
                             source_hashes_match = (
-                                manifest.get("sourceDocumentSha256") == document_digest
-                                and manifest.get("sourceExpectationsSha256") == expectations_digest
+                                manifest.get("sourceDocumentSha256") == hashlib.sha256(document_path.read_bytes()).hexdigest()
+                                and manifest.get("sourceExpectationsSha256") == hashlib.sha256(expectations_path.read_bytes()).hexdigest()
                             )
                             if (request.get("interactive") and
                                     claimed_status in SUCCESS_STATUSES | ASSERTION_FAILURE_STATUSES
@@ -472,43 +449,49 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
                             elif not source_hashes_match:
                                 final_status = "NOT_OBSERVABLE"
                                 final_error = "runner inputs do not match the immutable run snapshots"
-                            elif claimed_status in SUCCESS_STATUSES | ASSERTION_FAILURE_STATUSES:
-                                if type(manifest.get("exitCode")) is not int or manifest["exitCode"] != 0:
-                                    final_status = "NOT_OBSERVABLE"
-                                    final_error = "assertion results require a successful engine exit"
+                            elif claimed_status in SUCCESS_STATUSES:
+                                if process.returncode != 0 or manifest.get("exitCode") != 0:
+                                    final_status = "ENGINE_ERROR"
+                                    final_error = "runner reported success despite a failed process"
                                 else:
                                     try:
-                                        verified = verify_evidence(
-                                            manifest_path, INVENTORY_PATH, self.engine_root,
-                                            expected_run_id=run_id,
-                                        )
-                                        if (verified.get("status") != claimed_status
-                                                or verified.get("runId") != run_id
-                                                or verified.get("manifestSha256") != control["manifestSha256"]):
-                                            raise EvidenceVerificationError(
-                                                "independent replay disagrees with runner identity or status")
-                                    except (ValueError, OSError, KeyError, TypeError) as error:
+                                        verified = verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root,
+                                                             expected_run_id=run_id)
+                                    except (EvidenceVerificationError, ValueError, OSError, KeyError, TypeError) as error:
                                         final_status = "NOT_OBSERVABLE"
                                         final_error = "independent raw-evidence verification failed: " + str(error)
                                     else:
-                                        final_status = claimed_status
+                                        final_status = verified["status"]
+                            elif claimed_status in ASSERTION_FAILURE_STATUSES | {"ENGINE_ERROR", "TIMEOUT", "NOT_OBSERVABLE", "CANCELLED", "RESOURCE_LIMIT", "INVALID_MODEL", "INTERRUPTED"}:
+                                if claimed_status in ASSERTION_FAILURE_STATUSES:
+                                    if process.returncode != 1 or manifest.get("exitCode") != 0:
+                                        final_status = "NOT_OBSERVABLE"
+                                        final_error = "assertion failure lacks a successful, complete engine run"
+                                    else:
+                                        try:
+                                            verified = verify_evidence(manifest_path, INVENTORY_PATH, self.engine_root,
+                                                             expected_run_id=run_id)
+                                        except (EvidenceVerificationError, ValueError, OSError, KeyError, TypeError) as error:
+                                            final_status = "NOT_OBSERVABLE"
+                                            final_error = "failed assertions could not be independently replayed: " + str(error)
+                                        else:
+                                            if verified["status"] != claimed_status:
+                                                final_status = "NOT_OBSERVABLE"
+                                                final_error = "independent assertion replay disagrees with runner status"
+                                            else:
+                                                final_status = verified["status"]
+                                else:
+                                    final_status = claimed_status
                             else:
-                                # parse_runner_control already checked the terminal status and exit code.
-                                final_status = claimed_status
-                        summary = {key: manifest[key] for key in ("schemaVersion", "verifierVersion", "status", "runId", "documentRevision", "omnetppVersion", "omnetppBuild", "inetVersionMetadata", "inetLibrary", "loadedInetLibrary", "loadedInetLibrarySha256", "productExtensions", "exitCode", "documentSha256", "expectationsSha256", "commitSha", "seed") if key in manifest}
-                        summary["runDirectory"] = str(manifest_path.parent)
-                        summary["manifestSha256"] = control["manifestSha256"]
-                        for field, count_key in (("assertions", "assertionCount"), ("scalars", "scalarCount")):
-                            rows = manifest.get(field, [])
-                            if not isinstance(rows, list):
                                 final_status = "NOT_OBSERVABLE"
-                                final_error = "invalid runner manifest collection: " + field
-                                rows = []
-                            summary[field] = rows[:200]
-                            summary[count_key] = len(rows)
-                        # Publish the summary and terminal state together. Preview rows
-                        # are disposable; the full manifest remains in the archive.
-                        evidence = {"manifest": summary, "manifestPath": str(manifest_path)}
+                                final_error = "runner supplied an unknown terminal status"
+                        summary = {key: manifest[key] for key in ("schemaVersion", "verifierVersion", "status", "runId", "documentRevision", "omnetppVersion", "omnetppBuild", "inetVersionMetadata", "inetLibrary", "loadedInetLibrary", "loadedInetLibrarySha256", "productExtensions", "exitCode", "documentSha256", "expectationsSha256", "commitSha", "seed") if key in manifest}
+                        summary["assertions"] = manifest.get("assertions", [])[:200]
+                        summary["assertionCount"] = len(manifest.get("assertions", []))
+                        summary["scalars"] = manifest.get("scalars", [])[:200]
+                        summary["scalarCount"] = len(manifest.get("scalars", []))
+                        summary["runDirectory"] = str(manifest_path.parent)
+                        self._update_run(run_id, manifest=summary, manifestPath=str(manifest_path), exitCode=process.returncode, stdoutTail=tail)
         except InterruptedError as error:
             final_status = "CANCELLED" if cancel_file.exists() or self._shutting_down.is_set() else "INTERRUPTED"
             final_error = str(error)
@@ -547,17 +530,9 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
                 try:
                     current = self.runs.get(run_id, {})
                     if final_status is not None and current.get("status") in self.ACTIVE_RUN_STATUSES:
-                        if current.get("cancelRequested") and final_status in SUCCESS_STATUSES | ASSERTION_FAILURE_STATUSES:
-                            final_status = "CANCELLED"
-                            final_error = "run cancelled before verification completed"
-                        updates = dict(status=final_status, finishedAt=now_utc(), exitCode=exit_code,
-                                       stdoutTail=tail, error=final_error, process=None,
-                                       processKind=None, processGroupId=None, **evidence)
-                        if evidence:
-                            summary = evidence["manifest"]
-                            summary["status"] = final_status
-                            self._fit_run_preview(current, updates)
-                        self._update_run(run_id, **updates)
+                        self._update_run(run_id, status=final_status, finishedAt=now_utc(),
+                                         exitCode=exit_code, stdoutTail=tail, error=final_error,
+                                         process=None, processKind=None, processGroupId=None)
                     elif current.get("process") is not None:
                         self._update_run(run_id, process=None, processKind=None, processGroupId=None)
                 except (OSError, RuntimeError) as error:
@@ -723,47 +698,61 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
                             stream.write(data)
                             stream.flush()
                             os.fsync(stream.fileno())
-                record = {"id": run_id, "status": "QUEUED", "evaluationMode": evaluation_mode, "scenarioId": request.get("scenarioId"), "createdAt": now_utc(), "updatedAt": now_utc(), "runDirectory": str(run_root)}
-                if interactive:
-                    (run_root / "live").mkdir(mode=0o700)
-                    record.update(interactive=True, liveProfile=profile(requested_document, generated, run_id), liveDocumentRevision=requested_document["revision"],
-                                  liveDocumentSha256=hashlib.sha256(json.dumps(
-                                      requested_document, sort_keys=True, ensure_ascii=False
-                                  ).encode()).hexdigest())
-                if probe_binding is not None:
-                    # The UI cannot submit a run sourceBinding directly. Persist
-                    # only the receipt already rederived from the archived source.
-                    record["sourceBinding"] = copy.deepcopy(probe_binding)
-                self.runs[run_id] = record
-                self._persist_run(record)
-                # Preserve the three-argument worker contract for ordinary
-                # runs; only explicit, source-bound probes need the opt-in flag.
-                worker_args = (run_id, copy.deepcopy(request), run_root)
-                if record_eventlog:
-                    worker_args += (True,)
-                if record_pcap:
-                    worker_args += (True,)
-                worker = threading.Thread(target=self._run_worker, args=worker_args,
-                                          name=f"sim-run-{run_id[:8]}", daemon=False)
-                self.workers[run_id] = worker
-                accepted_response = {key: value for key, value in record.items() if key != "process"}
-                if interactive:
-                    accepted_response["controlToken"] = self._live_token(run_id)
-                worker.start()
             except BaseException:
-                # The manager lock excludes observers until the worker has
-                # started. Roll back every earlier allocation on failure.
-                if run_id in self.workers and self.workers[run_id].ident is not None:
-                    raise
-                self.workers.pop(run_id, None)
+                if run_root.is_dir() and not run_root.is_symlink() and shutil.rmtree.avoids_symlink_attacks:
+                    shutil.rmtree(run_root)
+                raise
+            record = {"id": run_id, "status": "QUEUED", "evaluationMode": evaluation_mode, "scenarioId": request.get("scenarioId"), "createdAt": now_utc(), "updatedAt": now_utc(), "runDirectory": str(run_root)}
+            if interactive:
+                (run_root / "live").mkdir(mode=0o700)
+                record.update(interactive=True, liveProfile=profile(requested_document, generated, run_id), liveDocumentRevision=requested_document["revision"],
+                              liveDocumentSha256=hashlib.sha256(json.dumps(
+                                  requested_document, sort_keys=True, ensure_ascii=False
+                              ).encode()).hexdigest())
+            if probe_binding is not None:
+                # The UI cannot submit a run sourceBinding directly. Persist
+                # only the receipt already rederived from the archived source.
+                record["sourceBinding"] = copy.deepcopy(probe_binding)
+            self.runs[run_id] = record
+            try:
+                self._persist_run(record)
+            except BaseException:
+                # A failed first journal write must never leave a QUEUED run
+                # with no worker. It would otherwise consume capacity and
+                # reappear as an orphan after a service restart. The directory
+                # was created exclusively for this unaccepted run.
                 self.runs.pop(run_id, None)
                 try:
                     if run_root.is_dir() and not run_root.is_symlink() and shutil.rmtree.avoids_symlink_attacks:
                         shutil.rmtree(run_root)
                 except OSError:
-                    # Preserve the original failure. Recovery accounts for
-                    # leftover files even if storage is no longer writable.
+                    # Preserve the original storage error; recovery already
+                    # treats any remaining malformed journal as interrupted.
                     pass
+                raise
+            # Preserve the three-argument worker contract for ordinary
+            # runs; only explicit, source-bound probes need the opt-in flag.
+            worker_args = (run_id, copy.deepcopy(request), run_root)
+            if record_eventlog:
+                worker_args += (True,)
+            if record_pcap:
+                worker_args += (True,)
+            worker = threading.Thread(target=self._run_worker, args=worker_args,
+                                      name=f"sim-run-{run_id[:8]}", daemon=False)
+            self.workers[run_id] = worker
+            accepted_response = {key: value for key, value in record.items() if key != "process"}
+            if interactive:
+                accepted_response["controlToken"] = self._live_token(run_id)
+            try:
+                # A worker must be startable before it becomes visible to
+                # shutdown, which joins the registered threads.
+                worker.start()
+            except RuntimeError as error:
+                try:
+                    self._update_run(run_id, status="ENGINE_ERROR", finishedAt=now_utc(),
+                                     error=f"worker could not start: {error}")
+                finally:
+                    self.workers.pop(run_id, None)
                 raise
         return accepted_response
 
