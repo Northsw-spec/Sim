@@ -61,6 +61,13 @@ class RepositoryCIGovernanceTests(unittest.TestCase):
         )
         self.assertIn("python3 tools/audit_engine_coverage.py", source)
         self.assertIn("v3-pinned-raw-evidence.tar.gz", source)
+        self.assertIn("python3 tools/audit_engine_provenance.py --verify-upstream", source)
+        self.assertIn("--engine-root \"$RUNNER_TEMP/sim-engine\"", source)
+
+    def test_linux_package_checks_official_engine_provenance(self):
+        source = WORKFLOWS["linux"].read_text(encoding="utf-8")
+        self.assertIn("tools/audit_engine_provenance.py", source)
+        self.assertIn("python3 tools/audit_engine_provenance.py --verify-upstream", source)
 
     def test_linux_build_and_attestation_provenance(self):
         source = WORKFLOWS["linux"].read_text(encoding="utf-8")

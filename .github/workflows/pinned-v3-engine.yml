@@ -55,6 +55,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$VERIFIED_HEAD_SHA"
           test -z "$(git status --porcelain)"
           ( cd third_party/sim_engine_linux_x86_64 && sha256sum --check SHA256SUMS )
+          python3 tools/audit_engine_provenance.py --verify-upstream
       - name: Provision exact pinned engine chunks independently from source path
         shell: bash
         run: |
@@ -317,8 +318,8 @@ jobs:
             --output "$RUNNER_TEMP/v3-live-control-evidence"
       - name: Confirm the runtime and extension builds preserved the pinned installation
         run: |
-          python3 third_party/sim_engine_linux_x86_64/restore_engine.py \
-            --verify-existing "$RUNNER_TEMP/sim-engine" \
+          python3 tools/audit_engine_provenance.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
             > "$RUNNER_TEMP/v3-reference-catalogue-evidence/installed-engine-verification.json"
       - name: Require complete native evidence before archiving
         run: |
