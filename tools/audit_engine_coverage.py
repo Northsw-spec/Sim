@@ -812,6 +812,21 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 observations = verify_dns_capture(original.parent, _json(original), document)
                 if case.get("dnsObservations") != observations:
                     _fail("DNS report differs from independently replayed native packets")
+            if name == "v3-ntp-evidence":
+                from sim.pcap_ntp import verify_ntp_capture
+                from tools.typed_v3_ntp_fixture import CASES, ntp_document
+                from tools.run_v3_ntp_integration import expectations
+                modes = {label: mode for mode, label in CASES.items()}
+                if identity not in modes:
+                    _fail("unknown NTP proof case")
+                mode = modes[identity]
+                document = _json(folder / identity / "document.json")
+                if (document != ntp_document(mode)
+                        or _json(folder / identity / "expectations.json") != expectations(mode)):
+                    _fail("NTP source or assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                if case.get("ntpObservations") != verify_ntp_capture(original.parent, _json(original), document):
+                    _fail("NTP report differs from independently replayed packets")
             if name == "v3-tftp-evidence":
                 from sim.pcap_tftp import verify_tftp_capture
                 from tools.typed_v3_tftp_fixture import tftp_document

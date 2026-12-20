@@ -11606,6 +11606,18 @@
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     },
     {
+      "cppSource": "sim/observers/cpp/SimNtp.cc",
+      "cppSourceSha256": "3ac268abb49a09b8689e78c60fabb9db982197c62ba638c1321d8b56236fc852",
+      "extension": "SimNtp",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimNtp.ned",
+      "nedSourceSha256": "7136a662062168110d1cba153c1de9734d970201f6cfd790d6bf88d51561681f",
+      "scope": "Bounded NTPv4 unicast over IPv4 on one direct Ethernet /24 link. Simulated server clock offset and optional silent server. No clock discipline, authentication or multicast.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimNtp",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimTftp.cc",
       "cppSourceSha256": "7d6c5d7b56ff9b8c2583db02270dee10b87b57c6cbc8f8f2c08fa4bb997872b5",
       "extension": "SimTftp",

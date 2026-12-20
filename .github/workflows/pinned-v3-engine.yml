@@ -127,6 +127,11 @@ jobs:
           python3 tools/run_v3_dns_integration.py \
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-dns-evidence"
+      - name: Verify bounded native NTPv4 clock offsets and silent-server control
+        run: |
+          python3 tools/run_v3_ntp_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-ntp-evidence"
       - name: Verify bounded native TFTP reads and missing-file control with independent replay
         run: |
           python3 tools/run_v3_tftp_integration.py \

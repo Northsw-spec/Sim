@@ -52,6 +52,21 @@
       },
       "roles": {}
     },
+    "network.service.ntp-server@2": {
+      "ownerKinds": ["network.device"],
+      "required": ["offsetMs", "respond"],
+      "fields": {"offsetMs": {"type": "integer", "minimum": -60000, "maximum": 60000},
+                 "respond": {"type": "boolean"}},
+      "roles": {"interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1}}
+    },
+    "network.traffic.ntp-query@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["samples", "startTime"],
+      "fields": {"samples": {"type": "integer", "minimum": 1, "maximum": 16},
+                 "startTime": {"type": "duration"}},
+      "roles": {"interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1},
+                "destination": {"targetKinds": ["network.device"], "minimum": 1, "maximum": 1}}
+    },
     "network.service.tftp-server@1": {
       "ownerKinds": ["network.device"],
       "required": ["fileName", "fileText"],
