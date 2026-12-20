@@ -244,6 +244,18 @@ class HttpApiTests(unittest.TestCase):
             code, content = self.call("GET", path, authenticated=False)
             self.assertEqual(code, 200, path)
             self.assertIn(snippet, content)
+        inspector_modules = (
+            "sim-inspector-contracts.js", "sim-inspector-facts.js",
+            "sim-inspector-layer2.js", "sim-inspector-routing.js",
+            "sim-inspector-services.js", "sim-inspector-applications.js",
+            "sim-inspector-media.js", "sim-inspector-operations.js",
+        )
+        for asset in inspector_modules:
+            with self.subTest(asset=asset):
+                asset_status, asset_body = self.call(
+                    "GET", "/legacy/" + asset, authenticated=False)
+                self.assertEqual(asset_status, 200)
+                self.assertIn(b"export function", asset_body)
         for retired in ("/v3", "/legacy", "/classic", "/advanced"):
             self.assertEqual(self.call("GET", retired, authenticated=False)[0], 404)
         self.assertEqual(self.call("GET", "/api/fact-schema-v3", authenticated=False)[0], 401)

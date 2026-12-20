@@ -51,7 +51,7 @@ const fs=require("node:fs");
 const vm=require("node:vm");
 const capabilities={json.dumps(capabilities)};
 const context={{}};
-const moduleSource=fs.readFileSync("webapp/legacy/sim-inspector.js","utf8")
+const moduleSource=fs.readFileSync("webapp/legacy/sim-inspector-contracts.js","utf8")
   .replace(/^export /gm,"")+`\nglobalThis.SimInspectorGate={{
     boundFactKindsFromCapabilities,boundFactSchemasFromCapabilities,
     isProtocolEditorAvailable,PROTOCOL_EDITOR_FACTS
@@ -82,7 +82,19 @@ assert.throws(()=>boundFactKindsFromCapabilities({{graphBindingContracts:[]}}));
 assert.throws(()=>boundFactKindsFromCapabilities({{graphBindingContracts:[
   {{factKinds:["network.routing.fake@0"]}}
 ]}}));
-const source=fs.readFileSync("webapp/legacy/sim-inspector.js","utf8");
+const inspectorFiles=[
+  "sim-inspector.js","sim-inspector-contracts.js","sim-inspector-facts.js",
+  "sim-inspector-layer2.js","sim-inspector-routing.js","sim-inspector-services.js",
+  "sim-inspector-applications.js","sim-inspector-media.js","sim-inspector-operations.js"
+];
+const source=inspectorFiles.map(name=>fs.readFileSync("webapp/legacy/"+name,"utf8")).join("\\n");
+const coordinator=fs.readFileSync("webapp/legacy/sim-inspector.js","utf8");
+for(const name of Object.keys(PROTOCOL_EDITOR_FACTS))
+  assert.equal(coordinator.includes("function "+name+"("),false,name);
+for(const factory of ["createFactEditors","createLayer2Editors","createRoutingEditors",
+  "createServiceEditors","createApplicationEditors","createMediaEditors",
+  "createOperationsEditors"])
+  assert.ok(coordinator.includes(factory+"("),factory);
 for(const name of Object.keys(PROTOCOL_EDITOR_FACTS)){{
   if(name==="inspectorVlanMembership")
     assert.match(source,/isProtocolEditorAvailable\\("inspectorVlanMembership"/);
@@ -93,6 +105,11 @@ assert.match(ui,/api\\("\\/api\\/capabilities"\\)/);
 assert.match(ui,/boundFactKindsFromCapabilities\\(capabilities\\)/);
 assert.match(ui,/boundFactSchemasFromCapabilities\\(capabilities,boundFactKinds\\)/);
 assert.match(source,/function registeredFactEditor\\(container,owner\\)/);
+assert.match(source,/createFactEditors\\(editorContext\\)/);
+assert.match(source,/createLayer2Editors\\(sharedEditorContext\\)/);
+assert.match(source,/createRoutingEditors\\(sharedEditorContext\\)/);
+assert.match(source,/createApplicationEditors\\(sharedEditorContext\\)/);
+assert.match(source,/createOperationsEditors\\(sharedEditorContext\\)/);
 """
         proc=subprocess.run(["node","-e",script],cwd=ROOT,text=True,
                             capture_output=True,timeout=15,check=False)
