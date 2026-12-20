@@ -473,6 +473,12 @@ class HttpApiTests(unittest.TestCase):
             "network.service.dhcp-client@3", "network.wlan.infrastructure@1",
             "network.routing.ospfv3.instance@1", "network.routing.ospfv3.interface@1", "network.nat.ipv4.static-map@1",
         } <= {kind for contract in declared for kind in contract["factKinds"]})
+        self.assertEqual(len(response["graphFactSchemas"]), 47)
+        self.assertEqual(set(response["graphFactSchemas"]),
+                         {kind for contract in declared for kind in contract["factKinds"]})
+        self.assertIn("network.routing.ospfv3.instance@1", response["graphFactSchemas"])
+        self.assertIn("network.nat.ipv4.static-map@1", response["graphFactSchemas"])
+        self.assertIn("network.service.dhcp-client@3", response["graphFactSchemas"])
         self.assertEqual(
             self.call("GET", "/api/capabilities", authenticated=False)[0], 401
         )

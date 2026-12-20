@@ -312,6 +312,14 @@ att skilja *känd, uttryckligen registrerad källfunktion* från
 Det är aldrig tillåtet att omvandla denna katalog till ett generellt
 påstående att alla kombinationer fungerar.
 
+Samma svar innehåller `graphFactSchemas` med faktaschemat för exakt de
+registrerade faktaversionerna. YadiLab-inspektören använder det för att visa
+en generell skapa-/ändra-väg för registrerade fakta som saknar en särskild
+formpanel. Dedikerade paneler visas endast när samtliga faktaversioner de kan
+skriva finns i bindningsregistret. Äldre eller oregistrerade fakta bevaras i
+källan, får en tydlig varning och kan inte köras. Schemat möjliggör korrekt
+källinmatning men utökar inte native-beviset.
+
 ## Obligatoriskt arbetsflöde för ett nytt viktigt protokoll
 
 1. **Definiera versionerat källkontrakt:** välj entydiga

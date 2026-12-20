@@ -9,6 +9,93 @@ function newUuid(){
   return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
 }
 
+export function boundFactKindsFromCapabilities(capabilities){
+  const contracts=capabilities?.graphBindingContracts;
+  if(!Array.isArray(contracts)||contracts.length===0)
+    throw Error("Sim-motorns protokollregister saknas eller är tomt.");
+  const result=new Set();
+  for(const contract of contracts){
+    if(!Array.isArray(contract?.factKinds)||contract.factKinds.length===0)
+      throw Error("Sim-motorns protokollregister är ofullständigt.");
+    for(const factKind of contract.factKinds){
+      if(typeof factKind!=="string"||!/^network\.[a-z0-9.-]+@[1-9][0-9]*$/.test(factKind))
+        throw Error("Sim-motorns protokollregister innehåller en ogiltig faktaversion.");
+      result.add(factKind);
+    }
+  }
+  if(!result.size)throw Error("Sim-motorns protokollregister innehåller inga faktaversioner.");
+  return result;
+}
+
+export function boundFactSchemasFromCapabilities(capabilities,boundFactKinds){
+  if(!(boundFactKinds instanceof Set)||boundFactKinds.size===0)
+    throw Error("Sim-motorns faktaschema saknar ett verifierat bindningsregister.");
+  const schemas=capabilities?.graphFactSchemas;
+  if(!schemas||Array.isArray(schemas)||typeof schemas!=="object")
+    throw Error("Sim-motorns registrerade faktascheman saknas.");
+  const keys=Object.keys(schemas).sort();
+  const expected=[...boundFactKinds].sort();
+  if(keys.length!==expected.length||keys.some((kind,index)=>kind!==expected[index]))
+    throw Error("Sim-motorns faktaschema och protokollregister skiljer sig åt.");
+  for(const [kind,schema] of Object.entries(schemas)){
+    if(!schema||typeof schema!=="object"||Array.isArray(schema)||
+       !Array.isArray(schema.ownerKinds)||!Array.isArray(schema.required)||
+       !schema.fields||typeof schema.fields!=="object"||
+       Array.isArray(schema.fields)||!schema.roles||typeof schema.roles!=="object"||
+       Array.isArray(schema.roles))
+      throw Error("Sim-motorns faktaschema är ofullständigt för "+kind+".");
+  }
+  return schemas;
+}
+
+export function areFactKindsBound(boundFactKinds,requiredFactKinds){
+  return boundFactKinds instanceof Set&&Array.isArray(requiredFactKinds)&&
+    requiredFactKinds.length>0&&requiredFactKinds.every(kind=>boundFactKinds.has(kind));
+}
+
+export const PROTOCOL_EDITOR_FACTS=Object.freeze({
+  aodvEditor:["network.routing.aodv@1"],
+  gpsrEditor:["network.routing.gpsr@1"],
+  dsdvEditor:["network.routing.dsdv@1"],
+  spanningTreeEditor:["network.layer2.stp.instance@1"],
+  mrpEditor:["network.layer2.mrp@1","network.layer2.cfm-ccm@1"],
+  timingTreeEditor:["network.layer2.gptp@1"],
+  sctpEditor:["network.service.sctp-echo@1","network.traffic.sctp-association@1"],
+  ntpEditor:["network.service.ntp-server@2","network.traffic.ntp-query@1"],
+  snmpEditor:["network.service.snmp-agent@1","network.traffic.snmp-get@1"],
+  syslogEditor:["network.service.syslog-collector@1","network.traffic.syslog-send@1"],
+  tftpEditor:["network.service.tftp-server@1","network.traffic.tftp-read@1"],
+  stunEditor:["network.service.stun-server@1","network.traffic.stun-binding@1"],
+  httpEditor:["network.service.http-server@1","network.traffic.http-get@1"],
+  telnetEditor:["network.service.telnet-server@1","network.traffic.telnet-session@1"],
+  ldapEditor:["network.service.ldap-server@1","network.traffic.ldap-search@1"],
+  ftpEditor:["network.service.ftp-server@1","network.traffic.ftp-retr@1"],
+  coapEditor:["network.service.coap-server@1","network.traffic.coap-get@1"],
+  modbusEditor:["network.service.modbus-server@1","network.traffic.modbus-read@1"],
+  mqttEditor:["network.service.mqtt-broker@1","network.traffic.mqtt-publish@1"],
+  smtpEditor:["network.service.smtp-server@1","network.traffic.smtp-send@1"],
+  sipEditor:["network.service.sip-server@1","network.traffic.sip-options@1"],
+  rtpEditor:["network.service.rtp-receiver@1","network.traffic.rtp-pcmu@1",
+    "network.traffic.rtp-rtcp-pcmu@1","network.traffic.rtp-netflow9-pcmu@1",
+    "network.traffic.rtp-ipfix-pcmu@1"],
+  mdnsEditor:["network.service.mdns-responder@1","network.traffic.mdns-lookup@1"],
+  llmnrEditor:["network.service.llmnr-responder@1","network.traffic.llmnr-lookup@1"],
+  ssdpEditor:["network.service.ssdp-responder@1","network.traffic.ssdp-search@1"],
+  bfdEditor:["network.protocol.bfd@1"],
+  arpEditor:["network.ipv4.arp@1"],
+  eigrpEditor:["network.routing.eigrp@1"],
+  igmpQuerier:["network.ipv4.igmp-querier@1"],
+  igmpGroups:["network.ipv4.igmp-membership@1"],
+  ripngPort:["network.routing.ripng@1"],
+  pimPort:["network.routing.pim-dm@1","network.routing.pim-sm@1"],
+  inspectorVlanMembership:["network.layer2.vlan@1"],
+});
+
+export function isProtocolEditorAvailable(editorName,boundFactKinds){
+  const required=PROTOCOL_EDITOR_FACTS[editorName];
+  return Boolean(required&&areFactKindsBound(boundFactKinds,required));
+}
+
 export function attachSimInspector({$,state,changeSource,select,notice,details,addressChoices}){
   function renderInventory(){
     const view=state.view;if(!view)return;
@@ -53,12 +140,163 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
   function paragraph(parent,text,css="muted tiny"){
     const p=document.createElement("p");p.className=css;p.textContent=text;parent.append(p);return p;
   }
+  function runBoundEditor(editorName,render){
+    if(!isProtocolEditorAvailable(editorName,state.boundFactKinds))return false;
+    render();return true;
+  }
   function action(parent,label,callback){
     const b=document.createElement("button");b.type="button";
     b.className="btn btn-outline full";b.textContent=label;
     b.addEventListener("click",()=>Promise.resolve().then(callback)
       .catch(error=>details("Åtgärd avvisad: "+error.message)));
     parent.append(b);return b;
+  }
+
+  function registeredFactEditor(container,owner){
+    if(!state.factSchemas||!state.boundFactKinds)return;
+    const ownerKind=owner?.kind;
+    const dedicated=new Set([
+      "network.ipv4.address@1","network.ipv4.static-route@1",
+      "network.layer2.vlan.policy@1",
+      ...Object.entries(PROTOCOL_EDITOR_FACTS)
+        .filter(([name])=>isProtocolEditorAvailable(name,state.boundFactKinds))
+        .flatMap(([,kinds])=>kinds),
+    ]);
+    const kinds=Object.entries(state.factSchemas).filter(([identity,schema])=>
+      !dedicated.has(identity)&&(owner?
+        schema.ownerKinds.includes(ownerKind):schema.ownerKinds.length===0));
+    const eligible=new Set(kinds.map(([identity])=>identity));
+    const current=state.document.facts.filter(f=>
+      eligible.has(f.kind+"@"+f.kindVersion)&&
+      (owner?f.ownerId===owner.id:f.ownerId===undefined));
+    if(!kinds.length&&!current.length)return;
+
+    const panel=document.createElement("details");
+    panel.className="panel-section";
+    const summary=document.createElement("summary");
+    summary.textContent="Övriga registrerade protokollfakta ("+kinds.length+")";
+    panel.append(summary);
+    function schemaDescription(target,schema){
+      const required=Array.isArray(schema.required)?schema.required:[];
+      target.replaceChildren();
+      paragraph(target,"Krävda datafält: "+(required.join(", ")||"inga"));
+      const roles=Object.entries(schema.roles||{}).map(([role,rule])=>
+        role+" (min "+(rule.minimum??0)+", max "+(rule.maximum??"obegränsat")+
+        "; "+(rule.targetKinds||[]).join(" eller ")+")");
+      paragraph(target,"Referensroller: "+(roles.join(" · ")||"inga"));
+      paragraph(target,"Fältschema: "+JSON.stringify(schema.fields),"muted tiny");
+    }
+    function parseJson(text,label,expected){
+      let value;
+      try{value=JSON.parse(text);}
+      catch{throw Error(label+" måste vara giltig JSON.");}
+      if(expected==="object"&&(!value||Array.isArray(value)||typeof value!=="object"))
+        throw Error(label+" måste vara ett JSON-objekt.");
+      if(expected==="array"&&!Array.isArray(value))
+        throw Error(label+" måste vara en JSON-lista.");
+      return value;
+    }
+    for(const fact of current){
+      const schema=state.factSchemas[fact.kind+"@"+fact.kindVersion];
+      const editor=document.createElement("fieldset");
+      const title=document.createElement("legend");
+      title.textContent=fact.kind+"@"+fact.kindVersion;
+      const schemaInfo=document.createElement("div");
+      editor.append(title,schemaInfo);schemaDescription(schemaInfo,schema);
+      const dataLabel=document.createElement("label");
+      dataLabel.textContent="Data som JSON";
+      const data=document.createElement("textarea");
+      data.className="control";data.rows=5;data.value=JSON.stringify(fact.data,null,2);
+      dataLabel.append(data);
+      const refsLabel=document.createElement("label");
+      refsLabel.textContent="Referenser som JSON";
+      const references=document.createElement("textarea");
+      references.className="control";references.rows=3;
+      references.value=JSON.stringify(fact.references||[],null,2);
+      refsLabel.append(references);editor.append(dataLabel,refsLabel);
+      action(editor,"Spara "+fact.kind,()=>{
+        const nextData=parseJson(data.value,"Data","object");
+        const nextReferences=parseJson(references.value,"Referenser","array");
+        return changeSource(d=>{
+          const target=d.facts.find(f=>f.id===fact.id);
+          target.data=nextData;target.references=nextReferences;
+        });
+      });
+      action(editor,"Ta bort "+fact.kind,()=>changeSource(d=>{
+        d.facts=d.facts.filter(f=>f.id!==fact.id);
+      }));
+      panel.append(editor);
+    }
+    if(kinds.length){
+      const heading=document.createElement("h4");
+      heading.textContent=owner?"Lägg till registrerat protokollfaktum":"Lägg till nätverksfaktum";
+      panel.append(heading);
+      const kindSelect=document.createElement("select");kindSelect.className="control";
+      kindSelect.setAttribute("aria-label","Aktivt protokollfaktum");
+      const kindLabel=document.createElement("label");
+      kindLabel.append("Protokollfaktatyp",kindSelect);
+      for(const [identity] of kinds){
+        const option=document.createElement("option");
+        option.value=identity;option.textContent=identity;kindSelect.append(option);
+      }
+      const dataLabel=document.createElement("label");dataLabel.textContent="Data som JSON";
+      const data=document.createElement("textarea");data.className="control";data.rows=6;
+      dataLabel.append(data);
+      const refsLabel=document.createElement("label");
+      refsLabel.textContent="Referenser som JSON (exempel [{\"role\":\"roll-från-schemat\",\"targetId\":\"målets-ID\"}])";
+      const references=document.createElement("textarea");
+      references.className="control";references.rows=3;references.value="[]";
+      refsLabel.append(references);
+      const description=document.createElement("div");
+      function describeSelected(){
+        const schema=state.factSchemas[kindSelect.value];
+        schemaDescription(description,schema);
+        const template={};
+        for(const key of (Array.isArray(schema.required)?schema.required:[])){
+          const field=schema.fields[key];if(!field)continue;
+          template[key]=schemaExampleValue(field);
+        }
+        data.value=JSON.stringify(template,null,2);
+      }
+      kindSelect.addEventListener("change",describeSelected);
+      panel.append(kindLabel,description,dataLabel,refsLabel);
+      describeSelected();
+      action(panel,"Lägg till aktivt faktum",()=>{
+        const schema=state.factSchemas[kindSelect.value];
+        const split=kindSelect.value.lastIndexOf("@");
+        const fact={id:"ui-fact-"+newUuid().replaceAll("-","").slice(0,20),
+          kind:kindSelect.value.slice(0,split),kindVersion:Number(kindSelect.value.slice(split+1)),
+          data:parseJson(data.value,"Data","object"),
+          references:parseJson(references.value,"Referenser","array")};
+        if(owner)fact.ownerId=owner.id;
+        if(!schema.ownerKinds.length&&owner)
+          throw Error("Detta faktum måste skapas utan en ägare.");
+        return changeSource(d=>d.facts.push(fact));
+      });
+    }
+    container.append(panel);
+  }
+  function schemaExampleValue(field,depth=0){
+    if(Array.isArray(field.enum))return field.enum[0];
+    if(field.type==="integer")return field.minimum??1;
+    if(field.type==="boolean")return false;
+    if(field.type==="duration")return "1s";
+    if(field.type==="ipv4")return "192.0.2.1";
+    if(field.type==="cidr4")return "192.0.2.0/24";
+    if(field.type==="ipv6")return "2001:db8::1";
+    if(field.type==="cidr6")return "2001:db8::/64";
+    if(field.type==="string")return "x".repeat(field.minLength||1);
+    if(field.type==="array")return Array.from({length:field.minItems||0},()=>
+      field.items?schemaExampleValue(field.items,depth+1):null);
+    if(field.type==="object"){
+      const result={};
+      if(depth<8)
+        for(let i=0;i<(field.minProperties||0);i++)
+          result["example"+(i+1)]=field.values?
+            schemaExampleValue(field.values,depth+1):null;
+      return result;
+    }
+    return null;
   }
 
   function inspectorEditor(container,label,value,submit){
@@ -81,6 +319,11 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       f.references.some(r=>r.targetId===port.id));
     const rendered=memberships.flatMap(f=>f.references
       .filter(r=>r.targetId===port.id).map(r=>({fact:f,role:r.role})));
+    if(!isProtocolEditorAvailable("inspectorVlanMembership",state.boundFactKinds)){
+      if(rendered.length)paragraph(container,"Deklarerade VLAN-medlemskap finns kvar som källinformation. "+
+        "network.layer2.vlan@1 saknar aktiv Sim-motorbindning och körs inte.");
+      return;
+    }
     paragraph(container,"Deklarerade VLAN-medlemskap (KÄLLFAKTA, inte INET-policy): "+
       (rendered.map(x=>x.fact.data.vlanId+" ["+x.role+"]").join(", ")||"Inga"));
     for(const entry of rendered){
@@ -2111,24 +2354,46 @@ function ntpEditor(box,host){
         d.elements.find(e=>e.id===source.id).properties.label=value;
       });
     });
-    if(source.properties?.binding?.nedType==="inet.node.inet.AdhocHost")aodvEditor(box,source);
+    if(source.properties?.binding?.nedType==="inet.node.inet.AdhocHost")
+      runBoundEditor("aodvEditor",()=>aodvEditor(box,source));
     if(["inet.node.inet.AdhocHost","inet.node.inet.ManetRouter"].includes(source.properties?.binding?.nedType)){
-      gpsrEditor(box,source);
-      dsdvEditor(box,source);
+      runBoundEditor("gpsrEditor",()=>gpsrEditor(box,source));
+      runBoundEditor("dsdvEditor",()=>dsdvEditor(box,source));
     }
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.ethernet.EthernetSwitch"){
-      spanningTreeEditor(box,source);
-      mrpEditor(box,source);
-      timingTreeEditor(box,source);
+      runBoundEditor("spanningTreeEditor",()=>spanningTreeEditor(box,source));
+      runBoundEditor("mrpEditor",()=>mrpEditor(box,source));
+      runBoundEditor("timingTreeEditor",()=>timingTreeEditor(box,source));
     }
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.inet.StandardHost")
-      {sctpEditor(box,source);ntpEditor(box,source);snmpEditor(box,source);syslogEditor(box,source);tftpEditor(box,source);stunEditor(box,source);httpEditor(box,source);telnetEditor(box,source);ldapEditor(box,source);ftpEditor(box,source);coapEditor(box,source);modbusEditor(box,source);mqttEditor(box,source);smtpEditor(box,source);sipEditor(box,source);rtpEditor(box,source);mdnsEditor(box,source);llmnrEditor(box,source);ssdpEditor(box,source);bfdEditor(box,source);}
+      {runBoundEditor("sctpEditor",()=>sctpEditor(box,source));
+       runBoundEditor("ntpEditor",()=>ntpEditor(box,source));
+       runBoundEditor("snmpEditor",()=>snmpEditor(box,source));
+       runBoundEditor("syslogEditor",()=>syslogEditor(box,source));
+       runBoundEditor("tftpEditor",()=>tftpEditor(box,source));
+       runBoundEditor("stunEditor",()=>stunEditor(box,source));
+       runBoundEditor("httpEditor",()=>httpEditor(box,source));
+       runBoundEditor("telnetEditor",()=>telnetEditor(box,source));
+       runBoundEditor("ldapEditor",()=>ldapEditor(box,source));
+       runBoundEditor("ftpEditor",()=>ftpEditor(box,source));
+       runBoundEditor("coapEditor",()=>coapEditor(box,source));
+       runBoundEditor("modbusEditor",()=>modbusEditor(box,source));
+       runBoundEditor("mqttEditor",()=>mqttEditor(box,source));
+       runBoundEditor("smtpEditor",()=>smtpEditor(box,source));
+       runBoundEditor("sipEditor",()=>sipEditor(box,source));
+       runBoundEditor("rtpEditor",()=>rtpEditor(box,source));
+       runBoundEditor("mdnsEditor",()=>mdnsEditor(box,source));
+       runBoundEditor("llmnrEditor",()=>llmnrEditor(box,source));
+       runBoundEditor("ssdpEditor",()=>ssdpEditor(box,source));
+       runBoundEditor("bfdEditor",()=>bfdEditor(box,source));}
     if(source.kind==="network.device"&&["inet.node.inet.StandardHost","inet.node.inet.Router"]
-        .includes(source.properties?.binding?.nedType))arpEditor(box,source);
+        .includes(source.properties?.binding?.nedType))
+      runBoundEditor("arpEditor",()=>arpEditor(box,source));
     if(source.properties?.binding?.nedType==="inet.node.inet.Router"){
-      eigrpEditor(box,source);
-      igmpQuerier(box,source);
+      runBoundEditor("eigrpEditor",()=>eigrpEditor(box,source));
+      runBoundEditor("igmpQuerier",()=>igmpQuerier(box,source));
     }
+    registeredFactEditor(box,source);
     const related=state.document.elements.filter(e=>e.parentId===node.id);
     for(const port of related.filter(e=>e.kind==="network.interface")){
       const section=document.createElement("fieldset");section.className="panel-section";
@@ -2140,12 +2405,15 @@ function ntpEditor(box,host){
         f.kind==="network.ipv4.address"&&f.ownerId===port.id);
       if(source.properties?.binding?.nedType==="inet.node.inet.StandardHost"&&
          port.properties.mediaKind==="network.ethernet")
-        igmpGroups(section,port,addressFacts.length>0&&port.properties.adminState==="up");
+        runBoundEditor("igmpGroups",()=>
+          igmpGroups(section,port,addressFacts.length>0&&port.properties.adminState==="up"));
       if(source.properties?.binding?.nedType==="inet.node.inet.Router"&&
          port.properties.mediaKind==="network.ethernet"){
-        ripngPort(section,port);
-        pimPort(section,port,addressFacts.length>0&&port.properties.adminState==="up");
+        runBoundEditor("ripngPort",()=>ripngPort(section,port));
+        runBoundEditor("pimPort",()=>
+          pimPort(section,port,addressFacts.length>0&&port.properties.adminState==="up"));
       }
+      registeredFactEditor(section,port);
       for(const fact of addressFacts){
         inspectorEditor(section,"IPv4/CIDR",fact.data.address+"/"+fact.data.prefixLength,value=>{
           const parts=new RegExp("^([0-9.]+)/([0-9]{1,2})$").exec(value);
@@ -2275,6 +2543,20 @@ function ntpEditor(box,host){
   function renderInspector(){
     const box=$("inspector");box.replaceChildren();
     const rec=state.selected;
+    if(state.boundFactKinds===null){
+      paragraph(box,"Sim-motorns protokollregister kunde inte verifieras. "+
+        "Protokollredigering är avstängd tills bindningsregistret har laddats.");
+    }else{
+      const unbound=state.document.facts.filter(f=>
+        !state.boundFactKinds.has(f.kind+"@"+f.kindVersion));
+      if(unbound.length){
+        const kinds=[...new Set(unbound.map(f=>f.kind+"@"+f.kindVersion))].sort();
+        paragraph(box,unbound.length+" faktum saknar aktiv Sim-motorbindning ("+
+          kinds.join(", ")+"), bevaras i källan men kan inte köras.");
+      }
+    }
+    paragraph(box,"Protokollpaneler visas endast när samtliga faktaversioner har registrerad "+
+      "bindning i Sim-motorns register.");
     if(!rec){
       $("inspector-heading").textContent="Projekt";
       $("inspector-subtitle").textContent="Sim NetworkDocument v3";
@@ -2286,6 +2568,7 @@ function ntpEditor(box,host){
         state.document.relations.length+" · versionerade fakta: "+state.document.facts.length);
       if(documentationOnly)paragraph(box,"DOKUMENTATION – EJ MOTOR: portidentitet och "+
         "riktig kabelkonfiguration saknas i källan. Inga motorhändelser antas.");
+      registeredFactEditor(box,null);
       return;
     }
     const el=rec.type==="node"?state.view.nodes.find(n=>n.id===rec.id):
@@ -2307,6 +2590,8 @@ function ntpEditor(box,host){
         paragraph(box,"Till "+el.b.node+" / "+el.b.port);
         paragraph(box,"Källtyp: "+el.sourceKind);
       }
+      const source=state.document.relations.find(x=>x.id===el.id);
+      if(source)registeredFactEditor(box,source);
     }else if(rec.type==="node"){
       paragraph(box,"Visuell position: "+el.x+", "+el.y);
       if(el.documentationOnly){

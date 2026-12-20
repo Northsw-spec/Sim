@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from .binding_registry import describe_graph_capabilities
+from .semantic_v3 import load_current_fact_catalogue
 
 ROOT = Path(__file__).resolve().parents[1]
 DEVICE_PROFILES = json.loads((ROOT / "capabilities/device_profiles.json").read_text(encoding="utf-8"))["profiles"]
@@ -41,6 +42,13 @@ class ModelCatalogueMixin:
     scenarios: list[dict[str, Any]]
 
     def capability_summary(self) -> dict[str, Any]:
+        graph_bindings = describe_graph_capabilities()
+        bound_fact_kinds = sorted({
+            kind for contract in graph_bindings for kind in contract["factKinds"]
+        })
+        fact_catalogue = load_current_fact_catalogue()
+        if not set(bound_fact_kinds) <= fact_catalogue.keys():
+            raise RuntimeError("registered protocol facts are missing their source schemas")
         return {
             "schemaVersion": self.inventory["schemaVersion"],
             "inet": self.inventory["inet"],
@@ -51,7 +59,8 @@ class ModelCatalogueMixin:
             # Engine support is declared once per versioned v3 fact family.
             # An INET model being discovered upstream does not make its
             # protocol executable, and source registration is not native proof.
-            "graphBindingContracts": describe_graph_capabilities(),
+            "graphBindingContracts": graph_bindings,
+            "graphFactSchemas": {kind: fact_catalogue[kind] for kind in bound_fact_kinds},
             "statusNote": "Upstream NED discovery, implemented source bindings and real-engine verification are different claims. Historical evidence does not certify this HEAD.",
         }
 
