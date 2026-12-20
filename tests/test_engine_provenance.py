@@ -1,6 +1,8 @@
 """Checks that packaged OMNeT++/INET bytes and their recorded lineage agree."""
 from copy import deepcopy
+import os
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 import unittest
 
 from tools.audit_engine_provenance import (
@@ -11,6 +13,7 @@ from tools.audit_engine_provenance import (
     REVIEWED_MAIN_MANIFEST_GIT_BLOB,
     UPSTREAM,
     _read_json,
+    _api_json,
     resolve_tag_commit,
     validate_manifest_contract,
     verify_official_release,
@@ -22,6 +25,28 @@ MANIFEST_PATH = ROOT / "third_party/sim_engine_linux_x86_64/manifest.json"
 
 
 class EngineProvenanceTests(unittest.TestCase):
+    def test_upstream_api_uses_optional_scoped_token_without_logging_it(self):
+        response = MagicMock()
+        response.status = 200
+        response.read.return_value = b'{"ok":true}'
+        with patch.dict(os.environ, {"SIM_GITHUB_TOKEN": "read-only-test-token"}):
+            with patch("tools.audit_engine_provenance.urlopen") as urlopen:
+                urlopen.return_value.__enter__.return_value = response
+                self.assertEqual(_api_json("https://api.github.com/repos/example/project"), {"ok": True})
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.get_header("Authorization"), "Bearer read-only-test-token")
+
+    def test_upstream_api_remains_unauthenticated_without_token(self):
+        response = MagicMock()
+        response.status = 200
+        response.read.return_value = b'{"ok":true}'
+        with patch.dict(os.environ, {"SIM_GITHUB_TOKEN": ""}):
+            with patch("tools.audit_engine_provenance.urlopen") as urlopen:
+                urlopen.return_value.__enter__.return_value = response
+                self.assertEqual(_api_json("https://api.github.com/repos/example/project"), {"ok": True})
+        request = urlopen.call_args.args[0]
+        self.assertIsNone(request.get_header("Authorization"))
+
     def test_checked_in_bundle_matches_independent_critical_pins(self):
         summary = validate_manifest_contract(_read_json(MANIFEST_PATH, 16 * 1024 * 1024))
         self.assertEqual(summary["engineArchiveSha256"], ENGINE_ARCHIVE_SHA256)

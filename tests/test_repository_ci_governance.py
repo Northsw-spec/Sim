@@ -68,6 +68,10 @@ class RepositoryCIGovernanceTests(unittest.TestCase):
         source = WORKFLOWS["linux"].read_text(encoding="utf-8")
         self.assertIn("tools/audit_engine_provenance.py", source)
         self.assertIn("python3 tools/audit_engine_provenance.py --verify-upstream", source)
+        step = source.split("- name: Require clean pinned PR source and native chunk hashes", 1)[1]
+        step = step.split("\n      - name:", 1)[0]
+        self.assertIn("SIM_GITHUB_TOKEN: ${{ github.token }}", step)
+        self.assertIn("contents: read", source.split("jobs:", 1)[0])
 
     def test_linux_build_and_attestation_provenance(self):
         source = WORKFLOWS["linux"].read_text(encoding="utf-8")
