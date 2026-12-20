@@ -11606,6 +11606,18 @@
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     },
     {
+      "cppSource": "sim/observers/cpp/SimSnmp.cc",
+      "cppSourceSha256": "c18fb92efe7728369af38aef70e0564f1a8cf34af023be9231504606386ca8d8",
+      "extension": "SimSnmp",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimSnmp.ned",
+      "nedSourceSha256": "486598bb32266ee18f0b181d4a9c6294999be459156242da31b63158534fc134",
+      "scope": "Bounded SNMPv2c GET over UDP/IPv4 on one direct Ethernet /24 link. Fixed public community, sysName.0 and one unknown-object control. No writes, traps, bulk or SNMPv3.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimSnmp",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimSyslog.cc",
       "cppSourceSha256": "7804c195b0e88dfd368083ee0ce289b34752abb00b6a8b84f9c3976ff80ebfb4",
       "extension": "SimSyslog",

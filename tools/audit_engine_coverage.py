@@ -812,6 +812,21 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 observations = verify_dns_capture(original.parent, _json(original), document)
                 if case.get("dnsObservations") != observations:
                     _fail("DNS report differs from independently replayed native packets")
+            if name == "v3-snmp-evidence":
+                from sim.pcap_snmp import verify_snmp_capture
+                from tools.typed_v3_snmp_fixture import CASES, snmp_document
+                from tools.run_v3_snmp_integration import expectations
+                modes = {label: mode for mode, label in CASES.items()}
+                if identity not in modes:
+                    _fail("unknown SNMP proof case")
+                mode = modes[identity]
+                document = _json(folder / identity / "document.json")
+                if (document != snmp_document(mode)
+                        or _json(folder / identity / "expectations.json") != expectations(mode)):
+                    _fail("SNMP source or assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                if case.get("snmpObservations") != verify_snmp_capture(original.parent, _json(original), document):
+                    _fail("SNMP report differs from independently replayed packets")
             if name == "v3-syslog-evidence":
                 from sim.pcap_syslog import verify_syslog_capture
                 from tools.typed_v3_syslog_fixture import CASES, syslog_document

@@ -127,6 +127,11 @@ jobs:
           python3 tools/run_v3_dns_integration.py \
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-dns-evidence"
+      - name: Verify bounded native SNMP GET and unknown-object responses
+        run: |
+          python3 tools/run_v3_snmp_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-snmp-evidence"
       - name: Verify bounded native syslog delivery and severity filtering
         run: |
           python3 tools/run_v3_syslog_integration.py \

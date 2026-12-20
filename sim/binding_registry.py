@@ -80,6 +80,10 @@ from .inet_dhcp_binding import (
     PRODUCT_NED_TYPES as DHCP_PRODUCT_TYPES, project_v3_dhcp_to_ir,
     source_dhcp_app_contract,
 )
+from .inet_snmp_binding import (
+    BINDING_ID as SNMP_BINDING_ID, KINDS as SNMP_KINDS, PRODUCT_TYPES as SNMP_PRODUCT_TYPES,
+    project_v3_snmp_to_ir, source_snmp_apps, source_snmp_settings,
+)
 from .inet_syslog_binding import (
     BINDING_ID as SYSLOG_BINDING_ID, KINDS as SYSLOG_KINDS, PRODUCT_TYPES as SYSLOG_PRODUCT_TYPES,
     project_v3_syslog_to_ir, source_syslog_apps, source_syslog_settings,
@@ -232,6 +236,15 @@ GRAPH_BINDINGS = (
         allowed_setting_scopes=frozenset({"module"}),
         module_targets_must_own_facts=True,
         product_types=DHCP_PRODUCT_TYPES,
+    ),
+    GraphBindingContract(
+        id=SNMP_BINDING_ID, inet_version=INET_VERSION, kinds=SNMP_KINDS,
+        renderer=project_v3_snmp_to_ir, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True, app_source_contract=source_snmp_apps,
+        setting_source_contract=source_snmp_settings,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+        product_types=SNMP_PRODUCT_TYPES,
     ),
     GraphBindingContract(
         id=SYSLOG_BINDING_ID, inet_version=INET_VERSION, kinds=SYSLOG_KINDS,

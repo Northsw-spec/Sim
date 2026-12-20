@@ -34,6 +34,7 @@
     "network.service.dhcpv6-na-server@1",
     "network.service.dhcpv6-na-server@2",
     "network.service.dns-server@2",
+    "network.service.snmp-agent@1",
     "network.service.syslog-collector@1",
     "network.service.ntp-server@2",
     "network.service.tftp-server@1",
@@ -42,6 +43,7 @@
     "network.traffic.dns-query@1",
     "network.traffic.icmp@2",
     "network.traffic.icmpv6@1",
+    "network.traffic.snmp-get@1",
     "network.traffic.syslog-send@1",
     "network.traffic.ntp-query@1",
     "network.traffic.tftp-read@1",
@@ -64,6 +66,7 @@
     "v3-ospfv3-evidence",
     "v3-ppp-evidence",
     "v3-ripv2-evidence",
+    "v3-snmp-evidence",
     "v3-syslog-evidence",
     "v3-ntp-evidence",
     "v3-tftp-evidence",
@@ -246,6 +249,15 @@
         "source-sink-slower-control",
         "dual-source-mux-slow-control"
       ]
+    },
+    {
+      "id": "v3-snmp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": ["snmp-sysname-positive"],
+      "requiredNegativeIds": ["snmp-unknown-object"],
+      "allCaseIds": ["snmp-sysname-positive", "snmp-unknown-object"]
     },
     {
       "id": "v3-syslog-evidence",
