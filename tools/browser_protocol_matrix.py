@@ -19,6 +19,12 @@ from tools.typed_v3_ipv4_fixture import (
 )
 
 
+_UI_CHANGE_COMPLETE = (
+    "Nätverksändringen validerades av Sim. "
+    "Motordata är oförändrade tills ny körning begärs."
+)
+
+
 def protocol_editor_document() -> dict[str, Any]:
     """Return a switch topology for the spanning-tree editor workflow."""
     configurator_parameters = {
@@ -110,12 +116,20 @@ def _set_fields(panel, values: dict[str, Any]) -> None:
 
 def _apply(page, panel, button_name: str,
            engine_compilable: bool | None = None) -> dict[str, Any]:
+    indicator = page.locator("#save-indicator")
+    # The API response can arrive before changeSource() has resumed and
+    # re-rendered the inspector. Use the app's completion notification as the
+    # UI-side barrier so the next node selection cannot be overwritten by an
+    # in-flight validation.
+    indicator.evaluate("element => { element.title = '__sim_ui_change_pending__'; }")
     with page.expect_response("**/api/projects/validate", timeout=20000) as result:
         panel.get_by_role("button", name=button_name, exact=True).click()
     response = result.value
     assert response.status == 200, (
         f"{button_name} returned HTTP {response.status}: {response.text()}")
     payload = response.json()
+    expect(indicator).to_have_attribute("title", _UI_CHANGE_COMPLETE,
+                                       timeout=12000)
     if engine_compilable is not None:
         assert payload["engineCompilable"] is engine_compilable, (
             button_name, payload.get("engineBlocker"))
