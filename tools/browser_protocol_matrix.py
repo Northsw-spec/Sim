@@ -215,7 +215,7 @@ def exercise_active_protocol_editors(page, origin: str, access_key: str,
     document = _apply(page, panel, "Aktivera på vald switch")
     _assert_data(document, "network.layer2.stp.instance", {"protocol": "rstp"},
                  "matrix-switch")
-    assert any(element["properties"]["binding"]["nedType"] ==
+    assert any(element.get("properties", {}).get("binding", {}).get("nedType") ==
                "inet.linklayer.configurator.common.L2NetworkConfigurator"
                for element in document["elements"])
     assert any(setting["path"] == "llc.typename" and
