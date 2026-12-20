@@ -101,6 +101,11 @@ def main(argv: list[str] | None = None) -> int:
                     page.locator("#local-api-access-key").fill(access_key)
                     page.locator("#local-api-auth-submit").click()
                     expect(page.locator("#local-api-auth-dialog")).to_be_hidden(timeout=12000)
+                    inspector_card = page.locator(
+                        ".right-panel .dropdown-card").filter(
+                            has_text="Inspektör / egenskaper")
+                    inspector_card.locator("summary").click()
+                    expect(inspector_card).to_have_js_property("open", True, timeout=12000)
                     expect(page.locator("#count-nodes")).to_have_text("0", timeout=12000)
                     expect(page.locator("#inspector")).to_contain_text(
                         "Övriga registrerade protokollfakta (1)", timeout=12000)
