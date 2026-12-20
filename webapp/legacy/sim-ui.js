@@ -566,6 +566,7 @@ function bind(){
     notice("ELK-förhandsvisningen avbröts. Nätverket ändrades inte.");
   });
   click("new-project",async()=>{
+    await projects.waitForSave();
     if(state.dirty&&
         !window.confirm("Kasta osparade ändringar?"))return;
     const ticket=projects.beginReplacement();

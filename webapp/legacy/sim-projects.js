@@ -19,6 +19,11 @@ export function attachSimProjects({$,state,api,validateSource,setSource,
     return JSON.stringify([state.layout,
       (state.view?.nodes||[]).map(({id,x,y})=>[id,x,y])]);
   }
+  async function waitForSave(){
+    // A save response can arrive before validation and the project-list refresh
+    // finish. A subsequent replacement must wait for the whole transaction.
+    if(savePromise)await savePromise;
+  }
   function beginReplacement(){
     if(state.busy)throw Error("En annan operation pågår.");
     return {token:{...workspaceToken(),presentation:presentationToken()},
@@ -39,6 +44,7 @@ export function attachSimProjects({$,state,api,validateSource,setSource,
 
   async function doImport(files){
     const file=files?.[0];if(!file)return;
+    await waitForSave();
     const incoming=[...files];
     if(incoming.some(f=>!/\.(json|sim)$/i.test(f.name))){
       // CSV/XLSX/ODS are inspected under the ORIGINAL legacy review dialog.
@@ -166,6 +172,7 @@ export function attachSimProjects({$,state,api,validateSource,setSource,
     if([...select.options].some(o=>o.value===current))select.value=current;
   }
   async function openSaved(){
+    await waitForSave();
     const id=$("saved-projects").value;if(!id)throw Error("Välj ett sparat projekt.");
     if(state.dirty && !window.confirm("Öppna sparat projekt och kasta osparade ändringar?"))return;
     const ticket=beginReplacement();
@@ -223,6 +230,6 @@ export function attachSimProjects({$,state,api,validateSource,setSource,
   }
   return {importProject:doImport,saveProject:doSave,refreshProjectList:listProjects,
     openProject:openSaved,exportSpreadsheet,downloadProject,
-    beginReplacement,ensureReplacement,
+    waitForSave,beginReplacement,ensureReplacement,
     invalidatePendingLoads(){replacementGeneration++;}};
 }

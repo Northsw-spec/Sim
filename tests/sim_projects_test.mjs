@@ -80,7 +80,10 @@ const projects = attachSimProjects({
 });
 
 const saving = projects.saveProject();
+let replacementReady=false;
+const waitingForSave=projects.waitForSave().then(()=>{replacementReady=true;});
 await Promise.resolve();
+assert.equal(replacementReady,false,"replacement must wait for the pending save");
 assert.equal(requests.some(item=>item.path==="/api/projects/save"),false,
   "save must wait while automatic layout is still running");
 
@@ -93,6 +96,8 @@ const finalLayout = {
 state.layout=finalLayout;
 releaseLayout();
 await saving;
+await waitingForSave;
+assert.equal(replacementReady,true,"replacement may continue after save completion");
 
 const saveRequest=requests.find(item=>item.path==="/api/projects/save");
 assert.ok(saveRequest,"the project save request should be sent");
