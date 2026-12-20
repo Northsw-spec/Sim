@@ -267,6 +267,9 @@ export function createLayer2Editors(context){
     choice.add(new Option("STP (IEEE 802.1D)","stp"));
     choice.add(new Option("RSTP (IEEE 802.1w)","rstp"));
     choice.value=current?.data.protocol??"stp";
+    if(current)action(panel,"Ta bort på vald switch",()=>changeSource(d=>{
+      d.facts=d.facts.filter(f=>f.id!==current.id);
+    }));
     panel.append(choice);
     action(panel,current?"Ändra på vald switch":"Aktivera på vald switch",()=>changeSource(d=>{
       const fact=d.facts.find(f=>isInstance(f)&&f.ownerId===source.id);
