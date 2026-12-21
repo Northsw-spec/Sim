@@ -274,6 +274,7 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
 
   const importInspector=createImportInspector({
     $,api,applyCandidate,confirmReplace,dialogGenerations,error,getEpoch,
+    guidedApprove,guidedBuild,guidedDecisions,guidedResult,guidedStatus,
     guardApproval,info,makeEmptyDocument,notify,
     refreshSourceEvidence:()=>sourceEvidence.refreshHistory(),
     renderCoverageDecisions,renderRowEditor,resetCandidate,resetGuidedImport,
