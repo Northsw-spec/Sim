@@ -39,7 +39,9 @@ class ImportSourceEvidenceBoundaryTests(unittest.TestCase):
         composition = (LEGACY / "sim-import.js").read_text(encoding="utf-8")
         documentation = (LEGACY / "sim-import-documentation.js").read_text(encoding="utf-8")
 
-        self.assertIn('from "./sim-import-documentation.js";', composition)
+        guided = (LEGACY / "sim-import-guided-documentation.js").read_text(encoding="utf-8")
+        self.assertIn('from "./sim-import-guided-documentation.js";', composition)
+        self.assertIn('from "./sim-import-documentation.js";', guided)
         for marker in (
             "export function documentationProfileCandidates",
             "export function documentationProfile",

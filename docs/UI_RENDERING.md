@@ -198,3 +198,8 @@ from simulator time and packet-delivery claims.
 polling and local run-history presentation. It saves the run's source
 document ID, revision, digest and workspace epoch at submission, then drops
 polling updates when the workspace or run identity changes.
+
+
+## Importens UI-moduler
+
+`webapp/legacy/sim-import.js` samordnar importdelarna och binder dem till arbetsytan. `sim-import-inspection.js` äger källinspektion, förhandsgranskning och inspektionskandidater. `sim-import-guided-documentation.js` äger den guidade dokumentationsdialogen, dess kandidatbygge och uttryckliga godkännande. `sim-import-documentation.js` äger profiligenkänning och beslut om tabeller och kolumner. `sim-import-coverage.js` äger mappningstäckning och radbeslut. `sim-import-mapping.js` äger MappingView-kontroller och bindningsschema. `sim-import-source-evidence.js` äger profiler, importkvitton och källpaket. Komponenterna använder injicerade callbacks och delar samma generations-, epoch- och godkännandekontroller.
