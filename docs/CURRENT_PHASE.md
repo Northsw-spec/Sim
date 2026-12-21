@@ -4,7 +4,19 @@
 **Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**  
 **P3:** `NOT_STARTED`
 
-## Aktuell main-checkpoint efter PR #18
+## Verifierad main-checkpoint efter PR #19
+
+PR #19 squash-mergades till `main@d7f919ecc9a2bc1bffaf2ded6cf4f12be0a87822`.
+Katalogetiketterna beskriver referensscenarier. Aktuellt motorutfall kräver
+en ny körning och oberoende verifiering.
+
+På exakt denna main-HEAD passerade [Static CI 50822173006](https://github.com/Northsw-spec/Sim/actions/runs/50822173006)
+med båda jobben, [Linux 50822173199](https://github.com/Northsw-spec/Sim/actions/runs/50822173199)
+med releasearkivets attestering och [native OMNeT++/INET 50822173087](https://github.com/Northsw-spec/Sim/actions/runs/50822173087)
+med alla 54 steg. Resultaten gäller denna revision och de namngivna proven.
+Live GitHub-data visar senare HEAD och kontroller.
+
+## Historisk main-checkpoint efter PR #18
 
 PR #18 lades till på `main@19a37b1263928aad01b5a0aeebba95c9561720bd` med
 squash-merge. Den tillförde ett elfte lärscenario för en avgränsad DHCPv4-felbild.
@@ -45,7 +57,10 @@ Statusfilerna anger fas och verifierade SHA:er, inte ett löpande PR-register.
 
 ## Kodägarskap och kvalitetsarbete
 
-`sim/app.py` är HTTP- och säkerhetsgräns samt kompositionsrot för `AppState`.
+`sim/app.py` är startpunkt och processlivscykel med bibehållna publika importer.
+`sim/app_state.py` komponerar och initierar `AppState`, `sim/http_handler.py`
+äger HTTP- och säkerhetsgränsen och `sim/http_server.py` äger lokal bindning
+och serverns livscykel.
 `sim/engine_run_setup.py` äger motoridentitet och körningsindata,
 `sim/engine_run_worker.py` äger native-arbetarens processlivscykel och
 evidenskontroll, och `sim/engine_run_api.py` äger körningsantagning och

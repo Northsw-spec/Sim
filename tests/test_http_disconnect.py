@@ -97,7 +97,7 @@ class HttpDisconnectTests(unittest.TestCase):
 
         with mock.patch.object(SimRequestHandler, "_json", disconnected_json), \
                 mock.patch.object(SimRequestHandler, "_error", observe_error), \
-                mock.patch("sim.app.dispatch_post", side_effect=dispatch):
+                mock.patch("sim.http_handler.dispatch_post", side_effect=dispatch):
             client = socket.create_connection(("127.0.0.1", self.server.server_port), timeout=2)
             try:
                 client.sendall(request)
@@ -121,7 +121,7 @@ class HttpDisconnectTests(unittest.TestCase):
         self.assertEqual(self.get_health()[0], 200)
 
     def test_disconnect_after_real_documentation_preview_does_not_apply_or_persist(self):
-        from sim import app as app_module
+        from sim import http_handler as handler_module
         from tools.documentation_source_fixture import workbook_bytes
         import base64
 
@@ -145,7 +145,7 @@ class HttpDisconnectTests(unittest.TestCase):
         dispatch_results = []
         original_error = SimRequestHandler._error
         original_json = SimRequestHandler._json
-        original_dispatch = app_module.dispatch_post
+        original_dispatch = handler_module.dispatch_post
         error_handler_called = threading.Event()
 
         def real_dispatch(*args, **kwargs):
@@ -185,7 +185,7 @@ class HttpDisconnectTests(unittest.TestCase):
 
         with mock.patch.object(SimRequestHandler, "_json", disconnected_json), \
                 mock.patch.object(SimRequestHandler, "_error", observe_error), \
-                mock.patch.object(app_module, "dispatch_post", real_dispatch):
+                mock.patch.object(handler_module, "dispatch_post", real_dispatch):
             client = socket.create_connection(
                 ("127.0.0.1", self.server.server_port), timeout=2,
             )
