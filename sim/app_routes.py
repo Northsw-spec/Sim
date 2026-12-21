@@ -58,7 +58,8 @@ def dispatch_get(
     if path == "/api/capabilities":
         return state.capability_summary()
     if path == "/api/scenarios":
-        return {"statusNote": scenario_index["statusNote"], "items": state.scenarios_list()}
+        return {"statusNote": scenario_index["statusNote"], "items": state.scenarios_list(),
+                "learningPath": scenario_index["learningPath"]}
     scenario = re.fullmatch(r"/api/scenarios/([^/]+)/document", path)
     if scenario:
         scenario_id = scenario.group(1)

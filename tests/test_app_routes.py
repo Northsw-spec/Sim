@@ -50,11 +50,36 @@ class ApiRoutingBoundaryTests(unittest.TestCase):
 
     def test_exact_get_routes_preserve_capability_and_run_boundaries(self):
         state = self._state()
-        args = {"root": ROOT, "scenario_index": {"statusNote": "draft"}}
+        learning_path = {
+            "schemaVersion": 1,
+            "id": "test-path",
+            "title": "Test path",
+            "description": "Recommended order",
+            "lessons": [{
+                "order": 1,
+                "scenarioId": "direct-hosts",
+                "module": "Ethernet",
+                "objective": "Verify local delivery.",
+                "prerequisiteIds": [],
+            }],
+        }
+        args = {"root": ROOT, "scenario_index": {
+            "statusNote": "draft", "learningPath": learning_path,
+        }}
         self.assertEqual(
             dispatch_get(state, "/api/capabilities", "/api/capabilities", **args),
             {"registeredAdapters": 9},
         )
+        state.scenarios_list.return_value = [{"id": "direct-hosts"}]
+        self.assertEqual(
+            dispatch_get(state, "/api/scenarios", "/api/scenarios", **args),
+            {
+                "statusNote": "draft",
+                "items": [{"id": "direct-hosts"}],
+                "learningPath": learning_path,
+            },
+        )
+        state.scenarios_list.assert_called_once_with()
         self.assertEqual(
             dispatch_get(state, "/api/models/coverage", "/api/models/coverage", **args),
             {"coverage": {"declarationCount": 1274}},

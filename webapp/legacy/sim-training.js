@@ -25,15 +25,60 @@ export function canAssessRepair(item,active,isEdited,busy){
   return !busy&&!!item&&!!active&&active.id===item.id&&isEdited&&
     hasV3RepairPolicy(item);
 }
+export function hasValidLearningPath(path,items){
+  if(!path||path.schemaVersion!==1||typeof path.id!=="string"||
+    !path.id.trim()||typeof path.title!=="string"||!path.title.trim()||
+    typeof path.description!=="string"||!path.description.trim()||
+    !Array.isArray(items)||items.length===0||items.length>100||
+    items.some(item=>!item||typeof item.id!=="string"))return false;
+  const itemIds=new Set(items.map(item=>item.id));
+  if(itemIds.size!==items.length||!Array.isArray(path.lessons)||
+    path.lessons.length===0||path.lessons.length>100)return false;
+  const lessonsByScenario=new Map(),orders=new Set();
+  for(const lesson of path.lessons){
+    if(!lesson||!Number.isInteger(lesson.order)||lesson.order<1||
+      lesson.order>path.lessons.length||typeof lesson.scenarioId!=="string"||
+      !itemIds.has(lesson.scenarioId)||typeof lesson.module!=="string"||
+      !lesson.module.trim()||typeof lesson.objective!=="string"||
+      !lesson.objective.trim()||lesson.objective.length>500||
+      !Array.isArray(lesson.prerequisiteIds)||
+      lesson.prerequisiteIds.some(id=>typeof id!=="string"))return false;
+    if(lessonsByScenario.has(lesson.scenarioId)||orders.has(lesson.order)||
+      new Set(lesson.prerequisiteIds).size!==lesson.prerequisiteIds.length)
+      return false;
+    lessonsByScenario.set(lesson.scenarioId,lesson);orders.add(lesson.order);
+  }
+  for(let order=1;order<=path.lessons.length;order++)
+    if(!orders.has(order))return false;
+  for(const lesson of path.lessons){
+    for(const prerequisiteId of lesson.prerequisiteIds){
+      const prerequisite=lessonsByScenario.get(prerequisiteId);
+      if(!prerequisite||prerequisite.order>=lesson.order)return false;
+    }
+  }
+  return true;
+}
+export function scenarioLearningSummary(path,item,items){
+  if(!item||!hasValidLearningPath(path,items))return null;
+  const lesson=path.lessons.find(entry=>entry.scenarioId===item.id);
+  if(!lesson)return null;
+  const ordered=[...path.lessons].sort((a,b)=>a.order-b.order);
+  const itemById=new Map(items.map(entry=>[entry.id,entry]));
+  const next=ordered.find(entry=>entry.order===lesson.order+1);
+  return {title:path.title,order:lesson.order,total:ordered.length,module:lesson.module,
+    objective:lesson.objective,
+    prerequisites:lesson.prerequisiteIds.map(id=>itemById.get(id).title),
+    nextTitle:next?itemById.get(next.scenarioId).title:null};
+}
 export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmReplace,downloadEvidence}){
-  let items=[],active=null,baseline=null,sequence=0,loadingScenarioId=null,busy=false;
+  let items=[],learningPath=null,active=null,baseline=null,sequence=0,loadingScenarioId=null,busy=false;
   const section=make("section",undefined,"panel-section");
   section.id="training-workbench";
   const title=make("h4","Träningsscenarier · verklig INET-bedömning");
-  const help=make("p","Katalogstatusen är metadata, inte ett aktuellt motorresultat. "+
-    "Native CI-bevis lagras separat från katalogposten. Kör en oförändrad "+
-    "INET-referens för ett färskt motorutfall. Ett godkänt utfall styrker inte "+
-    "automatiskt korrekt diagnos.","muted tiny");
+  const help=make("p","Förkunskaperna är vägledning, inte spärrar. Sim sparar inte dina framsteg. "+
+    "Katalogstatus är metadata, inte motorutfall. Native CI-bevis lagras separat. "+
+    "Kör en oförändrad INET-referens för ett färskt motorutfall. Godkänt utfall "+
+    "styrker inte automatiskt en korrekt diagnos.","muted tiny");
   const refresh=make("button","Läs scenariokatalog","btn btn-outline");
   refresh.id="training-refresh";refresh.type="button";
   const label=make("label","Välj katalogscenario");
@@ -70,6 +115,16 @@ export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmRe
       item.difficulty+" · "+scenarioStatusLabel(item.status)),
       make("p","Incident: "+item.incident),
       make("p","Uppdrag: "+item.task));
+    const lesson=scenarioLearningSummary(learningPath,item,items);
+    if(lesson){
+      info.append(make("p",lesson.title+" · steg "+lesson.order+" av "+
+        lesson.total+" · "+lesson.module,"muted tiny"),
+        make("p","Lärandemål: "+lesson.objective),
+        make("p","Rekommenderade förkunskaper: "+
+          (lesson.prerequisites.join(", ")||"Inga scenarier i denna lärstig.")),
+        make("p",lesson.nextTitle?"Nästa steg: "+lesson.nextTitle:
+          "Sista steget i den nuvarande lärstigen.","muted tiny"));
+    }
     if(item.repairPolicy&&!hasV3RepairPolicy(item))info.append(make("p",
       "Reparationspolicyn saknar en stödd versionsbunden v3-struktur. "+
       "Scenariot kan öppnas och referensköras, men inte repareras i UI:t.",
@@ -114,13 +169,20 @@ export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmRe
       if(!Array.isArray(data.items)||data.items.length>100||
         data.items.some(x=>!x||!/^[a-zA-Z0-9_-]{1,128}$/.test(x.id)||
           typeof x.title!=="string"||typeof x.incident!=="string"||
-          typeof x.task!=="string"||typeof x.status!=="string"))
-        throw Error("Katalogen uppfyller inte Sims kontrakt.");
-      items=data.items;
+          typeof x.task!=="string"||typeof x.status!=="string")||
+        !hasValidLearningPath(data.learningPath,data.items))
+        throw Error("Katalogen eller dess lärstig uppfyller inte Sims kontrakt.");
+      items=data.items;learningPath=data.learningPath;
       const previous=select.value;select.replaceChildren();
-      for(const item of items){
-        const option=make("option",item.title);option.value=item.id;
-        select.append(option);
+      const lessons=new Map(learningPath.lessons.map(entry=>[entry.scenarioId,entry]));
+      const listed=[...items].sort((a,b)=>
+        (lessons.get(a.id)?.order??Number.MAX_SAFE_INTEGER)-
+        (lessons.get(b.id)?.order??Number.MAX_SAFE_INTEGER));
+      for(const item of listed){
+        const lesson=lessons.get(item.id);
+        const option=make("option",
+          lesson?lesson.order+". "+item.title:"Utanför lärstigen · "+item.title);
+        option.value=item.id;select.append(option);
       }
       if(items.some(x=>x.id===previous))select.value=previous;
       status.textContent=String(data.statusNote||"Katalogen har inte körts.");

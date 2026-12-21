@@ -996,6 +996,8 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(len(catalog["items"]), 10)
         self.assertEqual({item["status"] for item in catalog["items"]}, {"ENGINE_REVALIDATION_REQUIRED"})
         self.assertIn("historiska", catalog["statusNote"].lower())
+        self.assertEqual(catalog["learningPath"]["schemaVersion"], 1)
+        self.assertEqual(len(catalog["learningPath"]["lessons"]), 10)
 
 
     def test_custom_rubric_with_nonexistent_module_refuses_before_enqueue(self):
