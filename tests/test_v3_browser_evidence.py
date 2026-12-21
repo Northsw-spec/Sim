@@ -104,6 +104,8 @@ for(const name of Object.keys(PROTOCOL_EDITOR_FACTS)){{
 const uiFiles=[
   "webapp/legacy/sim-ui.js",
   "webapp/legacy/ui/workbench-runtime.js",
+  "webapp/legacy/ui/workbench-editor.js",
+  "webapp/legacy/ui/workbench-execution.js",
   "webapp/legacy/ui/workbench-controls.js",
   "webapp/legacy/ui/workspace-session.js",
   "webapp/legacy/ui/layout-controller.js",
@@ -133,6 +135,8 @@ assert.doesNotMatch(coordinator,/function editorForNode\\(/);
         ui_files=(
             ROOT/"webapp/legacy/sim-ui.js",
             ROOT/"webapp/legacy/ui/workbench-runtime.js",
+            ROOT/"webapp/legacy/ui/workbench-editor.js",
+            ROOT/"webapp/legacy/ui/workbench-execution.js",
             ROOT/"webapp/legacy/ui/workbench-controls.js",
             ROOT/"webapp/legacy/ui/workspace-session.js",
             ROOT/"webapp/legacy/ui/layout-controller.js",
@@ -190,7 +194,14 @@ assert.doesNotMatch(coordinator,/function editorForNode\\(/);
         runtime = (ROOT / "webapp/legacy/ui/workbench-runtime.js").read_text(encoding="utf-8")
         controls = (ROOT / "webapp/legacy/ui/workbench-controls.js").read_text(encoding="utf-8")
         entry = (ROOT / "webapp/legacy/sim-ui.js").read_text(encoding="utf-8")
-        self.assertIn("attachWorkbenchControls", runtime)
+        editor = (ROOT / "webapp/legacy/ui/workbench-editor.js").read_text(encoding="utf-8")
+        execution = (ROOT / "webapp/legacy/ui/workbench-execution.js").read_text(encoding="utf-8")
+        self.assertIn("attachWorkbenchEditor", runtime)
+        self.assertIn("attachWorkbenchExecution", runtime)
+        self.assertNotIn("new TopologyCanvas", runtime)
+        self.assertIn("new TopologyCanvas", editor)
+        self.assertIn("attachWorkbenchControls", editor)
+        self.assertIn("attachSimRunController", execution)
         self.assertIn('addEventListener("beforeunload"', controls)
         self.assertIn("createWorkbenchRuntime", entry)
         self.assertNotIn("function bind()", entry)

@@ -472,6 +472,8 @@
     "webapp/legacy/ui/layout-controller.js",
     "webapp/legacy/ui/topology-actions.js",
     "webapp/legacy/ui/workbench-controls.js",
+    "webapp/legacy/ui/workbench-editor.js",
+    "webapp/legacy/ui/workbench-execution.js",
     "webapp/legacy/ui/workbench-runtime.js",
     "webapp/legacy/ui/workspace-actions.js",
     "webapp/legacy/ui/workspace-panels.js",

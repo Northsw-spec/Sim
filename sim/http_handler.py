@@ -131,7 +131,8 @@ class SimRequestHandler(BaseHTTPRequestHandler):
         """Explicit same-origin legacy UI assets; no arbitrary path traversal."""
         allowed = {
             "styles.css", "sim-overrides.css", "sim-ui.js", "sim-adapter.js",
-            "ui/workbench-controls.js", "ui/workbench-runtime.js",
+            "ui/workbench-controls.js", "ui/workbench-editor.js",
+            "ui/workbench-execution.js", "ui/workbench-runtime.js",
             "documentation-layout.js", "documentation-rail-router.js",
             "sim-import.js", "sim-import-coverage.js", "sim-import-documentation.js",
             "sim-import-guided-documentation.js", "sim-import-inspection.js", "sim-import-mapping.js",

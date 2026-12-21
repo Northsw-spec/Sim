@@ -4,7 +4,16 @@
 **Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**  
 **P3:** `NOT_STARTED`
 
-## Verifierad main-checkpoint efter PR #19
+## Verifierad main-checkpoint efter PR #20
+
+PR #20 squash-mergades till `main@561c542ccef290d13926b40aa27017619b057581`.
+På exakt denna main-HEAD passerade [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/50833700867)
+med båda jobben, [Linux](https://github.com/Northsw-spec/Sim/actions/runs/50833700914)
+med paketjobb och arkivattestering samt [native OMNeT++/INET](https://github.com/Northsw-spec/Sim/actions/runs/50833700791)
+med alla 54 steg. Static:s PR-head-orkestrering var villkorligt överhoppad på
+push och räknas inte som ett eget testpass. Resultaten gäller denna revision.
+
+## Historisk main-checkpoint efter PR #19
 
 PR #19 squash-mergades till `main@d7f919ecc9a2bc1bffaf2ded6cf4f12be0a87822`.
 Katalogetiketterna beskriver referensscenarier. Aktuellt motorutfall kräver
@@ -65,8 +74,10 @@ och serverns livscykel.
 `sim/engine_run_worker.py` äger native-arbetarens processlivscykel och
 evidenskontroll, och `sim/engine_run_api.py` äger körningsantagning och
 källbundna prober. YadiLabs `sim-ui.js` är en liten browser-entrypoint.
-`ui/workbench-runtime.js` komponerar funktionsmodulerna och
-`ui/workbench-controls.js` binder UI-händelser. HTTP-/CSRF-gränsen och
+`ui/workbench-runtime.js` samordnar initieringen. `ui/workbench-execution.js`
+kopplar motor, körbevis och träning, `ui/workbench-editor.js` kopplar canvas,
+inspektör och layout, och `ui/workbench-controls.js` binder UI-händelser.
+HTTP-/CSRF-gränsen och
 körnings-/evidenssemantiken ska bevaras vid vidare renovering.
 
 ## Protokollkoppling och bevisgränser
