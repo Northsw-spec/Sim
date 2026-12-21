@@ -240,7 +240,9 @@ class HttpApiTests(unittest.TestCase):
     def test_v3_editor_assets_are_served_with_csp_and_schema_is_authenticated(self):
         for path, snippet in (("/", b'id="topology"'),
                               ("/legacy/sim-ui.js", b"createWorkbenchRuntime"),
-                              ("/legacy/ui/workbench-runtime.js", b"new TopologyCanvas"),
+                              ("/legacy/ui/workbench-runtime.js", b"createWorkbenchRuntime"),
+                              ("/legacy/ui/workbench-editor.js", b"new TopologyCanvas"),
+                              ("/legacy/ui/workbench-execution.js", b"attachSimRunController"),
                               ("/legacy/ui/workbench-controls.js", b"attachWorkbenchControls"),
                               ("/legacy/sim-import-coverage.js", b"attachImportCoverage"),
                               ("/legacy/sim-import-documentation.js", b"documentationProfileCandidates"),
