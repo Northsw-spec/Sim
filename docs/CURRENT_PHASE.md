@@ -4,7 +4,17 @@
 **Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**  
 **P3:** `NOT_STARTED`
 
-## Verifierad main-checkpoint efter PR #20
+## Verifierad main-checkpoint för produktkoden efter PR #21
+
+PR #21 squash-mergades till `main@ad74bb7894f5325fd36331a6e12c387944890c17`.
+Den delade upp YadiLabs initiering i editor- och körmoduler. På exakt denna
+main-HEAD passerade [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/50839190428)
+med båda jobben, [Linux](https://github.com/Northsw-spec/Sim/actions/runs/50839190436)
+med paketjobb och arkivattestering samt [native OMNeT++/INET](https://github.com/Northsw-spec/Sim/actions/runs/50839190459)
+med alla 54 steg. Static:s PR-head-orkestrering var villkorligt överhoppad
+på push och räknas inte som ett eget testpass. Resultaten gäller denna revision.
+
+## Historisk main-checkpoint efter PR #20
 
 PR #20 squash-mergades till `main@561c542ccef290d13926b40aa27017619b057581`.
 På exakt denna main-HEAD passerade [Static CI](https://github.com/Northsw-spec/Sim/actions/runs/50833700867)
