@@ -4,6 +4,20 @@
 **Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**  
 **P3:** `NOT_STARTED`
 
+## Verifierad main-checkpoint efter PR #22
+
+På `main@2ff618586ae16bf8257baa3cd6b431b76a7e29de` passerade
+[Static](https://github.com/Northsw-spec/Sim/actions/runs/50845319970),
+[Linux](https://github.com/Northsw-spec/Sim/actions/runs/50845841011) och
+[native](https://github.com/Northsw-spec/Sim/actions/runs/50846139807).
+Linux kördes manuellt och releaseattesteringen var SKIPPED. Den kördes vid
+produktkodens merge enligt checkpointen nedan.
+
+Projektlagringens låsning, publicering och kraschåterställning ägs av
+`sim/project_transactions.py`. `sim/projects.py` äger projekt- och
+layoutvalidering samt Save/Open och använder samma transaktionskontrakt.
+Aktuella PR-kontroller hämtas från GitHub.
+
 ## Verifierad main-checkpoint för produktkoden efter PR #21
 
 PR #21 squash-mergades till `main@ad74bb7894f5325fd36331a6e12c387944890c17`.
