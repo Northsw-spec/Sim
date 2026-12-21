@@ -5,13 +5,21 @@
 
 ## P1 – integrerad acceptans
 
-## Pågående arbete i PR #14
+## Senaste merge och aktiv UI-renovering
 
-PR #13 mergades genom squash-commit `49635e914ab7477967d05448f12ce458c8c6e489`. På PR #13:s exakta HEAD `74e8870db9986060f01105daa37dd2ac2390edff` passerade [Static CI 50705797587](https://github.com/Northsw-spec/Sim/actions/runs/50705797587), [Linuxpaketering 50705797607](https://github.com/Northsw-spec/Sim/actions/runs/50705797607) och [pinned OMNeT++/INET 50705797586](https://github.com/Northsw-spec/Sim/actions/runs/50705797586).
+PR #13 squash-mergades till `main@49635e914ab7477967d05448f12ce458c8c6e489`. PR #13:s exakta HEAD `74e8870db9986060f01105daa37dd2ac2390edff` passerade [Static CI 50705797587](https://github.com/Northsw-spec/Sim/actions/runs/50705797587), [Linuxpaketering 50705797607](https://github.com/Northsw-spec/Sim/actions/runs/50705797607) och [pinned OMNeT++/INET 50705797586](https://github.com/Northsw-spec/Sim/actions/runs/50705797586).
 
-Efter merge verifierades `main@49635e914ab7477967d05448f12ce458c8c6e489`. [Static CI 50707957663](https://github.com/Northsw-spec/Sim/actions/runs/50707957663) och [Linuxpaketering 50707957643](https://github.com/Northsw-spec/Sim/actions/runs/50707957643) passerade. [Pinned v3 engine proof 50707957644](https://github.com/Northsw-spec/Sim/actions/runs/50707957644) misslyckades innan native-proven startade, eftersom `tools/audit_engine_provenance.py --verify-upstream` inte kunde läsa OMNeT++-tagmetadata från GitHub API. Alla sex kontroller av de lokala binärdelarnas SHA-256 passerade före felet. En omkörning misslyckades på samma hämtning. Därför är post-merge-`main` inte helt grön och native-proven är inte körda på denna merge-commit. PR #13:s exakta pre-merge-bevis gäller dess testade HEAD och är dokumenterat ovan.
+PR #14 [mergades genom squash](https://github.com/Northsw-spec/Sim/pull/14) till exakt `main@b115a28cbc606ddeee9b5a2a97f2a58e8d31fa1c`. På PR #14:s exakta HEAD `4b78b0727e6cc233b4e71e14b186f2670cf65307` passerade [Static CI 50709306227](https://github.com/Northsw-spec/Sim/actions/runs/50709306227), [Linuxpaketering 50709306196](https://github.com/Northsw-spec/Sim/actions/runs/50709306196) och [pinned OMNeT++/INET 50709306208](https://github.com/Northsw-spec/Sim/actions/runs/50709306208). Native-jobbet körde alla 54 steg utan överhoppade steg. Huvudbranchens separata releasearkiv-attestering var avsiktligt överhoppad på PR-event och räknades inte som PASS.
 
-Den mergade branchen `refactor/import-inspection-flow` har raderats. Nästa enda arbetsbranch `refactor/guided-documentation-import` utgår från exakt ovanstående `main`. [PR #14](https://github.com/Northsw-spec/Sim/pull/14) flyttar den guidade dokumentationsdialogens UI, kandidatbygge och godkännande till `sim-import-guided-documentation.js`. `sim-import.js` behåller koordineringen med inspektören och övriga importdelar. Samma ändring ger native-provenance-steget den befintliga read-only `github.token` via `SIM_GITHUB_TOKEN`, så den officiella upstream-kontrollen inte använder anonym GitHub API-kvot. Käll-, browser-, Linux- och native-kontroller bedöms på PR:ns exakta slutliga HEAD. P1 förblir `IN_PROGRESS`, P3 `NOT_STARTED`; merge och fasändring kräver ägarens uttryckliga beslut.
+Efter merge passerade de tre relevanta arbetsflödena på samma merge-HEAD `b115a28cbc606ddeee9b5a2a97f2a58e8d31fa1c`:
+
+- [Static CI 50711060720](https://github.com/Northsw-spec/Sim/actions/runs/50711060720) — **PASS**, inklusive källkontroller och riktig browser-smoke. Ett villkorat orkestreringssteg för PR-head-kontroller var överhoppat på push-eventet och räknas inte som testpass.
+- [Linuxpaketering 50711060714](https://github.com/Northsw-spec/Sim/actions/runs/50711060714) — **PASS**, inklusive Linux-app, pinned engine och huvudbranchens releasearkiv-attestering. Inga steg överhoppades.
+- [Pinned v3 engine proof 50711060708](https://github.com/Northsw-spec/Sim/actions/runs/50711060708) — **PASS**. Verkliga OMNeT++/INET-proven och replay kördes i samtliga 54 steg utan överhoppade steg.
+
+Den mergade temporära branchen `refactor/guided-documentation-import` har raderats. P1 förblir `IN_PROGRESS`, P3 `NOT_STARTED`; fasstatusen har inte ändrats.
+
+Den enda nya implementeringsuppgiften är PR #15 på `refactor/inspector-node-editor`, baserad på ovanstående verifierade main-SHA. Den flyttar nod- och portinspektörens editor-dispatch och mutationer från `sim-inspector.js` till `sim-inspector-node-editor.js`. Protokollpanelernas registergrind, arbetsytans validerade `changeSource`-callback, port-/faktubegränsningar och befintligt editorbeteende ska bevaras. Importören, inspektörens inventeringsvy och native-protokollimplementeringar ändras inte. Källtester, browser-smoke, Linuxpaketering och native-proof bedöms på PR:ns exakta slutliga HEAD.
 
 ### Protokollkoppling
 
