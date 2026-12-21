@@ -5,11 +5,11 @@
 
 ## P1 – integrerad acceptans
 
-## Pågående arbete i PR #12
+## Pågående arbete i PR #13
 
-PR #11 squash-mergades till `main@9a6857a553c1f6332b185be0e01adf1780a3574f`. Efter merge passerade [Static CI 50698647143](https://github.com/Northsw-spec/Sim/actions/runs/50698647143), [Linuxpaketering 50698647244](https://github.com/Northsw-spec/Sim/actions/runs/50698647244) och [pinned OMNeT++/INET 50698647207](https://github.com/Northsw-spec/Sim/actions/runs/50698647207) på samma SHA, inklusive main-only-attesteringen. Den gamla tillfälliga branchen har raderats och endast `main` återstod före PR #12.
+PR #12 squash-mergades till `main@9ccc23d6c47b70232b9fdbb8040f71d8ba50ada4`. Efter merge passerade [Static CI 50702826087](https://github.com/Northsw-spec/Sim/actions/runs/50702826087), [Linuxpaketering 50702826100](https://github.com/Northsw-spec/Sim/actions/runs/50702826100) och [pinned OMNeT++/INET 50702826096](https://github.com/Northsw-spec/Sim/actions/runs/50702826096) på samma SHA. Linux-jobbet och main-only-attesteringen passerade. PR #12:s tillfälliga branch har raderats och endast `main` återstod före PR #13.
 
-[PR #12](https://github.com/Northsw-spec/Sim/pull/12) är Draft på `refactor/import-mapping-editor`, baserad på exakt ovanstående main-SHA. Den avgränsade UI-uppgiften flyttar NetworkDocument v3:s käll-/målobjektsschema, MappingView-formulär och bindningsvalidering till `sim-import-mapping.js`. `sim-import.js` ska fortsätta samordna importen. Befintliga v3-validerings- och godkännandeflöden ska bevaras. P1 förblir `IN_PROGRESS`, P3 `NOT_STARTED`; PR #12:s Static-, Linux- och native-kontroller ska bedömas på exakt slutlig HEAD innan den görs redo. Merge och fasändring kräver ägarens uttryckliga beslut.
+[PR #13](https://github.com/Northsw-spec/Sim/pull/13) är Draft på `refactor/import-inspection-flow`, baserad på exakt ovanstående main-SHA. Den avgränsade UI-uppgiften flyttar källinspektion, förhandsgranskning och kandidatflöde från `sim-import.js` till `sim-import-inspection.js`. Importkoordinatorn behåller tillämpning och koppling mellan delmodulerna. Befintliga källidentitets-, generations-, epoch- och uttryckliga godkännandekontroller ska bevaras. P1 förblir `IN_PROGRESS`, P3 `NOT_STARTED`; PR #13:s Static-, Linux- och native-kontroller ska bedömas på exakt slutlig HEAD innan den görs redo. Merge och fasändring kräver ägarens uttryckliga beslut.
 
 ### Protokollkoppling
 
@@ -19,7 +19,7 @@ YadiLab-inspektören hämtar nu de 47 aktiva faktaversionerna och deras scheman 
 
 Det maskinläsbara proof-kontraktet kräver **47 faktatyper**, **29 sviter** och **137 obligatoriska nativefall**. Varje registrerad faktatyp ska finnas i `capabilities/fact-model-v3.json` och proof-kontraktet. Varje adapterägd Sim-modul ska finnas i INET-produktinventeringen, och dess NED/C++-källor ska finnas i releasekällmanifestet med matchande SHA-256. Ett nytt enhetstest kontrollerar hela denna kedja.
 
-Post-merge-kontrollerna på `main@9a6857a553c1f6332b185be0e01adf1780a3574f` är dokumenterade ovan. De är baslinje för PR #12 och gäller inte dess framtida ändringar. Kontrollera PR #12:s Static-, Linux- och native-workflows på dess exakta slutliga HEAD innan den görs redo.
+Post-merge-kontrollerna på `main@9ccc23d6c47b70232b9fdbb8040f71d8ba50ada4` är dokumenterade ovan. De utgör baslinje för PR #13 och gäller inte dess framtida ändringar. Kontrollera PR #13:s Static-, Linux- och native-workflows på dess exakta slutliga HEAD innan den görs redo.
 
 ACL @1 är redan registrerad med deny, permit och no-policy-kontroller i native-matrisen. Den tidigare formuleringen om att ACL var nästa ofärdiga profil har blivit inaktuell.
 
@@ -107,7 +107,7 @@ P3-statusen anger formell fasordning, inte frånvaro av adapterkod. Protokollada
 5. Efter godkänd merge: verifiera ny `main` HEAD, relevanta CI-resultat och att PR:ns ändringar verkligen finns i `main`. **Radera därefter den tillfälliga remote-branchen** och rensa eventuella lokala kopior när inga omrgade ändringar/andra beroenden finns. Bevara PR, commit-historik, råbevis och spårbara statuslänkar. Vid osäkerhet eller ändringar som saknas i `main`: radera inte.
 6. Återgå till **endast `main`** mellan etapperna. Uppdatera fas och nästa enda uppgift i denna fil; starta först därefter nästa tillfälliga branch/PR. Slutläget med endast `main` upprepas så många gånger som behövs för att färdigutveckla appen.
 
-**Tillämpning i P1:** PR #9, PR #10 och PR #11 är mergade och deras tillfälliga brancher är borttagna. Efter PR #11-merge passerade samtliga tre relevanta post-merge-workflows på samma `main`-SHA. Därefter återstod endast `main` innan PR #12:s tillfälliga branch skapades.
+**Tillämpning i P1:** PR #9–#12 är mergade och deras tillfälliga brancher är borttagna. Efter PR #12-merge passerade samtliga tre relevanta post-merge-workflows på samma `main`-SHA. Den mergade branchen raderades, och endast `main` återstod innan PR #13:s enda tillfälliga branch skapades.
 
 ## P0 – avslutad CI-reparation och leveransstyrning (DONE)
 
