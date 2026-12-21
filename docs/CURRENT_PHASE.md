@@ -1,37 +1,65 @@
-# Sim – aktuell fas
+# Sim – aktuell fas och verifierade checkpoints
 
-**Senast avslutade fas:** `P0-CI-GOVERNANCE` — **DONE**
-**Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**
+**Senast avslutade fas:** `P0-CI-GOVERNANCE` — **DONE**  
+**Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**  
+**P3:** `NOT_STARTED`
 
-## P1 – integrerad acceptans
+## Verifierad main-bas före underhålls-PR #16
 
-## Senaste merge och aktiv UI-renovering
+PR #15 var PR #16:s main-bas på `main@714519376db6d0a24c19e856a4c01476a88003e4`.
+De tre relevanta post-merge-kontrollerna passerade på samma HEAD:
 
-PR #13 squash-mergades till `main@49635e914ab7477967d05448f12ce458c8c6e489`. PR #13:s exakta HEAD `74e8870db9986060f01105daa37dd2ac2390edff` passerade [Static CI 50705797587](https://github.com/Northsw-spec/Sim/actions/runs/50705797587), [Linuxpaketering 50705797607](https://github.com/Northsw-spec/Sim/actions/runs/50705797607) och [pinned OMNeT++/INET 50705797586](https://github.com/Northsw-spec/Sim/actions/runs/50705797586).
+- [Static CI 50720303509](https://github.com/Northsw-spec/Sim/actions/runs/50720303509) — **PASS**, inklusive käll- och browser-kontroller. Ett villkorat PR-head-orkestreringssteg var överhoppat på push-eventet och räknas inte som testpass.
+- [Linuxpaketering och releasearkiv-attestering 50720303495](https://github.com/Northsw-spec/Sim/actions/runs/50720303495) — **PASS**, inga steg överhoppades.
+- [Pinned OMNeT++/INET 50720303577](https://github.com/Northsw-spec/Sim/actions/runs/50720303577) — **PASS**, alla 54 native-steg kördes utan överhoppade steg.
 
-PR #14 [mergades genom squash](https://github.com/Northsw-spec/Sim/pull/14) till exakt `main@b115a28cbc606ddeee9b5a2a97f2a58e8d31fa1c`. På PR #14:s exakta HEAD `4b78b0727e6cc233b4e71e14b186f2670cf65307` passerade [Static CI 50709306227](https://github.com/Northsw-spec/Sim/actions/runs/50709306227), [Linuxpaketering 50709306196](https://github.com/Northsw-spec/Sim/actions/runs/50709306196) och [pinned OMNeT++/INET 50709306208](https://github.com/Northsw-spec/Sim/actions/runs/50709306208). Native-jobbet körde alla 54 steg utan överhoppade steg. Huvudbranchens separata releasearkiv-attestering var avsiktligt överhoppad på PR-event och räknades inte som PASS.
+Detta är en verifierad checkpoint, inte ett intyg för senare HEAD:ar.
+Live GitHub-data är den auktoritativa källan för aktiv branch, PR och kontroller.
+Statusfilerna anger fas och verifierade SHA:er, inte ett löpande PR-register.
 
-Efter merge passerade de tre relevanta arbetsflödena på samma merge-HEAD `b115a28cbc606ddeee9b5a2a97f2a58e8d31fa1c`:
+## Kodägarskap och kvalitetsarbete
 
-- [Static CI 50711060720](https://github.com/Northsw-spec/Sim/actions/runs/50711060720) — **PASS**, inklusive källkontroller och riktig browser-smoke. Ett villkorat orkestreringssteg för PR-head-kontroller var överhoppat på push-eventet och räknas inte som testpass.
-- [Linuxpaketering 50711060714](https://github.com/Northsw-spec/Sim/actions/runs/50711060714) — **PASS**, inklusive Linux-app, pinned engine och huvudbranchens releasearkiv-attestering. Inga steg överhoppades.
-- [Pinned v3 engine proof 50711060708](https://github.com/Northsw-spec/Sim/actions/runs/50711060708) — **PASS**. Verkliga OMNeT++/INET-proven och replay kördes i samtliga 54 steg utan överhoppade steg.
+`sim/app.py` är HTTP- och säkerhetsgräns samt kompositionsrot för `AppState`.
+`sim/engine_run_setup.py` äger motoridentitet och körningsindata,
+`sim/engine_run_worker.py` äger native-arbetarens processlivscykel och
+evidenskontroll, och `sim/engine_run_api.py` äger körningsantagning och
+källbundna prober. YadiLabs `sim-ui.js` är en liten browser-entrypoint.
+`ui/workbench-runtime.js` komponerar funktionsmodulerna och
+`ui/workbench-controls.js` binder UI-händelser. HTTP-/CSRF-gränsen och
+körnings-/evidenssemantiken ska bevaras vid vidare renovering.
 
-Den mergade temporära branchen `refactor/guided-documentation-import` har raderats. P1 förblir `IN_PROGRESS`, P3 `NOT_STARTED`; fasstatusen har inte ändrats.
+## Protokollkoppling och bevisgränser
 
-Den enda nya implementeringsuppgiften är PR #15 på `refactor/inspector-node-editor`, baserad på ovanstående verifierade main-SHA. Den flyttar nod- och portinspektörens editor-dispatch och mutationer från `sim-inspector.js` till `sim-inspector-node-editor.js`. Protokollpanelernas registergrind, arbetsytans validerade `changeSource`-callback, port-/faktubegränsningar och befintligt editorbeteende ska bevaras. Importören, inspektörens inventeringsvy och native-protokollimplementeringar ändras inte. Källtester, browser-smoke, Linuxpaketering och native-proof bedöms på PR:ns exakta slutliga HEAD.
+Sim:s avgränsade SNMPv2c GET, RFC 5424 Syslog, NTPv4 unicast och TFTP
+octet-read körs som Sim-ägda C++/NED-appar med INET:s UDP-socketgränssnitt.
+De är inte upstream-implementeringar av dessa applikationsprotokoll. Varje
+profil har namngivna nativefall och oberoende replay. Skrivning, traps, bulk
+och SNMPv3 ingår inte i SNMP-profilen. Syslog över TCP/TLS och beständig
+lagring ingår inte. NTP-klockdisciplin, autentisering och multicast ingår inte.
+TFTP-skrivning, optionsförhandling och återhämtning vid paketförlust ingår inte.
 
-### Protokollkoppling
+Det maskinläsbara proof-kontraktet kräver **47 faktatyper**, **29 sviter** och
+**137 obligatoriska nativefall**. Varje registrerad faktatyp ska finnas i
+`capabilities/fact-model-v3.json` och proof-kontraktet. Varje adapterägd
+Sim-modul ska finnas i INET-produktinventeringen, och dess NED/C++-källor ska
+finnas i releasekällmanifestet med matchande SHA-256. Ett enhetstest kontrollerar
+denna kedja.
 
-Sim:s avgränsade SNMPv2c GET, RFC 5424 Syslog, NTPv4 unicast och TFTP octet-read körs som Sim-ägda C++/NED-appar med INET:s UDP-socketgränssnitt. De är inte upstream-implementeringar av dessa applikationsprotokoll. Varje profil har namngivna nativefall och oberoende replay. Skrivning, traps, bulk och SNMPv3 ingår inte i SNMP-profilen. Syslog över TCP/TLS och beständig lagring ingår inte. NTP-klockdisciplin, autentisering och multicast ingår inte. TFTP-skrivning, optionsförhandling och återhämtning vid paketförlust ingår inte.
+`ENGINE_REVALIDATION_REQUIRED` är katalogmetadata, inte ett aktuellt motorutfall.
+Katalogposten lagrar inget eget körresultat; native CI-bevis lagras separat och
+visas inte som användarens körning. UI-etiketten ska därför säga att posten
+saknar sparat körutfall, inte antyda att appens motor är trasig eller att en
+CI-körning är användarens bevis. En ny körning styrker endast sitt namngivna
+scenario och sina uttryckligen godkända assertions.
 
-YadiLab-inspektören hämtar nu de 47 aktiva faktaversionerna och deras scheman från `/api/capabilities`. Registerbundna faktatyper utan egen formpanel kan skapas och ändras genom en schema-driven JSON-editor, inklusive router-, interface-, länk- och nätverksnivåfakta. Paneler för oregistrerade protokoll kan inte längre skapa fakta som saknar motorbindning. Detta är en UI-/källkoppling; det utökar inte den avgränsade native-bevisomfattningen ovan.
+P1 förblir `IN_PROGRESS`. §6.1 är inte fullständigt godkänd och P3 förblir
+`NOT_STARTED`. Ändra inte fasstatus utan att samtliga definierade exit-grindar
+är verifierade.
 
-Det maskinläsbara proof-kontraktet kräver **47 faktatyper**, **29 sviter** och **137 obligatoriska nativefall**. Varje registrerad faktatyp ska finnas i `capabilities/fact-model-v3.json` och proof-kontraktet. Varje adapterägd Sim-modul ska finnas i INET-produktinventeringen, och dess NED/C++-källor ska finnas i releasekällmanifestet med matchande SHA-256. Ett nytt enhetstest kontrollerar hela denna kedja.
+## Historiska verifieringsregister
 
-Kontrollerna på `main@9ccc23d6c47b70232b9fdbb8040f71d8ba50ada4` är en historisk grön baslinje. Den aktuella post-merge-kontrollen på `main@49635e914ab7477967d05448f12ce458c8c6e489` och dess native-hämtningsfel är redovisade ovan. PR #14:s relevanta arbetsflöden ska verifieras på dess exakta slutliga HEAD.
-
-ACL @1 är redan registrerad med deny, permit och no-policy-kontroller i native-matrisen. Den tidigare formuleringen om att ACL var nästa ofärdiga profil har blivit inaktuell.
+Raderna nedanför är historiska uppgifter bundna till angivna revisions-SHA:er.
+De är inte en aktuell lista över öppna pull requests.
 
 ## Historisk NAT-status 2026-12-19
 
@@ -43,7 +71,7 @@ På produktkod-HEAD `9b338b5c816a3fd7b8d254c13a9ef34803533087` passerade de tre 
 - [Linuxpaketering 50526550825](https://github.com/Northsw-spec/Sim/actions/runs/50526550825) — **PASS**, inklusive start av den extraherade appen, verklig motorverifiering och Chromium-prov.
 - [Pinned OMNeT++/INET 50526550805](https://github.com/Northsw-spec/Sim/actions/runs/50526550805) — **PASS**. Den avgränsade NAT @1-sviten passerade både positivt statiskt UDP-map-fall och matchat fall utan NAT-fakta, med oberoende PCAP-replay. OSPFv3:s två avgränsade fall passerade också. NAT-profilen gäller en statisk adressmappning för UDP-trafik på alla portar och styrker inte TCP, stateful NAT, PAT, ACL, flera maps eller generell RFC-konformitet. Native-körningens råbevis finns i [artefakt 17325218622](https://github.com/Northsw-spec/Sim/actions/runs/50526550805/artifacts/17325218622).
 
-PR #7 förblir öppen som Draft på `fix/main-release-artifact-layout`, mot samma `main`-bas. Den omfattar rättningen av releasearkivens layout, den avgränsade OSPFv3 @1-profilen och statisk IPv4 UDP-adressöversättning @1. Linuxarkivet för produktkod-HEAD finns i [artefakt 17325716015](https://github.com/Northsw-spec/Sim/actions/runs/50526550825/artifacts/17325716015), 241 818 778 byte, tillgängligt till 2027-01-18. Main-only-attesteringen var **SKIPPED** på PR-event och räknas inte som PASS. Denna dokumentuppdatering ändrar inte produktkod; kontrollera [PR #7:s live-checkar](https://github.com/Northsw-spec/Sim/pull/7/checks) för kontroller på aktuell exakt HEAD. Adapterregistrering eller lokala källtester räknas inte som native-stöd. Ingen merge eller fasövergång är godkänd.
+Historiskt PR #7-checkpoint: vid det dåvarande kontrolltillfället var PR #7 Draft på `fix/main-release-artifact-layout`, mot samma `main`-bas. Den omfattade rättningen av releasearkivens layout, den avgränsade OSPFv3 @1-profilen och statisk IPv4 UDP-adressöversättning @1. Linuxarkivet för produktkod-HEAD finns i [artefakt 17325716015](https://github.com/Northsw-spec/Sim/actions/runs/50526550825/artifacts/17325716015), 241 818 778 byte, tillgängligt till 2027-01-18. Main-only-attesteringen var **SKIPPED** på PR-event och räknas inte som PASS. Den historiska PR #7-checken ändrar inte aktuell fas eller branchstatus. Senare merge-checkpoints anges ovan och aktuell PR-status hämtas live från GitHub.
 
 De första OSPFv3-körningarna hade två fel som nu är historik. Först var simuleringstiden kortare än INET:s broadcast-DR-väntan med standardtimers, vilket gav noll ICMP-svar. Efter att Hello/Dead-intervallen blev typade fakta och testtiden anpassades nådde proven replaygrinden. Den krävde sedan felaktigt exakt ett Hello-paket. Verifieraren accepterar nu upprepade konsekventa Hello-paket och kontrollerar alla fångade Hello-paket mot typade timer- och prioritetsfakta. Det slutliga OSPFv3-resultatet finns i arbetsflödet för exakt SHA ovan.
 

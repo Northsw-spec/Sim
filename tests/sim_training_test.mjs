@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 
-import {canAssessRepair, hasV3RepairPolicy} from "../webapp/legacy/sim-training.js";
+import {canAssessRepair, hasV3RepairPolicy, scenarioStatusLabel} from "../webapp/legacy/sim-training.js";
+
+assert.equal(scenarioStatusLabel("ENGINE_REVALIDATION_REQUIRED"),
+  "Ingen körning sparad i katalogen");
+assert.equal(scenarioStatusLabel("SCENARIO_VERIFIED"),"Okänd katalogstatus");
 
 const catalogue = JSON.parse(readFileSync(new URL("../capabilities/scenarios.json", import.meta.url)));
 const repairable = catalogue.scenarios.filter(item => item.repairPolicy);

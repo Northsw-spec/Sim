@@ -1,40 +1,32 @@
-## PR #7 – avgränsad IPv4 UDP ACL
-
-ACL @1 är implementerad för en routerövergripande utgående discard-regel med bypass som standard. Native-fallen och oberoende PCAP-replay är obligatoriska. Kontrollera exakt aktuell SHA i [PR #7](https://github.com/Northsw-spec/Sim/pull/7/checks). P1 är fortsatt IN_PROGRESS.
-
-> Historisk evidens per angiven revision. Äldre Soak-resultat och grindar gäller inte aktuell styrning. Se CURRENT_PHASE.md för nuvarande status.
-
-## Historisk checkpoint: versionsbunden eBGPv4-profil
-
-I Draft PR #6 har en avgränsad `network.routing.bgpv4.instance@1`-adapter
-verifierats med pinned INET 4.7.0 på produktkod-HEAD
-`5c5e3db618b7737751cbde7b38a0d62ba9df9d7f`. Det native route-cycle-provet
-använde två direktlänkade routrar på Ethernet-/30, ett anslutet annonserat
-IPv4-prefix per router, OPEN/UPDATE-observationer, ICMP-prober före/under/efter
-peer-länkavbrott samt oberoende replay av den hashbundna routingtabellen.
-Observerad route installerades, drogs tillbaka och installerades igen.
-
-En efterföljande källvalidering avvisar lika `connectRetryTime`-värden mellan
-peers, eftersom INET 4.7.0 kan kollidera vid samtidiga aktiva återförsök.
-Denna ändring har en riktad negativ regression. Det senaste exact-head-resultatet
-ska kontrolleras i [PR #6-checkarna](https://github.com/Northsw-spec/Sim/pull/6/checks).
-Adaptern kräver också att typat `routerId` matchar lokal peer-interfaceadress,
-vilket följer INET 4.7.0:s IPv4 OPEN-identifierare. iBGP, policyfilter,
-multipath, redistribution, alternativ failoverväg, IPv6/MP-BGP och generell
-BGP/RFC-konformitet ingår inte. Detta ändrar inte P1/P2-status och godkänner inte merge.
-
 # P1 – integrerad acceptans
 
-## Aktuell arkitektur- och evidensstatus 2026-12-19
+## Verifierad produktbas före underhålls-PR #16
 
-P1 är fortsatt `IN_PROGRESS`. Den aktuella fasen och live-statusen för PR #6 finns i [docs/CURRENT_PHASE.md](CURRENT_PHASE.md) och [PR #6 med checkar](https://github.com/Northsw-spec/Sim/pull/6).
+PR #15 var PR #16:s bas på `main@714519376db6d0a24c19e856a4c01476a88003e4`.
+Static CI 50720303509, Linuxpaketering och releasearkiv-attestering 50720303495
+samt pinned OMNeT++/INET 50720303577 passerade på samma HEAD. Native-jobbet
+körde alla 54 steg utan överhoppade steg. De verifierade fasgrindarna finns i
+[docs/CURRENT_PHASE.md](CURRENT_PHASE.md); aktiva pull requests och nyare
+kontroller hämtas live från GitHub.
 
-- `NetworkDocument v3` och `EngineIR` är produktens neutrala modell. Versionsbundna adaptrar äger protokollsemantik, källorakel och adaptereffekter. Kompilatorn och renderarna hanterar validerad, normaliserad modellinformation. Native-root-appar går genom samma adapterägarskap.
-- §4.4:s deterministiska compile-manifest finns i `sim/compile_manifest.py`, binds till körningsmanifestet och rekonstrueras vid oberoende replay. Manifestet styrker kompilerad konfiguration, inte observerat motorbeteende.
-- Coverage-manifestet anger 35 exekverbara faktatyper, 22 källägda sviter och 120 obligatoriska nativefall. Observation-only- och konstruktionsfall bidrar inte till beteendebevis.
-- RIPv2-profilen är begränsad till ett direkt routerpar med explicita interface-policyer och två StandardHosts. På exact HEAD `ccc49c0fba1770cef26ddc0035c91cc169865e3a` verifierades ett positivt fall och en kausal NoRIP-kontroll med originaldata och oberoende replay. Ruttillstånd, paketutfall och täckningsgränser redovisas i CURRENT_PHASE.md.
-- Dessa resultat påstår inte generell RFC-konformitet, generell protokollfamiljetäckning eller långvarig minnes-/resursstabilitet. Soak- och viloprofiler är avvecklade. P3 är formellt `NOT_STARTED`, även om ägarbeslutade adapterprofiler har införts inom P1/P2.
-- PR #6:s diff omfattar 340 filer och 32 955 tillägg. Granskningskartan i PR-beskrivningen är en navigationshjälp och innebär inte att varje rad har granskats individuellt.
+Denna fil är en historisk acceptansrapport.
+
+**Aktuell källkodsnotering för basen som användes av PR #16.** De två gapen
+i den äldre rapporten om native-root-appar och saknat compile-manifest är
+åtgärdade i nuvarande källkod. `GeneratedModel` innehåller ett deterministiskt
+compile-manifest med canonicaliserade bytes. Native-root-appar får versions-
+och adapterbunden källa/orakel-/manifestkontroll via `GraphBindingContract`.
+Detta täcks av `tests/test_compile_manifest.py` och
+`tests/test_native_root_legacy_compatibility.py`. De gamla PARTIAL-omdömena
+nedan gäller deras uttryckliga äldre SHA:er och ska inte läsas som aktuella
+källkodsbrister. Den övergripande §6.1-statusen är fortsatt **PARTIAL** enligt
+fasregistret, där bland annat långvarig minnes- och resursstabilitet saknar
+tillräckligt bevis.
+
+Avsnitten nedanför är historiska arkitekturbedömningar bundna till sina
+angivna äldre SHA:er. Deras kapabilitetsräkningar och identifierade brister
+ska inte tolkas som aktuell status utan en ny kontroll mot aktuell källkod.
+P1 är fortsatt `IN_PROGRESS`.
 
 ## Historiska arkitekturbedömningar
 

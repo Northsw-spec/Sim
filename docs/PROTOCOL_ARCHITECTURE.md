@@ -4,8 +4,8 @@
 **Historisk PR #3-acceptansmatris:** siffrorna och migrationsbeskrivningarna
 nedan är daterade arkitekturhistorik, inte nuvarande formatstöd. Publika och
 interna dokumentflöden accepterar endast NetworkDocument v3; ingen v1/v2-
-kompatibilitetscompiler eller migrator finns. Aktuell fas/PR finns i
-[CURRENT_PHASE.md](CURRENT_PHASE.md). Den enda motorn är OMNeT++ 6.4.0 och
+kompatibilitetscompiler eller migrator finns. Fas och verifierade checkpoints finns i
+[CURRENT_PHASE.md](CURRENT_PHASE.md); aktiva PR:er hämtas live från GitHub. Den enda motorn är OMNeT++ 6.4.0 och
 INET 4.7.0. Protokollfunktion kräver verklig native-acceptans på aktuell HEAD.
 
 ## Acceptansmatris för arkitekturarbetet i PR #3
@@ -90,7 +90,7 @@ Detta är en strukturkorrigering, inte ny protokollfunktion. Denna begränsning 
 
 ## Aktuella arkitekturkorrektioner — native-root applications och compile-manifest
 
-Den här sektionen beskriver produktarkitekturen efter native-root- och manifestkorrigeringarna i b339cb1, e0819ab och a3c3164. PR #6 är historisk och mergad. Nuvarande uppföljning och exact-head-status finns i [CURRENT_PHASE.md](CURRENT_PHASE.md) och live PR #7. Källtester eller resultat från tidigare SHA verifierar inte beteendet på nyare revisioner.
+Den här sektionen dokumenterar produktarkitekturen efter native-root- och manifestkorrigeringarna i b339cb1, e0819ab och a3c3164. PR #6 är historisk och mergad. Fas och verifierade checkpoints finns i [CURRENT_PHASE.md](CURRENT_PHASE.md); live GitHub visar aktuell branch, PR och kontroller. Källtester eller resultat från tidigare SHA verifierar inte beteendet på nyare revisioner.
 
 ### Versionsbundet native-root-ägarskap
 
