@@ -13,8 +13,8 @@ function graphFingerprint(doc){
     doc.facts,doc.simulation,doc.inetOverrides]):null;
 }
 export function scenarioStatusLabel(status){
-  if(status==="ENGINE_REVALIDATION_REQUIRED")
-    return "Ingen körning sparad i katalogen";
+  if(status==="REFERENCE_SCENARIO")
+    return "Referensscenario · kör för aktuellt utfall";
   return "Okänd katalogstatus";
 }
 export function hasV3RepairPolicy(item){
@@ -76,9 +76,9 @@ export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmRe
   section.id="training-workbench";
   const title=make("h4","Träningsscenarier · verklig INET-bedömning");
   const help=make("p","Förkunskaperna är vägledning, inte spärrar. Sim sparar inte dina framsteg. "+
-    "Katalogstatus är metadata, inte motorutfall. Native CI-bevis lagras separat. "+
-    "Kör en oförändrad INET-referens för ett färskt motorutfall. Godkänt utfall "+
-    "styrker inte automatiskt en korrekt diagnos.","muted tiny");
+    "Katalogetiketten beskriver posttypen och är ingen motorvarning. Native CI-bevis "+
+    "är separat och bundet till sin källrevision. Kör en oförändrad INET-referens "+
+    "för ett färskt motorutfall. Godkänt utfall styrker inte automatiskt en korrekt diagnos.","muted tiny");
   const refresh=make("button","Läs scenariokatalog","btn btn-outline");
   refresh.id="training-refresh";refresh.type="button";
   const label=make("label","Välj katalogscenario");

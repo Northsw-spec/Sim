@@ -994,7 +994,7 @@ class HttpApiTests(unittest.TestCase):
         status, catalog = self.call("GET", "/api/scenarios")
         self.assertEqual(status, 200)
         self.assertEqual(len(catalog["items"]), 11)
-        self.assertEqual({item["status"] for item in catalog["items"]}, {"ENGINE_REVALIDATION_REQUIRED"})
+        self.assertEqual({item["status"] for item in catalog["items"]}, {"REFERENCE_SCENARIO"})
         self.assertIn("historiska", catalog["statusNote"].lower())
         self.assertEqual(catalog["learningPath"]["schemaVersion"], 1)
         self.assertEqual(len(catalog["learningPath"]["lessons"]), 11)

@@ -231,7 +231,7 @@ class EngineMatrixTests(unittest.TestCase):
                     validate_expectations(target)
                     missing = {item["moduleId"] for item in target["assertions"]} - set(compiled.module_names)
                     self.assertFalse(missing, f"{case['id']} {requirement}: missing modules {missing}")
-                self.assertEqual(case["status"], "ENGINE_REVALIDATION_REQUIRED")
+                self.assertEqual(case["status"], "REFERENCE_SCENARIO")
                 if case.get("repairDocument"):
                     repair_source = json.loads((ROOT / case["repairDocument"]).read_text(encoding="utf-8"))
                     self.assertEqual(repair_source["schemaVersion"], 3)

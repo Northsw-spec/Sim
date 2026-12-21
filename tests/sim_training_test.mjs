@@ -3,12 +3,15 @@ import {readFileSync} from "node:fs";
 
 import {canAssessRepair, hasValidLearningPath, hasV3RepairPolicy, scenarioLearningSummary, scenarioStatusLabel} from "../webapp/legacy/sim-training.js";
 
-assert.equal(scenarioStatusLabel("ENGINE_REVALIDATION_REQUIRED"),
-  "Ingen körning sparad i katalogen");
+assert.equal(scenarioStatusLabel("REFERENCE_SCENARIO"),
+  "Referensscenario · kör för aktuellt utfall");
+assert.equal(scenarioStatusLabel("ENGINE_REVALIDATION_REQUIRED"),"Okänd katalogstatus");
 assert.equal(scenarioStatusLabel("SCENARIO_VERIFIED"),"Okänd katalogstatus");
 
 const catalogue = JSON.parse(readFileSync(new URL("../capabilities/scenarios.json", import.meta.url)));
 const learningPath = catalogue.learningPath;
+assert.ok(catalogue.scenarios.every(item => item.status === "REFERENCE_SCENARIO"));
+assert.ok(!JSON.stringify(catalogue.scenarios).includes("ENGINE_REVALIDATION_REQUIRED"));
 assert.equal(hasValidLearningPath(learningPath, catalogue.scenarios), true);
 assert.equal(learningPath.lessons.length, catalogue.scenarios.length);
 assert.deepEqual(learningPath.lessons.map(lesson => lesson.order),
