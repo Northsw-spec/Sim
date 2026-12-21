@@ -4,6 +4,21 @@
 **Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**  
 **P3:** `NOT_STARTED`
 
+## Verifierad main-checkpoint efter PR #23
+
+På `main@8deda175c23a7624aafcfe17c11dcacd392c933c` passerade
+[Static](https://github.com/Northsw-spec/Sim/actions/runs/50856248883),
+[Linux](https://github.com/Northsw-spec/Sim/actions/runs/50856248881) och
+[native](https://github.com/Northsw-spec/Sim/actions/runs/50856248759).
+Browserjobbet kördes. Static:s PR-head-orkestrering var SKIPPED på push.
+Linux-jobbets arkivattestering passerade och native-jobbet körde alla 54 steg.
+Resultaten gäller den angivna revisionen.
+
+`sim/import_contract.py` äger importens gemensamma feltyp, gränser och
+expansionsbudget. `sim/import_coverage.py` validerar källmappningar och
+registrerar uttryckliga undantag. `sim/importers.py` läser CSV, XLSX och ODS
+och behåller befintliga importer för anropare.
+
 ## Verifierad main-checkpoint efter PR #22
 
 På `main@2ff618586ae16bf8257baa3cd6b431b76a7e29de` passerade
