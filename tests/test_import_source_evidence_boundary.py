@@ -106,6 +106,32 @@ class ImportSourceEvidenceBoundaryTests(unittest.TestCase):
         self.assertIn('"webapp/legacy/sim-import-inspection.js"', manifest)
 
 
+
+    def test_guided_documentation_import_has_one_module_owner(self):
+        composition = (LEGACY / "sim-import.js").read_text(encoding="utf-8")
+        guided = (LEGACY / "sim-import-guided-documentation.js").read_text(encoding="utf-8")
+
+        self.assertIn(
+            'import {createGuidedDocumentationImport} from "./sim-import-guided-documentation.js";',
+            composition,
+        )
+        self.assertIn("guidedImport.dialogClosed();", composition)
+        self.assertIn("resetGuidedImport:guidedImport.reset", composition)
+        for marker in (
+            'bind("external-documentation-build"',
+            'bind("external-documentation-approve"',
+            "documentationDecisionSummary(candidate.receipt)",
+            "function dialogClosed()",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, guided)
+                self.assertNotIn(marker, composition)
+
+        application = (ROOT / "sim/app.py").read_text(encoding="utf-8")
+        manifest = (ROOT / "tools/source_only_manifest.json").read_text(encoding="utf-8")
+        self.assertIn('"sim-import-guided-documentation.js"', application)
+        self.assertIn('"webapp/legacy/sim-import-guided-documentation.js"', manifest)
+
     def test_mapping_editor_schema_and_binding_have_one_module_owner(self):
         composition = (LEGACY / "sim-import.js").read_text(encoding="utf-8")
         mapping = (LEGACY / "sim-import-mapping.js").read_text(encoding="utf-8")
