@@ -31,7 +31,7 @@ def check(case: str, candidate):
 class RepairConstraintsTests(unittest.TestCase):
     def test_all_repairable_catalogue_cases_use_exact_v3_allowlists(self):
         repairable = [case for case in CATALOG.values() if case.get("repairDocument")]
-        self.assertEqual(len(repairable), 5)
+        self.assertEqual(len(repairable), 6)
         for case in repairable:
             with self.subTest(case=case["id"]):
                 candidate = repaired(case["id"])
@@ -47,6 +47,27 @@ class RepairConstraintsTests(unittest.TestCase):
                 unauthorized["revision"] += 1
                 with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
                     check(case["id"], unauthorized)
+
+    def test_dhcp_repair_changes_only_server_start_time(self):
+        candidate = repaired("dhcpv4-late-server")
+        report = check("dhcpv4-late-server", candidate)
+        self.assertEqual(report["changed"], [
+            "update-fact:dhcp-server:/data/startTime",
+        ])
+        self.assertTrue(report["constraintsChecked"])
+
+        before = next(fact for fact in baseline("dhcpv4-late-server")["facts"]
+                      if fact["id"] == "dhcp-server")
+        after = next(fact for fact in candidate["facts"]
+                     if fact["id"] == "dhcp-server")
+        self.assertEqual(before["data"]["startTime"], "11.9s")
+        self.assertNotIn("startTime", after["data"])
+
+        unauthorized = copy.deepcopy(candidate)
+        next(fact for fact in unauthorized["facts"]
+             if fact["id"] == "dhcp-server")["data"]["poolEnd"] = "192.0.2.200"
+        with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
+            check("dhcpv4-late-server", unauthorized)
 
     def test_missing_route_repair_adds_explicit_forward_and_return_host_routes(self):
         candidate = repaired("missing-route")

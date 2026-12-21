@@ -15,12 +15,12 @@ def runner_control(directory: str, *, status: str = "SCENARIO_VERIFIED", exit_co
 class EngineMatrixTests(unittest.TestCase):
     def test_scenario_matrix_contains_all_original_and_fail_closed_stp_cases(self):
         names = [entry["id"] for entry in SCENARIOS]
-        self.assertEqual(len(names), 10)
+        self.assertEqual(len(names), 11)
         self.assertEqual(len(set(names)), len(names))
         self.assertTrue({"direct-hosts", "switched-hosts", "missing-route", "vlan-two-switch",
-                         "vlan-two-switch-bad-tag", "ospfv2-path", "ospfv2-area-mismatch",
+                         "vlan-two-switch-bad-tag", "dhcpv4-late-server", "ospfv2-path", "ospfv2-area-mismatch",
                          "rstp-ring", "rstp-disabled-loop-control", "rstp-mixed-interface"}.issubset(names))
-        self.assertEqual(sum(bool(entry.get("repairDocument")) for entry in SCENARIOS), 5)
+        self.assertEqual(sum(bool(entry.get("repairDocument")) for entry in SCENARIOS), 6)
 
     def test_native_repair_comparison_requires_changed_shared_scalars(self):
         before=[{"moduleId":"host-a","moduleSuffix":"app[0]","scalar":"packetReceived:count","actual":"0"}]
