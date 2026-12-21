@@ -17,11 +17,6 @@ function txt(tag,value,cls){
 function option(parent,value,text){
   const o=document.createElement("option");o.value=value;o.textContent=text;parent.append(o);
 }
-function row(parent,fields,tag="tr"){
-  const tr=document.createElement(tag);
-  for(const field of fields)tr.append(txt(tag==="tr"?"td":"th",field));
-  parent.append(tr);
-}
 function fileToBase64(file){
   return new Promise((resolve,reject)=>{
     const reader=new FileReader();
