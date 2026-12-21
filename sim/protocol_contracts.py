@@ -560,10 +560,11 @@ def plan_graph_bindings(
         for element in document.get("elements", ())
         if element.get("kind") in {"network.device", "network.module"}
     }
+    # A model can activate an adapter already selected by a native root.
+    # Preserve both sources so their dependency requirements are combined.
     model_active = {
         item.id: item for item in registrations
         if model_types.intersection(item.activation_node_types)
-        and item.id not in active
     }
     active.update(model_active)
     for identity in model_active:
