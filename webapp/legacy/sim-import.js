@@ -1,91 +1,14 @@
 /* YadiLab legacy import/preview UI bound to Sim v3's authenticated
    source-aware CSV/XLSX/ODS inspector and explicit mapping transactions.
    No legacy file parser, no inferred topology, no importer-side simulation. */
+import {attachImportSourceEvidence} from "./sim-import-source-evidence.js";
+import {attachImportCoverage} from "./sim-import-coverage.js";
+import {
+  documentationDecisionSummary,documentationProfile,documentationProfileCandidates,
+  renderDocumentationDecisions
+} from "./sim-import-documentation.js";
+
 const $ = id => document.getElementById(id);
-const DOCUMENTATION_SHEETS = ["Nodes","Interfaces","Links","Zones","Layout","Metadata"];
-const DOCUMENTATION_SOURCE_HEADERS = {
-  Nodes:["nodeId","displayName","type","zoneId","Department","Floor / Area","Function"],
-  Interfaces:["nodeId","interfaceId","name","IPv4","prefix"],
-  Links:["linkId","nodeA","nodeB","kind","Medium","Training Note"],
-  Zones:["zoneId","displayName","kind","Illustrative Subnet"],
-  Layout:["nodeId","rank"],
-  Metadata:["scenarioId","title","notice"]
-};
-function documentationProfileCandidates(reports) {
-  if(reports.length!==1 || !reports[0].fileName?.toLowerCase().endsWith(".xlsx"))return [];
-  const tables=reports[0].tables||[];
-  // Keep the frontend and backend's named source-profile choices identical.
-  return ["","SRC "].filter(prefix=>DOCUMENTATION_SHEETS.every(name=>
-    tables.filter(t=>t.name===prefix+name).length===1));
-}
-function documentationProfile(reports) {
-  const profiles=documentationProfileCandidates(reports);
-  if(profiles.length!==1)return null;
-  const prefix=profiles[0];
-  return {prefix,sourceNames:new Set(DOCUMENTATION_SHEETS.map(name=>prefix+name))};
-}
-function recognizedDocumentationProfile(reports) {
-  return documentationProfile(reports)!==null;
-}
-function renderDocumentationDecisions(container,reports,profile,onChange){
-  container.replaceChildren();
-  const report=reports[0];
-  const requested=[];
-  function add(labelText,details){
-    const label=document.createElement("label");
-    label.className="sim-source-exclusion";
-    const input=document.createElement("input");input.type="checkbox";
-    input.setAttribute("data-documentation-exclusion",details.kind);
-    input.setAttribute("data-table-index",String(details.tableIndex));
-    if(details.columnIndex!==undefined)
-      input.setAttribute("data-column-index",String(details.columnIndex));
-    const description=txt("span",labelText);
-    label.append(input,description);container.append(label);requested.push(input);
-    input.addEventListener("change",()=>onChange?.(current()));
-  }
-  (report.tables||[]).forEach((table,tableIndex)=>{
-    if(profile.sourceNames.has(table.name)){
-      const base=table.name.startsWith("SRC ")?table.name.slice(4):table.name;
-      const known=new Set(DOCUMENTATION_SOURCE_HEADERS[base]||[]);
-      table.headers.forEach((header,columnIndex)=>{
-        if(!known.has(header))add(
-          "Exkludera omappad kolumn ”"+(header||"(utan rubrik)")+"” i blad ”"+
-            table.name+"”",
-          {kind:"column",tableIndex,columnIndex});
-      });
-    }else if(table.headers.length||(table.rows||[]).length){
-      add("Exkludera källblad ”"+table.name+"” ("+table.rows.length+" datarader)",
-        {kind:"table",tableIndex});
-    }
-  });
-  if(requested.length){
-    const heading=txt("strong","Granska information som inte ingår i dokumentationsprofilen");
-    const note=txt("p","Kandidaten byggs först när varje extra blad och omappad kolumn har uttryckligen exkluderats. Originalfilen behålls i källkvittot.","source-note");
-    container.prepend(note,heading);
-  }
-  function current(){
-    const tableDecisions=[],columnDecisions=[];
-    for(const input of requested){
-      if(!input.checked)continue;
-      const tableIndex=Number(input.dataset.tableIndex);
-      if(input.dataset.documentationExclusion==="table")
-        tableDecisions.push({fileName:report.fileName,tableIndex,action:"exclude"});
-      else columnDecisions.push({fileName:report.fileName,tableIndex,
-        columnIndex:Number(input.dataset.columnIndex),action:"exclude"});
-    }
-    return {ready:requested.every(input=>input.checked),tableDecisions,columnDecisions};
-  }
-  return {current,ready:()=>current().ready};
-}
-function documentationDecisionSummary(receipt){
-  const tables=(receipt?.excludedTables||[]).map(item=>item.table);
-  const columns=(receipt?.excludedColumns||[]).map(item=>item.table+" · "+item.header);
-  if(!tables.length&&!columns.length)return "Inga källblad eller kolumner exkluderades.";
-  const parts=[];
-  if(tables.length)parts.push("Exkluderade blad: "+tables.join(", "));
-  if(columns.length)parts.push("Exkluderade kolumner: "+columns.join(", "));
-  return parts.join(". ");
-}
 const SOURCE_REQUIRED = {
   elements:["id","kind","properties"],
   relations:["id","kind","sourceId","targetId","properties"],
@@ -234,67 +157,6 @@ function mappingFor(box,choices){
   return {fileName:source.fileName,tableIndex:source.tableIndex,target,columns};
 }
 
-const PROFILE_KIND="sim.v3.mapping-profile";
-const BUNDLE_KIND="sim.v3.source-bundle";
-const MAX_PROFILE_BYTES=128*1024;
-function jsonDownload(name,value){
-  const blob=new Blob([JSON.stringify(value,null,2)+"\n"],{type:"application/json"});
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement("a");
-  a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),1200);
-}
-function profileRules(profile){
-  if(!profile||typeof profile!=="object"||Array.isArray(profile)||
-      Object.keys(profile).sort().join(",")!=="kind,mappings,schemaVersion"||
-      profile.kind!==PROFILE_KIND||profile.schemaVersion!==1||
-      !Array.isArray(profile.mappings)||!profile.mappings.length||
-      profile.mappings.length>50)throw Error("Ogiltigt eller ofullständigt Sim v3-profilformat.");
-  return profile.mappings.map((mapping,i)=>{
-    if(!mapping||typeof mapping!=="object"||Array.isArray(mapping)||
-        Object.keys(mapping).sort().join(",")!=="columns,headers,target"||
-        !Object.hasOwn(SOURCE_REQUIRED,mapping.target)||
-        !Array.isArray(mapping.headers)||!mapping.headers.length||
-        mapping.headers.length>512||
-        mapping.headers.some(h=>typeof h!=="string"||h.length>200)||
-        !mapping.columns||typeof mapping.columns!=="object"||
-        Array.isArray(mapping.columns))throw Error("Ogiltig MappingView "+(i+1));
-    const validFields=[...SOURCE_REQUIRED[mapping.target],
-      ...SOURCE_OPTIONAL[mapping.target]];
-    const entries=Object.entries(mapping.columns);
-    if(entries.length>validFields.length||entries.length===0||
-        entries.some(([field,index])=>!validFields.includes(field)||
-          !Number.isInteger(index)||index<0||index>=mapping.headers.length)||
-        SOURCE_REQUIRED[mapping.target].some(field=>!Object.hasOwn(mapping.columns,field))||
-        new Set(entries.map(([,index])=>index)).size!==entries.length)
-      throw Error("Profilen innehåller ogiltiga eller saknade fält i MappingView "+(i+1));
-    return {
-      target:mapping.target,headers:[...mapping.headers],
-      columns:Object.fromEntries(entries)
-    };
-  });
-}
-function selectedReceipt(document){
-  const imports=document?.provenance?.imports;
-  const index=Number($("external-history-select")?.value);
-  if(!Array.isArray(imports)||!imports.length)return null;
-  if($("external-history-select") && (!Number.isInteger(index)||
-      index<0||index>=imports.length))throw Error("Välj ett historiskt importkvitto.");
-  return imports[$("external-history-select")?index:imports.length-1];
-}
-function matchingSources(reports,receipt){
-  const sources=receipt?.sourceFiles;
-  if(!Array.isArray(sources)||sources.length!==reports.length||
-      !sources.length)throw Error("Antalet originalfiler stämmer inte med importkvittot.");
-  for(let i=0;i<reports.length;i++){
-    const expected=sources[i],actual=reports[i];
-    if(!expected||expected.fileName!==actual.fileName||
-       expected.sha256!==actual.sha256||
-       expected.sizeBytes!==actual.sizeBytes)
-      throw Error("Källfil "+(i+1)+" stämmer inte med kvittots filnamn, SHA-256 och storlek.");
-  }
-  return true;
-}
 
 export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,confirmReplace,applyCandidate,notify}){
   const info={
@@ -307,6 +169,11 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
     externalDocumentationDecisions:null,
     inspectionGeneration:0,externalDocumentationRecognized:false
   };
+  let importCoverage=null;
+  function coverageReady(){return Boolean(importCoverage?.coverageReady());}
+  function renderCoverageDecisions(){importCoverage?.renderCoverageDecisions();}
+  function renderRowEditor(){importCoverage?.renderRowEditor();}
+  function resetMapping(){importCoverage?.resetMapping();}
   const dialogGenerations=new Map();
   let externalCloseAfterDocumentationApply=false;
   for(const id of ["preview-dialog","external-dialog"]){
@@ -366,21 +233,6 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
       "INET-kablar.","source-note"));
 
   $("external-inspect-files").after(guide);
-  const coveragePanel=document.createElement("section");
-  coveragePanel.id="external-coverage-decisions";
-  coveragePanel.className="sim-documentation-import";
-  coveragePanel.append(txt("h4","Granska alla tabeller och kolumner"),
-    txt("p","Varje informationsbärande källa måste vara mappad eller uttryckligen exkluderad. "+
-      "Kolumnbeslut gäller endast data; originalfilerna förblir oförändrade.","source-note"));
-  const coverageStatus=txt("p","Inspektera originalfiler först.","source-note");
-  coverageStatus.id="external-coverage-status";
-  coverageStatus.setAttribute("role","status");
-  coverageStatus.setAttribute("aria-live","polite");
-  const coverageList=document.createElement("div");
-  coverageList.id="external-coverage-list";
-  coverageList.setAttribute("aria-live","polite");
-  coveragePanel.append(coverageStatus,coverageList);
-  $("external-views").after(coveragePanel);
 
   function resetGuidedImport(message) {
     info.externalDocumentCandidate=null;
@@ -483,7 +335,7 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
       info.externalDocumentCandidate=null;
       resetGuidedImport("Dokumentationsnätet importerades. "+
         "Spara projektet för att behålla det.");
-      refreshHistory();
+      sourceEvidence.refreshHistory();
       notify("Dokumentationsnätet importerades. "+
         "Spara projektet för att bevara topologin.");
     }catch(e){guidedApprove.disabled=false;throw e;}
@@ -603,7 +455,7 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
               $("preview-dialog").close();
               info.lastReceipt=candidate.receipt;
               info.previewCandidate=null;info.previewFiles=[];
-              refreshHistory();
+              sourceEvidence.refreshHistory();
               notify("Dokumentationsöversikt importerad och zonindelad. "+
                 "Nätet är INTE motorbundet; spara projektet för att behålla layouten.");
             }catch(e){approve.disabled=false;error(e);}
@@ -681,221 +533,7 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
     $("external-profile-export").disabled=!$("external-views")
       .querySelector(".sim-mapping-view");
   };
-  const coverageKey=(fileName,tableIndex)=>JSON.stringify([fileName,tableIndex]);
-  const hasSourceValue=value=>value!==null&&value!==undefined&&value!=="";
-  function tableHasInformation(table){
-    return Boolean(table?.headers?.length||table?.rows?.length);
-  }
-  function columnHasInformation(table,index){
-    const header=table?.headers?.[index];
-    return hasSourceValue(header)||Boolean(table?.rows?.some(row=>
-      hasSourceValue(row?.values?.[index])||
-      Object.prototype.hasOwnProperty.call(row?.formulas||{},String(index))));
-  }
-  function mappedCoverage(){
-    const mapped=new Map();
-    const boxes=[...$("external-views").querySelectorAll(".sim-mapping-view")];
-    boxes.forEach((box,viewIndex)=>{
-      const selects=box.querySelectorAll("select");
-      const source=info.choices[Number(selects[0]?.value)];
-      if(!source||!selects[1])return;
-      const key=coverageKey(source.fileName,source.tableIndex);
-      let entry=mapped.get(key);
-      if(!entry){entry={views:[],columns:new Set()};mapped.set(key,entry);}
-      entry.views.push(viewIndex+1);
-      for(const field of box.querySelectorAll("select[data-map]"))
-        if(field.value!=="")entry.columns.add(Number(field.value));
-    });
-    return mapped;
-  }
-  function coverageIssues(){
-    const issues=[];
-    if(!info.reports.length)return ["Inspektera originalfiler först."];
-    const mapped=mappedCoverage();
-    if(!mapped.size)issues.push("Skapa minst en MappingView.");
-    for(const report of info.reports){
-      for(const [tableIndex,table] of (report.tables||[]).entries()){
-        const binding=mapped.get(coverageKey(report.fileName,tableIndex));
-        const excludedTable=info.tableDecisions.some(d=>
-          d.fileName===report.fileName&&d.tableIndex===tableIndex);
-        const hasExcludedColumns=info.columnDecisions.some(d=>
-          d.fileName===report.fileName&&d.tableIndex===tableIndex);
-        if(!binding){
-          if(tableHasInformation(table)&&!excludedTable)
-            issues.push(report.fileName+" · "+table.name+" måste mappas eller exkluderas.");
-          if(excludedTable&&hasExcludedColumns)
-            issues.push(report.fileName+" · "+table.name+
-              " kan inte exkluderas både som tabell och som kolumner.");
-          continue;
-        }
-        if(excludedTable)
-          issues.push(report.fileName+" · "+table.name+
-            " är mappad och kan inte samtidigt exkluderas.");
-        for(let columnIndex=0;columnIndex<(table.headers||[]).length;columnIndex++){
-          const mappedColumn=binding.columns.has(columnIndex);
-          const excluded=info.columnDecisions.some(d=>
-            d.fileName===report.fileName&&d.tableIndex===tableIndex&&
-            d.columnIndex===columnIndex);
-          if(mappedColumn&&excluded)
-            issues.push(report.fileName+" · "+table.name+
-              " kolumn "+(columnIndex+1)+" är mappad och exkluderad.");
-          else if(!mappedColumn&&columnHasInformation(table,columnIndex)&&!excluded)
-            issues.push(report.fileName+" · "+table.name+
-              " kolumn "+(columnIndex+1)+" måste mappas eller exkluderas.");
-        }
-      }
-    }
-    return issues;
-  }
-  function coverageReady(){
-    return mappedCoverage().size>0&&coverageIssues().length===0;
-  }
-  function renderCoverageDecisions(){
-    coveragePanel.hidden=!info.reports.length;
-    coverageList.replaceChildren();
-    const mapped=mappedCoverage();
-    const columnReviewInputs=info.reports.reduce((total,report)=>
-      total+(report.tables||[]).reduce((sum,table,tableIndex)=>{
-        const key=coverageKey(report.fileName,tableIndex);
-        const binding=mapped.get(key);
-        const hasPriorDecision=info.columnDecisions.some(d=>
-          d.fileName===report.fileName&&d.tableIndex===tableIndex);
-        return sum+((binding||hasPriorDecision)?(table.headers||[]).length:0);
-      },0),0);
-    if(columnReviewInputs>5000){
-      coverageList.append(txt("p","För många mappade kolumner för en säker interaktiv granskning. "+
-        "Ta bort MappingViews eller välj färre källfiler innan du fortsätter.","source-note"));
-      coverageStatus.textContent="Importplanen är låst: högst 5 000 kolumnbeslut kan granskas i UI:t.";
-      $("external-plan-button").disabled=true;
-      return;
-    }
-    for(const report of info.reports){
-      for(const [tableIndex,table] of (report.tables||[]).entries()){
-        const binding=mapped.get(coverageKey(report.fileName,tableIndex));
-        const card=document.createElement("fieldset");
-        card.className="panel-section";
-        card.append(txt("legend",report.fileName+" · "+table.name));
-        card.append(txt("p",(table.rows?.length||0)+" datarader · "+
-          (table.headers?.length||0)+" kolumner"+
-          (binding?" · MappingView "+binding.views.join(", "):" · ingen MappingView"),
-          "muted tiny"));
-        const tableLabel=txt("label","Exkludera hela tabellen (EXCLUDED_BY_USER)");
-        const tableBox=document.createElement("input");
-        tableBox.type="checkbox";tableBox.dataset.excludeTable="true";
-        tableBox.dataset.fileName=report.fileName;
-        tableBox.dataset.tableIndex=String(tableIndex);
-        tableBox.checked=info.tableDecisions.some(d=>
-          d.fileName===report.fileName&&d.tableIndex===tableIndex);
-        tableLabel.prepend(tableBox);
-        tableBox.addEventListener("change",()=>{
-          info.tableDecisions=info.tableDecisions.filter(d=>
-            !(d.fileName===report.fileName&&d.tableIndex===tableIndex));
-          if(tableBox.checked)info.tableDecisions.push({
-            fileName:report.fileName,tableIndex,action:"exclude"});
-          resetCandidate();renderCoverageDecisions();
-        });
-        card.append(tableLabel);
-        const showColumnDecisions=Boolean(binding)||info.columnDecisions.some(d=>
-          d.fileName===report.fileName&&d.tableIndex===tableIndex);
-        if(showColumnDecisions)for(let columnIndex=0;
-            columnIndex<(table.headers||[]).length;columnIndex++){
-          const header=table.headers[columnIndex];
-          const mappedColumn=binding?.columns.has(columnIndex)||false;
-          const checkboxLabel=txt("label",
-            "Exkludera kolumn "+(columnIndex+1)+" · "+
-            (header||"(utan rubrik)")+" (EXCLUDED_BY_USER)");
-          const checkbox=document.createElement("input");
-          checkbox.type="checkbox";checkbox.dataset.excludeColumn="true";
-          checkbox.dataset.fileName=report.fileName;
-          checkbox.dataset.tableIndex=String(tableIndex);
-          checkbox.dataset.columnIndex=String(columnIndex);
-          checkbox.checked=info.columnDecisions.some(d=>
-            d.fileName===report.fileName&&d.tableIndex===tableIndex&&
-            d.columnIndex===columnIndex);
-          checkboxLabel.prepend(checkbox);
-          checkbox.addEventListener("change",()=>{
-            info.columnDecisions=info.columnDecisions.filter(d=>
-              !(d.fileName===report.fileName&&d.tableIndex===tableIndex&&
-                d.columnIndex===columnIndex));
-            if(checkbox.checked)info.columnDecisions.push({
-              fileName:report.fileName,tableIndex,columnIndex,action:"exclude"});
-            resetCandidate();renderCoverageDecisions();
-          });
-          const columnStatus=mappedColumn?"mappad":
-            columnHasInformation(table,columnIndex)?"granskning krävs":"ingen information";
-          const columnBlock=document.createElement("div");
-          columnBlock.className="check-line";
-          columnBlock.append(checkboxLabel,txt("span"," · "+columnStatus,"muted tiny"));
-          card.append(columnBlock);
-        }
-        coverageList.append(card);
-      }
-    }
-    const issues=coverageIssues();
-    coverageStatus.textContent=issues.length?
-      "Importplanen är låst: "+issues.slice(0,4).join(" ")+
-        (issues.length>4?" Fler beslut krävs.":""):
-      "Alla informationsbärande tabeller och kolumner är uttryckligen mappade eller exkluderade.";
-    $("external-plan-button").disabled=!coverageReady();
-  }
-  function renderRowEditor(){
-    const editor=$("external-decision-editor"),listing=$("external-decision-list");
-    editor.replaceChildren();listing.replaceChildren();
-    const boxes=[...$("external-views").querySelectorAll(".sim-mapping-view")];
-    if(!boxes.length){
-      editor.append(txt("p","Skapa en MappingView för att välja källrader.","muted tiny"));
-      return;
-    }
-    const label=txt("label","MappingView för radbeslut");
-    const selection=document.createElement("select");selection.className="control";
-    boxes.forEach((box,i)=>option(selection,String(i),"MappingView "+(i+1)));
-    label.append(selection);
-    const rowLabel=txt("label","Originalets radnummer (från källtabellen)");
-    const rowNumber=document.createElement("input");rowNumber.className="control";
-    rowNumber.type="number";rowNumber.min="1";rowNumber.max="1000000";
-    rowNumber.step="1";rowNumber.placeholder="Exempel: 3";
-    rowLabel.append(rowNumber);
-    const exclude=txt("button","Exkludera angiven originalrad");
-    exclude.type="button";exclude.className="btn btn-soft";
-    exclude.addEventListener("click",()=>{
-      try{
-        const i=Number(selection.value),number=Number(rowNumber.value);
-        const box=boxes[i],sourceIndex=Number(box?.querySelector("select")?.value);
-        const source=info.choices[sourceIndex];
-        const report=info.reports.find(r=>r.fileName===source?.fileName);
-        const table=report?.tables?.[source?.tableIndex];
-        if(!rowNumber.value.trim()||!Number.isInteger(number)||
-            !table?.rows.some(r=>r.rowNumber===number))
-          throw Error("Välj ett faktiskt originalradnummer från den inspekterade tabellen.");
-        if(info.rowDecisions.some(d=>d.mappingIndex===i&&d.rowNumber===number))
-          throw Error("Originalraden har redan exkluderats i denna MappingView.");
-        info.rowDecisions.push({mappingIndex:i,rowNumber:number,action:"exclude"});
-        resetCandidate();renderRowEditor();
-      }catch(error){$("external-profile-status").textContent=
-        "Radbeslut avvisat: "+error.message;}
-    });
-    editor.append(label,rowLabel,exclude,
-      txt("p","Endast explicit exkludering stöds här. Inga källcellsvärden skrivs om.",
-        "muted tiny"));
-    for(const entry of info.rowDecisions){
-      const item=document.createElement("div");item.className="panel-section";
-      item.append(txt("span","MappingView "+(entry.mappingIndex+1)+
-        " · originalrad "+entry.rowNumber+" · EXCLUDED_BY_USER"));
-      const undo=txt("button","Ångra exkludering");undo.type="button";
-      undo.className="btn btn-ghost";
-      undo.addEventListener("click",()=>{
-        info.rowDecisions=info.rowDecisions.filter(x=>x!==entry);
-        resetCandidate();renderRowEditor();
-      });
-      item.append(undo);listing.append(item);
-    }
-  }
-  const resetMapping=()=>{
-    info.rowDecisions=[];
-    resetCandidate();
-    renderRowEditor();
-    renderCoverageDecisions();
-  };
+  importCoverage=attachImportCoverage({$,info,txt,option,resetCandidate});
   $("external-files").addEventListener("change",e=>{
     ++info.inspectionGeneration;
     const files=[...e.target.files];
@@ -926,181 +564,10 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
     $("external-plan-button").disabled=!coverageReady();
   });
 
-  bind("external-profile-export",()=>{
-    if(!info.choices.length)throw Error("Inspektera originalfiler först.");
-    const boxes=[...$("external-views").querySelectorAll(".sim-mapping-view")];
-    if(!boxes.length)throw Error("Skapa minst en MappingView.");
-    const mappings=boxes.map(box=>{
-      const mapping=mappingFor(box,info.choices);
-      const source=info.choices.find(x=>x.fileName===mapping.fileName&&
-        x.tableIndex===mapping.tableIndex);
-      if(!source)throw Error("MappingView saknar en aktuell originaltabell.");
-      return {target:mapping.target,headers:[...source.headers],
-        columns:mapping.columns};
-    });
-    const profile={schemaVersion:1,kind:PROFILE_KIND,mappings};
-    profileRules(profile);
-    jsonDownload("sim-v3-mapping-profile.json",profile);
-    $("external-profile-status").textContent=
-      "Profil exporterad: endast fält- och rubrikregler, inga originalrader eller filer.";
-  });
-  $("external-profile-file").addEventListener("change",async event=>{
-    info.pendingProfile=null;
-    $("external-profile-confirm").disabled=true;
-    $("external-profile-bindings").replaceChildren();
-    const file=event.target.files?.[0];
-    if(!file)return;
-    try{
-      if(file.size>MAX_PROFILE_BYTES)throw Error("Profilen överstiger 128 KiB.");
-      const rules=profileRules(JSON.parse(await file.text()));
-      if(!info.choices.length)throw Error("Inspektera nya originalfiler före profilbindning.");
-      info.pendingProfile=rules;info.profileEpoch=getEpoch();
-      for(const [i,rule] of rules.entries()){
-        const label=txt("label","MappingView "+(i+1)+" → "+rule.target+
-          ". Välj originaltabell manuellt:");
-        const sel=document.createElement("select");sel.className="control";
-        sel.dataset.profileBinding=String(i);
-        option(sel,"","— Välj inspekterad tabell —");
-        info.choices.forEach((source,index)=>option(sel,String(index),source.label));
-        label.append(sel);$("external-profile-bindings").append(label);
-        sel.addEventListener("change",()=>{
-          $("external-profile-confirm").disabled=info.profileEpoch!==getEpoch()||
-            [...$("external-profile-bindings").querySelectorAll("select")]
-              .some(s=>s.value==="");
-        });
-      }
-      $("external-profile-status").textContent=
-        "Profil läst. Originaldata har INTE importerats; bind varje vy uttryckligen.";
-    }catch(error){$("external-profile-status").textContent="Profil avvisad: "+error.message;
-      info.pendingProfile=null;}
-    finally{event.target.value="";}
-  });
-  bind("external-profile-confirm",()=>{
-    if(!info.pendingProfile||info.profileEpoch!==getEpoch())
-      throw Error("Profilen eller arbetsytan är inaktuell.");
-    const picks=[...$("external-profile-bindings").querySelectorAll(
-      "select[data-profile-binding]")];
-    if(picks.length!==info.pendingProfile.length||picks.some(x=>x.value===""))
-      throw Error("Samtliga mappningsvyer kräver explicit tabellbindning.");
-    // Validate ALL selections before replacing a single existing MappingView.
-    const binds=info.pendingProfile.map((rule,i)=>{
-      const index=Number(picks[i].value),source=info.choices[index];
-      if(!source||source.headers.length!==rule.headers.length||
-          rule.headers.some((h,j)=>h!==source.headers[j]))
-        throw Error("Tabell "+(i+1)+" har ändrade rubriker/kolumnordning. "+
-          "Gör en ny manuell mappning i stället för att gissa.");
-      return {rule,index};
-    });
-    $("external-views").replaceChildren();
-    for(const {rule,index} of binds){
-      const box=createView($("external-views"),info.choices,resetMapping);
-      const [source,target]=box.querySelectorAll("select");
-      source.value=String(index);target.value=rule.target;
-      target.dispatchEvent(new Event("change"));
-      for(const [field,column] of Object.entries(rule.columns)){
-        const control=box.querySelector('select[data-map="'+field+'"]');
-        if(!control)throw Error("Profilen har ett okänt mappningsfält.");
-        control.value=String(column);
-      }
-    }
-    resetCandidate();
-    info.pendingProfile=null;
-    $("external-profile-confirm").disabled=true;
-    $("external-profile-status").textContent=
-      "Explicit tabellbindning bekräftad. Kontrollera fälten och bygg ny granskningsplan.";
-  });
-  bind("external-bundle-export",()=>{
-    const receipt=info.candidate?.receipt||info.lastReceipt;
-    const files=info.candidate?info.files:info.lastReceiptFiles;
-    const reports=info.candidate?info.reports:info.lastReceiptReports;
-    if(!receipt||!files?.length||!reports?.length)
-      throw Error("Inget komplett original- och importkvitto tillgängligt.");
-    matchingSources(reports,receipt);
-    jsonDownload("sim-v3-source-bundle.json",{
-      schemaVersion:1,kind:BUNDLE_KIND,
-      receipt:structuredClone(receipt),
-      originals:files.map((file,i)=>({
-        fileName:file.fileName,contentBase64:file.contentBase64,
-        sizeBytes:reports[i].sizeBytes,sha256:reports[i].sha256
-      }))
-    });
-    notify("Separat källpaket exporterat med originalbytes och SHA-256. "+
-      "Projektfilen innehåller inte originalarbetsböcker.");
-  });
-  function refreshHistory(){
-    const history=$("external-history");
-    history.replaceChildren();
-    const imports=getDocument()?.provenance?.imports;
-    if(!Array.isArray(imports)||!imports.length){
-      $("external-status").textContent="Inget historiskt importkvitto.";
-      $("import-evidence-status").textContent="Inget historiskt importkvitto.";
-      $("external-verification").textContent="";
-      return;
-    }
-    const sel=document.createElement("select");
-    sel.id="external-history-select";sel.className="control";
-    imports.forEach((receipt,i)=>option(sel,String(i),
-      "Import "+(i+1)+" · "+(receipt.appliedAt||"utan tidsstämpel")));
-    sel.value=String(imports.length-1);
-    history.append(txt("label","Välj importkvitto"),sel);
-    function show(){
-      const receipt=imports[Number(sel.value)];
-      const sources=receipt?.sourceFiles||[];
-      const message="Historisk proveniens: "+sources.length+
-        " originalfil(er), "+(receipt?.objects?.length||0)+
-        " spårbara källrader. Återanslut filerna för SHA-256-kontroll.";
-      $("external-status").textContent=message;
-      $("import-evidence-status").textContent=message;
-      const list=txt("pre",sources.map(s=>s.fileName+" · SHA-256 "+
-        s.sha256+" · "+s.sizeBytes+" bytes").join("\n"));
-      history.querySelector("pre")?.remove();history.append(list);
-      $("external-verification").textContent="";
-    }
-    sel.addEventListener("change",show);show();
-  }
-  async function verifyReattached(uploads,receipt){
-    const checked=await api("/api/import/inspect",{files:uploads});
-    matchingSources(checked.files||[],receipt);
-    return checked.files.length;
-  }
-  $("external-reattach-files").addEventListener("change",async event=>{
-    try{
-      const receipt=selectedReceipt(getDocument());
-      if(!receipt)throw Error("Inget historiskt importkvitto öppnat.");
-      const uploads=await uploadsFrom([...event.target.files]);
-      const number=await verifyReattached(uploads,receipt);
-      $("external-verification").textContent="VERIFIERAT: "+number+
-        " originalfiler matchar importkvittots namn, ordning, storlek och SHA-256.";
-    }catch(error){$("external-verification").textContent=
-      "EJ VERIFIERAT: "+error.message;}
-    finally{event.target.value="";}
-  });
-  $("external-bundle-file").addEventListener("change",async event=>{
-    try{
-      const receipt=selectedReceipt(getDocument());
-      if(!receipt)throw Error("Inget historiskt importkvitto öppnat.");
-      const file=event.target.files?.[0];
-      if(!file||file.size>15*1024*1024)
-        throw Error("Källpaketet saknas eller överstiger 15 MiB.");
-      const bundle=JSON.parse(await file.text());
-      if(!bundle||bundle.kind!==BUNDLE_KIND||bundle.schemaVersion!==1||
-          !Array.isArray(bundle.originals)||bundle.originals.length>20||
-          !bundle.originals.length)
-        throw Error("Ogiltigt Sim v3-källpaket.");
-      const uploads=bundle.originals.map(item=>{
-        if(!item||typeof item.fileName!=="string"||
-            typeof item.contentBase64!=="string"||
-            !/^[A-Za-z0-9+/]*={0,2}$/.test(item.contentBase64))
-          throw Error("Källpaketet har en ogiltig originalfil.");
-        return {fileName:item.fileName,contentBase64:item.contentBase64};
-      });
-      const n=await verifyReattached(uploads,receipt);
-      matchingSources(bundle.originals,receipt);
-      $("external-verification").textContent="VERIFIERAT KÄLLPAKET: "+
-        n+" originalfiler matchar tidigare inspektion och historiskt SHA-256-kvitto.";
-    }catch(error){$("external-verification").textContent=
-      "EJ VERIFIERAT: "+error.message;}
-    finally{event.target.value="";}
+  const sourceEvidence=attachImportSourceEvidence({
+    $,api,getDocument,getEpoch,notify,info,uploadsFrom,createView,mappingFor,
+    option,txt,resetCandidate,resetMapping,sourceRequired:SOURCE_REQUIRED,
+    sourceOptional:SOURCE_OPTIONAL
   });
 
   bind("external-plan-button",async()=>{
@@ -1167,10 +634,10 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
     $("external-dialog").close();
     info.candidate=null;
     $("external-bundle-export").disabled=false;
-    refreshHistory();
+    sourceEvidence.refreshHistory();
     notify("Granskad tabellimport tillämpad som kanonisk Sim v3-kandidat. "+
       "Källceller och SHA-256 ingår i importkvittot.");
   });
-  refreshHistory();
-  return {inspect,refreshHistory};
+  sourceEvidence.refreshHistory();
+  return {inspect,refreshHistory:sourceEvidence.refreshHistory};
 }
