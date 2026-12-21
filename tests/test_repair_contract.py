@@ -66,7 +66,7 @@ class RepairConstraintsTests(unittest.TestCase):
         unauthorized = copy.deepcopy(candidate)
         next(fact for fact in unauthorized["facts"]
              if fact["id"] == "dhcp-server")["data"]["poolEnd"] = "192.0.2.200"
-        with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
+        with self.assertRaisesRegex(DocumentError, "REPAIR_UNRELATED_CHANGE"):
             check("dhcpv4-late-server", unauthorized)
 
     def test_missing_route_repair_adds_explicit_forward_and_return_host_routes(self):
