@@ -1,6 +1,6 @@
 # STYRDOKUMENT — GENOMFÖRANDE, KVALITET OCH BESLUT FÖR SIM
 
-> **Senaste dokumenterade checkpoint 2026-12-21.** PR #15 mergades till `main@714519376db6d0a24c19e856a4c01476a88003e4`. Static CI 50720303509, Linuxpaketering och releasearkiv-attestering 50720303495 samt pinned native-workflow 50720303577 passerade på samma merge-HEAD. Native-jobbet körde alla 54 steg utan överhoppade steg. P1 är fortsatt `IN_PROGRESS`, P3 `NOT_STARTED`. Aktiva PR-uppgifter och deras HEAD-status ska kontrolleras live i GitHub. Se [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md).
+> **Verifierad main-bas före underhålls-PR #16, 2026-12-21.** PR #15 var basen på `main@714519376db6d0a24c19e856a4c01476a88003e4`. Static CI 50720303509, Linuxpaketering och releasearkiv-attestering 50720303495 samt pinned native-workflow 50720303577 passerade på samma bas-HEAD. Native-jobbet körde alla 54 steg utan överhoppade steg. Dessa historiska resultat styrker inte senare HEAD:ar. P1 är fortsatt `IN_PROGRESS`, P3 `NOT_STARTED`. Aktiva PR-uppgifter och deras HEAD-status ska kontrolleras live i GitHub. Se [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md).
 >
 > **Historisk ACL-status.** Den begränsade IPv4 UDP egress ACL @1-profilen genomfördes i en tidigare P1-etapp. Profilens verifieringsgränser och revisionsbundna bevis finns i de historiska avsnitten i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md); ACL-arbete ingår inte i den aktuella UI-refaktoreringen.
 
@@ -36,7 +36,7 @@
 > körts och verifierats; ingen native-check, attestering eller säkerhetsgrind kringgås.
 > Detta beskrev arbetsläget för PR #6 före merge. PR #6 är nu mergad efter godkända exact-head-grindar. P1 är fortsatt IN_PROGRESS och §6.1 PARTIAL för egenskaper som ännu inte styrks.
 >
-> **Statusreferens.** Läs [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och kontrollera aktuell live PR-status på GitHub för revision, motorstatus och öppna grindar. NetworkDocument v1/v2-saneringen och produktintegreringen av IPv4-idempotens är genomförda enligt den senaste dokumenterade produktbaslinjen. Beskriv endast profiler vars respektive revision är verifierad. P1 förblir `IN_PROGRESS` och §6.1 `PARTIAL`. Historisk evidens finns i P1-dokumentationen och PR-historiken.
+> **Statusreferens.** Läs [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och kontrollera aktuell live PR-status på GitHub för revision, motorstatus och öppna grindar. NetworkDocument v1/v2-saneringen och produktintegreringen av IPv4-idempotens är genomförda enligt den verifierade main-basen före underhålls-PR #16. Beskriv endast profiler vars respektive revision är verifierad. P1 förblir `IN_PROGRESS` och §6.1 `PARTIAL`. Historisk evidens finns i P1-dokumentationen och PR-historiken.
 
 **Version:** 1.18
 **Datum:** 2026-12-21
@@ -45,7 +45,7 @@
 
 **Bindande omfattningsbeslut 2026-12-13:** Sim är en **gratis, icke-kommersiell** produkt. Arbeten om kommersiell licensiering, kommersiell distribution och yrkesmässig användning ingår inte i produktplanen och får inte läggas tillbaka som P1-blockerare utan nytt uttryckligt användarbeslut. Befintliga licensnotiser, motsvarande källkod och komponentvillkor ska fortsatt respekteras vid eventuell spridning; omfattningsbeslutet är inte en befrielse från tillämpliga villkor.
 
-**Aktuell fasstatus** `P0-CI-GOVERNANCE` är **DONE** och `P1-INTEGRATED-ACCEPTANCE` fortsatt **IN_PROGRESS**. PR #15 är den senaste dokumenterade merge-checkpointen och dess post-merge-kontroller passerade på `main@714519376db6d0a24c19e856a4c01476a88003e4`. [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) innehåller verifierade fasgrindar och SHA-checkpoints. Aktuell branch, öppen PR och kontroller hämtas live från GitHub. Följ den permanenta en-branch-policyn. Merge och fasavslut kräver ägarens uttryckliga godkännande.
+**Aktuell fasstatus** `P0-CI-GOVERNANCE` är **DONE** och `P1-INTEGRATED-ACCEPTANCE` fortsatt **IN_PROGRESS**. PR #15 är den verifierade main-bas som användes för underhålls-PR #16, på `main@714519376db6d0a24c19e856a4c01476a88003e4`. [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) innehåller verifierade fasgrindar och SHA-checkpoints. Aktuell branch, öppen PR och kontroller hämtas live från GitHub. Följ den permanenta en-branch-policyn. Merge och fasavslut kräver ägarens uttryckliga godkännande.
 
 ## Historisk renoveringsplan – produktarkitektur och kodkvalitet
 

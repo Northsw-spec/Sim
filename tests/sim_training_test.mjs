@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {canAssessRepair, hasV3RepairPolicy, scenarioStatusLabel} from "../webapp/legacy/sim-training.js";
 
 assert.equal(scenarioStatusLabel("ENGINE_REVALIDATION_REQUIRED"),
-  "Kräver en ny INET-referenskörning");
+  "Ingen körning sparad i katalogen");
 assert.equal(scenarioStatusLabel("SCENARIO_VERIFIED"),"Okänd katalogstatus");
 
 const catalogue = JSON.parse(readFileSync(new URL("../capabilities/scenarios.json", import.meta.url)));

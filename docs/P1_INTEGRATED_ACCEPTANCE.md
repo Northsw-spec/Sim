@@ -1,13 +1,27 @@
 # P1 – integrerad acceptans
 
-## Senaste verifierade produktcheckpoint
+## Verifierad produktbas före underhålls-PR #16
 
-PR #15 mergades till `main@714519376db6d0a24c19e856a4c01476a88003e4`.
+PR #15 var PR #16:s bas på `main@714519376db6d0a24c19e856a4c01476a88003e4`.
 Static CI 50720303509, Linuxpaketering och releasearkiv-attestering 50720303495
 samt pinned OMNeT++/INET 50720303577 passerade på samma HEAD. Native-jobbet
 körde alla 54 steg utan överhoppade steg. De verifierade fasgrindarna finns i
 [docs/CURRENT_PHASE.md](CURRENT_PHASE.md); aktiva pull requests och nyare
 kontroller hämtas live från GitHub.
+
+Denna fil är en historisk acceptansrapport.
+
+**Aktuell källkodsnotering för basen som användes av PR #16.** De två gapen
+i den äldre rapporten om native-root-appar och saknat compile-manifest är
+åtgärdade i nuvarande källkod. `GeneratedModel` innehåller ett deterministiskt
+compile-manifest med canonicaliserade bytes. Native-root-appar får versions-
+och adapterbunden källa/orakel-/manifestkontroll via `GraphBindingContract`.
+Detta täcks av `tests/test_compile_manifest.py` och
+`tests/test_native_root_legacy_compatibility.py`. De gamla PARTIAL-omdömena
+nedan gäller deras uttryckliga äldre SHA:er och ska inte läsas som aktuella
+källkodsbrister. Den övergripande §6.1-statusen är fortsatt **PARTIAL** enligt
+fasregistret, där bland annat långvarig minnes- och resursstabilitet saknar
+tillräckligt bevis.
 
 Avsnitten nedanför är historiska arkitekturbedömningar bundna till sina
 angivna äldre SHA:er. Deras kapabilitetsräkningar och identifierade brister

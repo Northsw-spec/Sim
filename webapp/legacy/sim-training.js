@@ -14,7 +14,7 @@ function graphFingerprint(doc){
 }
 export function scenarioStatusLabel(status){
   if(status==="ENGINE_REVALIDATION_REQUIRED")
-    return "Kräver en ny INET-referenskörning";
+    return "Ingen körning sparad i katalogen";
   return "Okänd katalogstatus";
 }
 export function hasV3RepairPolicy(item){
@@ -30,10 +30,10 @@ export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmRe
   const section=make("section",undefined,"panel-section");
   section.id="training-workbench";
   const title=make("h4","Träningsscenarier · verklig INET-bedömning");
-  const help=make("p","Scenariernas incidenter och bedömningsregler läses från "+
-    "Sims versionslåsta katalog. Kör en oförändrad INET-referens för ett färskt "+
-    "motorutfall. Ett godkänt utfall styrker inte automatiskt korrekt diagnos.",
-    "muted tiny");
+  const help=make("p","Katalogstatusen är metadata, inte ett aktuellt motorresultat. "+
+    "Native CI-bevis lagras separat från katalogposten. Kör en oförändrad "+
+    "INET-referens för ett färskt motorutfall. Ett godkänt utfall styrker inte "+
+    "automatiskt korrekt diagnos.","muted tiny");
   const refresh=make("button","Läs scenariokatalog","btn btn-outline");
   refresh.id="training-refresh";refresh.type="button";
   const label=make("label","Välj katalogscenario");

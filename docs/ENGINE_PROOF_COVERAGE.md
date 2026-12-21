@@ -45,11 +45,10 @@ Sim module must resolve to the product inventory, and its NED/C++ source must
 be packaged with the matching inventory SHA-256. A regression test checks
 these links together.
 
-The latest documented merged exact-HEAD checkpoint is
+The verified main baseline used for maintenance PR #16 was
 `main@714519376db6d0a24c19e856a4c01476a88003e4`, after PR #15. Static CI,
-Linux packaging and the pinned native suite passed on that same merge HEAD.
-The [live GitHub Actions runs](https://github.com/Northsw-spec/Sim/actions)
-remain authoritative for newer revisions.
+Linux packaging and the pinned native suite passed on that same baseline.
+Those results do not prove later revisions. The live [GitHub Actions runs](https://github.com/Northsw-spec/Sim/actions) are authoritative for newer SHAs.
 
 The static IPv4 UDP NAT @1 suite includes one positive translation case and
 one matched no-translation control. The IPv4 UDP egress ACL @1 suite includes

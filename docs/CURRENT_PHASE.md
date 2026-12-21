@@ -4,9 +4,9 @@
 **Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**  
 **P3:** `NOT_STARTED`
 
-## Senaste verifierade main-checkpoint
+## Verifierad main-bas före underhålls-PR #16
 
-PR #15 mergades till `main@714519376db6d0a24c19e856a4c01476a88003e4`.
+PR #15 var PR #16:s main-bas på `main@714519376db6d0a24c19e856a4c01476a88003e4`.
 De tre relevanta post-merge-kontrollerna passerade på samma HEAD:
 
 - [Static CI 50720303509](https://github.com/Northsw-spec/Sim/actions/runs/50720303509) — **PASS**, inklusive käll- och browser-kontroller. Ett villkorat PR-head-orkestreringssteg var överhoppat på push-eventet och räknas inte som testpass.
@@ -45,11 +45,12 @@ Sim-modul ska finnas i INET-produktinventeringen, och dess NED/C++-källor ska
 finnas i releasekällmanifestet med matchande SHA-256. Ett enhetstest kontrollerar
 denna kedja.
 
-`ENGINE_REVALIDATION_REQUIRED` är katalogmetadata. En scenario-referens måste
-köras igen med den aktuella motorn innan en användare kan få ett nytt
-körningsutfall. UI-etiketten ska säga detta på begriplig svenska och får inte
-framstå som ett redan genomfört aktuellt motorbevis. En körning styrker endast
-sitt namngivna scenario och sina uttryckligen godkända assertions.
+`ENGINE_REVALIDATION_REQUIRED` är katalogmetadata, inte ett aktuellt motorutfall.
+Katalogposten lagrar inget eget körresultat; native CI-bevis lagras separat och
+visas inte som användarens körning. UI-etiketten ska därför säga att posten
+saknar sparat körutfall, inte antyda att appens motor är trasig eller att en
+CI-körning är användarens bevis. En ny körning styrker endast sitt namngivna
+scenario och sina uttryckligen godkända assertions.
 
 P1 förblir `IN_PROGRESS`. §6.1 är inte fullständigt godkänd och P3 förblir
 `NOT_STARTED`. Ändra inte fasstatus utan att samtliga definierade exit-grindar
