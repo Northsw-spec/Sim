@@ -49,6 +49,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
       - name: Assert source provenance and verify all six binary parts
+        env:
+          SIM_GITHUB_TOKEN: ${{ github.token }}
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           printf 'tested source head: %s\n' "$(git rev-parse HEAD)"
