@@ -30,7 +30,7 @@ class ImportSourceEvidenceBoundaryTests(unittest.TestCase):
         self.assertNotIn('from "./sim-import.js"', evidence)
 
     def test_evidence_module_is_in_both_static_and_offline_asset_inventories(self):
-        application = (ROOT / "sim/app.py").read_text(encoding="utf-8")
+        application = (ROOT / "sim/http_handler.py").read_text(encoding="utf-8")
         manifest = (ROOT / "tools/source_only_manifest.json").read_text(encoding="utf-8")
         self.assertIn('"sim-import-source-evidence.js"', application)
         self.assertIn('"webapp/legacy/sim-import-source-evidence.js"', manifest)
@@ -52,7 +52,7 @@ class ImportSourceEvidenceBoundaryTests(unittest.TestCase):
                 self.assertIn(marker, documentation)
                 self.assertNotIn(marker.replace("export ", ""), composition)
 
-        application = (ROOT / "sim/app.py").read_text(encoding="utf-8")
+        application = (ROOT / "sim/http_handler.py").read_text(encoding="utf-8")
         manifest = (ROOT / "tools/source_only_manifest.json").read_text(encoding="utf-8")
         self.assertIn('"sim-import-documentation.js"', application)
         self.assertIn('"webapp/legacy/sim-import-documentation.js"', manifest)
@@ -76,7 +76,7 @@ class ImportSourceEvidenceBoundaryTests(unittest.TestCase):
         self.assertIn("return {coverageReady,renderCoverageDecisions,renderRowEditor,resetMapping};", coverage)
         self.assertIn("importCoverage?.renderCoverageDecisions();", composition)
         self.assertIn("importCoverage?.renderRowEditor();", composition)
-        application = (ROOT / "sim/app.py").read_text(encoding="utf-8")
+        application = (ROOT / "sim/http_handler.py").read_text(encoding="utf-8")
         manifest = (ROOT / "tools/source_only_manifest.json").read_text(encoding="utf-8")
         self.assertIn('"sim-import-coverage.js"', application)
         self.assertIn('"webapp/legacy/sim-import-coverage.js"', manifest)
@@ -102,7 +102,7 @@ class ImportSourceEvidenceBoundaryTests(unittest.TestCase):
                 self.assertNotIn(marker, composition)
 
         self.assertNotIn("sourceEvidence.", inspection)
-        application = (ROOT / "sim/app.py").read_text(encoding="utf-8")
+        application = (ROOT / "sim/http_handler.py").read_text(encoding="utf-8")
         manifest = (ROOT / "tools/source_only_manifest.json").read_text(encoding="utf-8")
         self.assertIn('"sim-import-inspection.js"', application)
         self.assertIn('"webapp/legacy/sim-import-inspection.js"', manifest)
@@ -129,7 +129,7 @@ class ImportSourceEvidenceBoundaryTests(unittest.TestCase):
                 self.assertIn(marker, guided)
                 self.assertNotIn(marker, composition)
 
-        application = (ROOT / "sim/app.py").read_text(encoding="utf-8")
+        application = (ROOT / "sim/http_handler.py").read_text(encoding="utf-8")
         manifest = (ROOT / "tools/source_only_manifest.json").read_text(encoding="utf-8")
         self.assertIn('"sim-import-guided-documentation.js"', application)
         self.assertIn('"webapp/legacy/sim-import-guided-documentation.js"', manifest)
@@ -165,7 +165,7 @@ class ImportSourceEvidenceBoundaryTests(unittest.TestCase):
         self.assertIn("createView:createMappingView", composition)
         self.assertNotIn('from "./sim-import.js"', mapping)
 
-        application = (ROOT / "sim/app.py").read_text(encoding="utf-8")
+        application = (ROOT / "sim/http_handler.py").read_text(encoding="utf-8")
         manifest = (ROOT / "tools/source_only_manifest.json").read_text(encoding="utf-8")
         self.assertIn('"sim-import-mapping.js"', application)
         self.assertIn('"webapp/legacy/sim-import-mapping.js"', manifest)

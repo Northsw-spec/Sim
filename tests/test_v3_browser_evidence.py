@@ -129,7 +129,7 @@ assert.doesNotMatch(coordinator,/function editorForNode\\(/);
         self.assertEqual(proc.returncode,0,proc.stdout+proc.stderr)
 
     def test_native_root_live_and_pcap_are_one_yadilab_v3_workspace(self):
-        app=(ROOT/"sim/app.py").read_text(encoding="utf-8")
+        app=(ROOT/"sim/http_handler.py").read_text(encoding="utf-8")
         ui_files=(
             ROOT/"webapp/legacy/sim-ui.js",
             ROOT/"webapp/legacy/ui/workbench-runtime.js",
@@ -175,8 +175,18 @@ assert.doesNotMatch(coordinator,/function editorForNode\\(/);
         self.assertEqual(AppState.start_run.__qualname__,
                          "EngineRunApiMixin.start_run")
         app = (ROOT / "sim/app.py").read_text(encoding="utf-8")
+        handler = (ROOT / "sim/http_handler.py").read_text(encoding="utf-8")
+        server = (ROOT / "sim/http_server.py").read_text(encoding="utf-8")
         self.assertNotIn("def _run_worker(", app)
-        self.assertIn("class SimRequestHandler", app)
+        self.assertNotIn("def _run_worker(", handler)
+        self.assertNotIn("class SimRequestHandler", app)
+        self.assertIn("class SimRequestHandler", handler)
+        self.assertIn("class SimHTTPServer", server)
+        from sim.http_handler import SimRequestHandler
+        from sim.http_server import SimHTTPServer
+        from sim.app import SimRequestHandler as PublicHandler, SimHTTPServer as PublicServer
+        self.assertIs(PublicHandler, SimRequestHandler)
+        self.assertIs(PublicServer, SimHTTPServer)
         runtime = (ROOT / "webapp/legacy/ui/workbench-runtime.js").read_text(encoding="utf-8")
         controls = (ROOT / "webapp/legacy/ui/workbench-controls.js").read_text(encoding="utf-8")
         entry = (ROOT / "webapp/legacy/sim-ui.js").read_text(encoding="utf-8")
