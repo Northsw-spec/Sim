@@ -1,13 +1,38 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 
-import {canAssessRepair, hasV3RepairPolicy, scenarioStatusLabel} from "../webapp/legacy/sim-training.js";
+import {canAssessRepair, hasValidLearningPath, hasV3RepairPolicy, scenarioLearningSummary, scenarioStatusLabel} from "../webapp/legacy/sim-training.js";
 
 assert.equal(scenarioStatusLabel("ENGINE_REVALIDATION_REQUIRED"),
   "Ingen körning sparad i katalogen");
 assert.equal(scenarioStatusLabel("SCENARIO_VERIFIED"),"Okänd katalogstatus");
 
 const catalogue = JSON.parse(readFileSync(new URL("../capabilities/scenarios.json", import.meta.url)));
+const learningPath = catalogue.learningPath;
+assert.equal(hasValidLearningPath(learningPath, catalogue.scenarios), true);
+assert.equal(learningPath.lessons.length, catalogue.scenarios.length);
+assert.deepEqual(learningPath.lessons.map(lesson => lesson.order),
+  Array.from({length: learningPath.lessons.length}, (_, index) => index + 1));
+const firstLesson = scenarioLearningSummary(learningPath,
+  catalogue.scenarios.find(item => item.id === "direct-hosts"), catalogue.scenarios);
+assert.deepEqual(firstLesson, {
+  title: "Lärstig för nätverksgrunder",
+  order: 1,
+  total: 10,
+  module: "Ethernet och lokal IPv4",
+  objective: "Följ ARP-upplösning och ICMP Echo på samma Ethernet-länk och avgör om en gateway behövs.",
+  prerequisites: [],
+  nextTitle: "Värdar genom en Ethernet-switch",
+});
+const duplicatedOrder = JSON.parse(JSON.stringify(learningPath));
+duplicatedOrder.lessons[1].order = 1;
+assert.equal(hasValidLearningPath(duplicatedOrder, catalogue.scenarios), false);
+const unknownScenario = JSON.parse(JSON.stringify(learningPath));
+unknownScenario.lessons[0].scenarioId = "missing-scenario";
+assert.equal(hasValidLearningPath(unknownScenario, catalogue.scenarios), false);
+const forwardPrerequisite = JSON.parse(JSON.stringify(learningPath));
+forwardPrerequisite.lessons[0].prerequisiteIds = ["switched-hosts"];
+assert.equal(hasValidLearningPath(forwardPrerequisite, catalogue.scenarios), false);
 const repairable = catalogue.scenarios.filter(item => item.repairPolicy);
 const expected = new Set([
   "missing-route",
@@ -33,4 +58,4 @@ assert.equal(canAssessRepair(unsupported, {id: unsupported.id}, true, false), fa
 const missingOracle = {...repairable[0], repairExpectations: null};
 assert.equal(hasV3RepairPolicy(missingOracle), false);
 assert.equal(canAssessRepair(missingOracle, {id: missingOracle.id}, true, false), false);
-console.log("PASS five catalogue v3 repair gates and negative controls");
+console.log("PASS ten-step training path and five catalogue v3 repair gates");
