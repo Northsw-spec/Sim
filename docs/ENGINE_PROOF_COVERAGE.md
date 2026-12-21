@@ -45,12 +45,11 @@ Sim module must resolve to the product inventory, and its NED/C++ source must
 be packaged with the matching inventory SHA-256. A regression test checks
 these links together.
 
-The latest completed exact-head checkpoint before that regression test was
-PR #7 HEAD `e9ca5037ce4c409c34c525f2e86ead8257511e64`. Static CI, Linux
-packaging and the pinned native suite passed on that SHA. The source change in
-the regression test requires all mandatory checks to pass again on its final
-HEAD. The [live PR checks](https://github.com/Northsw-spec/Sim/pull/7/checks)
-are authoritative for the current revision.
+The latest documented merged exact-HEAD checkpoint is
+`main@714519376db6d0a24c19e856a4c01476a88003e4`, after PR #15. Static CI,
+Linux packaging and the pinned native suite passed on that same merge HEAD.
+The [live GitHub Actions runs](https://github.com/Northsw-spec/Sim/actions)
+remain authoritative for newer revisions.
 
 The static IPv4 UDP NAT @1 suite includes one positive translation case and
 one matched no-translation control. The IPv4 UDP egress ACL @1 suite includes

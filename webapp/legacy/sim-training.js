@@ -12,6 +12,11 @@ function graphFingerprint(doc){
   return doc?.schemaVersion===3?JSON.stringify([doc.elements,doc.relations,
     doc.facts,doc.simulation,doc.inetOverrides]):null;
 }
+export function scenarioStatusLabel(status){
+  if(status==="ENGINE_REVALIDATION_REQUIRED")
+    return "Kräver en ny INET-referenskörning";
+  return "Okänd katalogstatus";
+}
 export function hasV3RepairPolicy(item){
   return item?.repairPolicy?.schemaVersion===2&&
     typeof item.repairExpectations==="string"&&item.repairExpectations.length>0;
@@ -26,8 +31,8 @@ export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmRe
   section.id="training-workbench";
   const title=make("h4","Träningsscenarier · verklig INET-bedömning");
   const help=make("p","Scenariernas incidenter och bedömningsregler läses från "+
-    "Sims versionslåsta katalog. Godkänt motorutfall innebär inte "+
-    "automatiskt korrekt diagnos. Katalogstatus är inget aktuellt motorbevis.",
+    "Sims versionslåsta katalog. Kör en oförändrad INET-referens för ett färskt "+
+    "motorutfall. Ett godkänt utfall styrker inte automatiskt korrekt diagnos.",
     "muted tiny");
   const refresh=make("button","Läs scenariokatalog","btn btn-outline");
   refresh.id="training-refresh";refresh.type="button";
@@ -62,7 +67,7 @@ export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmRe
     info.replaceChildren();
     if(!item){info.textContent="Välj ett katalogscenario.";return;}
     info.append(make("p",item.title+" · "+item.category+" · nivå "+
-      item.difficulty+" · "+item.status),
+      item.difficulty+" · "+scenarioStatusLabel(item.status)),
       make("p","Incident: "+item.incident),
       make("p","Uppdrag: "+item.task));
     if(item.repairPolicy&&!hasV3RepairPolicy(item))info.append(make("p",

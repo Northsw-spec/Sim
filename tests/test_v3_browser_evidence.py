@@ -103,6 +103,8 @@ for(const name of Object.keys(PROTOCOL_EDITOR_FACTS)){{
 }}
 const uiFiles=[
   "webapp/legacy/sim-ui.js",
+  "webapp/legacy/ui/workbench-runtime.js",
+  "webapp/legacy/ui/workbench-controls.js",
   "webapp/legacy/ui/workspace-session.js",
   "webapp/legacy/ui/layout-controller.js",
   "webapp/legacy/ui/workspace-actions.js",
@@ -130,6 +132,8 @@ assert.doesNotMatch(coordinator,/function editorForNode\\(/);
         app=(ROOT/"sim/app.py").read_text(encoding="utf-8")
         ui_files=(
             ROOT/"webapp/legacy/sim-ui.js",
+            ROOT/"webapp/legacy/ui/workbench-runtime.js",
+            ROOT/"webapp/legacy/ui/workbench-controls.js",
             ROOT/"webapp/legacy/ui/workspace-session.js",
             ROOT/"webapp/legacy/ui/layout-controller.js",
             ROOT/"webapp/legacy/ui/workspace-actions.js",
@@ -145,6 +149,7 @@ assert.doesNotMatch(coordinator,/function editorForNode\\(/);
         self.assertIn('"/run-proof-label.js"',app)
         self.assertIn('id="dhcp-pcap-dialog"',app)
         self.assertIn("new TopologyCanvas",ui)
+        self.assertIn("attachWorkbenchControls",ui)
         self.assertIn("attachNativeWorkbench",ui)
         self.assertIn("projectFromV3",ui)
         self.assertIn('"/api/tools/dhcp-pcap/analyze"',ui)
@@ -159,6 +164,26 @@ assert.doesNotMatch(coordinator,/function editorForNode\\(/);
         self.assertNotIn('window.location.assign("/advanced")',ui)
         self.assertNotIn('"/api/projects/migrate"',ui)
         self.assertTrue((ROOT/"webapp/legacy/vendor/elk-api.js").is_file())
+
+    def test_native_run_services_have_separate_owners(self):
+        from sim.app import AppState
+
+        self.assertEqual(AppState.engine_info.__qualname__,
+                         "EngineRunSetupMixin.engine_info")
+        self.assertEqual(AppState._run_worker.__qualname__,
+                         "EngineRunWorkerMixin._run_worker")
+        self.assertEqual(AppState.start_run.__qualname__,
+                         "EngineRunApiMixin.start_run")
+        app = (ROOT / "sim/app.py").read_text(encoding="utf-8")
+        self.assertNotIn("def _run_worker(", app)
+        self.assertIn("class SimRequestHandler", app)
+        runtime = (ROOT / "webapp/legacy/ui/workbench-runtime.js").read_text(encoding="utf-8")
+        controls = (ROOT / "webapp/legacy/ui/workbench-controls.js").read_text(encoding="utf-8")
+        entry = (ROOT / "webapp/legacy/sim-ui.js").read_text(encoding="utf-8")
+        self.assertIn("attachWorkbenchControls", runtime)
+        self.assertIn('addEventListener("beforeunload"', controls)
+        self.assertIn("createWorkbenchRuntime", entry)
+        self.assertNotIn("function bind()", entry)
 
 
 if __name__=="__main__":

@@ -40,16 +40,9 @@ python3 -m unittest discover -s tests -v
 python3 tools/browser_smoke.py --browser auto
 ```
 
-All changes remain in the existing [Draft PR #7](https://github.com/Northsw-spec/Sim/pull/7)
-on `fix/main-release-artifact-layout`. No merge without explicit user
-approval. See [CURRENT_PHASE](docs/CURRENT_PHASE.md) and
-[P1 integrated acceptance](docs/P1_INTEGRATED_ACCEPTANCE.md). P1 is
-`IN_PROGRESS`, §6.1 remains `PARTIAL` until exact-head acceptance passes.
-
-## P0 governance baseline and branch lifecycle
-
-P0 is DONE. The last independently verified P0 protected-main governance
-baseline is `a52bed225581fbc9bc2712317bcf1b1961e5aba5`.
-The permanent-branch rule is that only `main` is permanent between phases. At most one temporary feature branch and one Draft PR are permitted during development. This repository's current implementation PR is Draft #7.
-No merge until the owner explicitly approves it. The exact current
-phase and current CI are recorded in `docs/CURRENT_PHASE.md` and GitHub.
+The current phase, verified commit checkpoints and exit gates are maintained in
+[CURRENT_PHASE](docs/CURRENT_PHASE.md). GitHub is authoritative for the live
+implementation branch, open pull request and checks. This README deliberately
+does not embed a changing active PR number. The permanent branch is `main`;
+development uses at most one temporary feature branch and one implementation
+PR. No merge without explicit owner approval.
