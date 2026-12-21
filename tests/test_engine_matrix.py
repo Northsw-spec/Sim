@@ -1,10 +1,13 @@
 """Source-only controls for the real-engine matrix (never fake engine success)."""
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from tools.run_engine_matrix import run_matrix, _save_json_atomic, _behavior_delta, SCENARIOS
+from tools.run_engine_matrix import (
+    run_matrix, _save_json_atomic, _behavior_delta, _required_extension_names, SCENARIOS,
+)
 from sim.runner_protocol import make_runner_control
 
 
@@ -21,6 +24,23 @@ class EngineMatrixTests(unittest.TestCase):
                          "vlan-two-switch-bad-tag", "dhcpv4-late-server", "ospfv2-path", "ospfv2-area-mismatch",
                          "rstp-ring", "rstp-disabled-loop-control", "rstp-mixed-interface"}.issubset(names))
         self.assertEqual(sum(bool(entry.get("repairDocument")) for entry in SCENARIOS), 6)
+
+    def test_catalogue_selects_registered_native_product_extensions(self):
+        inventory = json.loads(
+            (Path(__file__).resolve().parents[1] / "capabilities/inet-4.7.0.json")
+            .read_text(encoding="utf-8"))
+        catalogue = {item["id"]: item for item in SCENARIOS}
+        self.assertEqual(
+            _required_extension_names(catalogue["dhcpv4-late-server"], inventory),
+            {"SimCheckedDhcp"},
+        )
+        self.assertEqual(
+            _required_extension_names(catalogue["rstp-ring"], inventory),
+            {"SimStpObserver"},
+        )
+        self.assertEqual(
+            _required_extension_names(catalogue["direct-hosts"], inventory), set(),
+        )
 
     def test_native_repair_comparison_requires_changed_shared_scalars(self):
         before=[{"moduleId":"host-a","moduleSuffix":"app[0]","scalar":"packetReceived:count","actual":"0"}]
