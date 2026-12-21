@@ -432,6 +432,7 @@
     "webapp/legacy/sim-fault-lab.js",
     "webapp/legacy/sim-import-coverage.js",
     "webapp/legacy/sim-import-documentation.js",
+    "webapp/legacy/sim-import-inspection.js",
     "webapp/legacy/sim-import-mapping.js",
     "webapp/legacy/sim-import-source-evidence.js",
     "webapp/legacy/sim-import.js",

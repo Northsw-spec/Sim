@@ -80,6 +80,32 @@ class ImportSourceEvidenceBoundaryTests(unittest.TestCase):
         self.assertIn('"webapp/legacy/sim-import-coverage.js"', manifest)
 
 
+    def test_source_inspection_preview_flow_has_one_module_owner(self):
+        composition = (LEGACY / "sim-import.js").read_text(encoding="utf-8")
+        inspection = (LEGACY / "sim-import-inspection.js").read_text(encoding="utf-8")
+
+        self.assertIn(
+            'import {createImportInspector} from "./sim-import-inspection.js";',
+            composition,
+        )
+        self.assertIn("const inspect=importInspector.inspect;", composition)
+        for marker in (
+            "function inspectCards(parent,reports){",
+            "async function inspect(files,previewOnly=false){",
+            'const response=await api("/api/import/inspect",{files:uploads});',
+            'build.id="preview-documentation-build"',
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, inspection)
+                self.assertNotIn(marker, composition)
+
+        self.assertNotIn("sourceEvidence.", inspection)
+        application = (ROOT / "sim/app.py").read_text(encoding="utf-8")
+        manifest = (ROOT / "tools/source_only_manifest.json").read_text(encoding="utf-8")
+        self.assertIn('"sim-import-inspection.js"', application)
+        self.assertIn('"webapp/legacy/sim-import-inspection.js"', manifest)
+
+
     def test_mapping_editor_schema_and_binding_have_one_module_owner(self):
         composition = (LEGACY / "sim-import.js").read_text(encoding="utf-8")
         mapping = (LEGACY / "sim-import-mapping.js").read_text(encoding="utf-8")
