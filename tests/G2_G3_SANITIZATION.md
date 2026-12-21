@@ -32,9 +32,10 @@ workspace at `work/evidence/native-g2g3-785cb05/`; this is **historical** and
 does not verify later compiler/semantic changes. Exact-head native and CI
 results for the final commit must be taken from Draft PR #6.
 
-The scenario catalogue intentionally keeps `ENGINE_REVALIDATION_REQUIRED`
-as its per-commit baseline. The run manifest, not a permanent source status,
-records `SCENARIO_VERIFIED` or `REPAIR_OUTCOME_PASSED` for a specific commit.
+At the historical checkpoint described here, catalogue entries used
+`ENGINE_REVALIDATION_REQUIRED` as a per-commit baseline. The current catalogue
+uses `REFERENCE_SCENARIO` to identify a reference fixture. A run manifest still
+records `SCENARIO_VERIFIED` or `REPAIR_OUTCOME_PASSED` for its specific commit.
 
 ## Scenario-to-v3 comparison
 

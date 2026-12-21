@@ -4,7 +4,33 @@
 **Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**  
 **P3:** `NOT_STARTED`
 
-## Verifierad main-bas före underhålls-PR #16
+## Aktuell main-checkpoint efter PR #18
+
+PR #18 lades till på `main@19a37b1263928aad01b5a0aeebba95c9561720bd` med
+squash-merge. Den tillförde ett elfte lärscenario för en avgränsad DHCPv4-felbild.
+
+På exakt denna main-HEAD passerade de tre relevanta workflowfamiljerna:
+
+- [Static CI 50816330899](https://github.com/Northsw-spec/Sim/actions/runs/50816330899) —
+  **PASS**. Källkontroller och browser-smoke passerade. PR-head-orkestreringen
+  var villkorligt **SKIPPED** på push och räknas inte som ett eget testpass.
+- [Linuxpaketering 50816330952](https://github.com/Northsw-spec/Sim/actions/runs/50816330952) —
+  **PASS**. Det extraherade Linuxpaketet startades och kördes med pinned INET,
+  oberoende evidensreplay passerade och main-arkivets attestering kördes och
+  passerade.
+- [Pinned OMNeT++/INET 50816330909](https://github.com/Northsw-spec/Sim/actions/runs/50816330909) —
+  **PASS**, alla 54 jobbsteg passerade. Proof-kontraktet omfattade 137
+  obligatoriska nativefall. Den versionlåsta scenariokatalogen passerade
+  **11/11**, inklusive sex godkända repair outcomes. Verifierade binärer var
+  OMNeT++ 6.4.0 och INET 4.7.0. SHA-256 för `oppRun` var
+  `ec6682b0d26f3756d4cc1a173bf972547f0822d03e2a56aca5754e764c731913` och
+  INET-biblioteket `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`.
+
+Detta verifierar de specificerade fallen på den angivna revisionen. Det visar
+inte generell protokoll- eller leverantörskonformitet och certifierar inte
+framtida commits.
+
+## Historisk main-bas före underhålls-PR #16
 
 PR #15 var PR #16:s main-bas på `main@714519376db6d0a24c19e856a4c01476a88003e4`.
 De tre relevanta post-merge-kontrollerna passerade på samma HEAD:
@@ -45,12 +71,12 @@ Sim-modul ska finnas i INET-produktinventeringen, och dess NED/C++-källor ska
 finnas i releasekällmanifestet med matchande SHA-256. Ett enhetstest kontrollerar
 denna kedja.
 
-`ENGINE_REVALIDATION_REQUIRED` är katalogmetadata, inte ett aktuellt motorutfall.
-Katalogposten lagrar inget eget körresultat; native CI-bevis lagras separat och
-visas inte som användarens körning. UI-etiketten ska därför säga att posten
-saknar sparat körutfall, inte antyda att appens motor är trasig eller att en
-CI-körning är användarens bevis. En ny körning styrker endast sitt namngivna
-scenario och sina uttryckligen godkända assertions.
+`REFERENCE_SCENARIO` beskriver katalogpostens typ, inte ett motorutfall
+eller en motorvarning. Träningspanelen visar etiketten `Referensscenario · kör
+för aktuellt utfall`. Den användarinitierade INET-bedömningen visas i panelen
+först efter körning. Native CI-bevis är separat och bundet till den exakta
+källrevisionen som testades. Varje scenario styrker bara sina namngivna
+assertions.
 
 P1 förblir `IN_PROGRESS`. §6.1 är inte fullständigt godkänd och P3 förblir
 `NOT_STARTED`. Ändra inte fasstatus utan att samtliga definierade exit-grindar
