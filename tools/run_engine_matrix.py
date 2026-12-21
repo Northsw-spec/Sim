@@ -52,7 +52,7 @@ def _save_json_atomic(path: Path, payload: dict[str, Any]) -> None:
 
 
 def _build_extension(
-    engine: Path, output: Path, timeout: int, extension_name: str,
+    engine: Path, output: Path, timeout: int, extension_name: str = "SimStpObserver",
 ) -> Path:
     argv = [
         sys.executable, str(ROOT / "tools/build_product_extension.py"),
