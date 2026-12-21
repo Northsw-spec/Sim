@@ -28,3 +28,11 @@ combined source-cell expansions and output cell slots, in addition to the
 existing per-file archive, worksheet, row and column limits. ODS repeated-row
 and repeated-column counts are checked against those budgets before repeated
 cells or rows are allocated.
+
+## Source import module ownership
+
+`sim/importers.py` inspects source files and decodes uploads.
+`sim/import_contract.py` owns the shared error type, limits and expansion
+budget. `sim/import_coverage.py` validates mapping shapes and records
+explicit table and column exclusions. Existing imports from
+`sim/importers.py` remain available to callers.

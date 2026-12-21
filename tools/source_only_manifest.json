@@ -86,6 +86,8 @@
     "sim/http_handler.py",
     "sim/http_server.py",
     "sim/icmp_probes.py",
+    "sim/import_contract.py",
+    "sim/import_coverage.py",
     "sim/import_service.py",
     "sim/import_v3.py",
     "sim/importers.py",
