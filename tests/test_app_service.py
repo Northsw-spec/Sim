@@ -64,7 +64,7 @@ class AppServiceTests(unittest.TestCase):
                 "test-key", "test-csrf",
             )
             with mock.patch(
-                "sim.app.compile_document",
+                "sim.engine_run_api.compile_document",
                 side_effect=AssertionError("legacy custom source reached compiler"),
             ):
                 for document in old_inputs:
@@ -623,7 +623,7 @@ class AppServiceTests(unittest.TestCase):
                 state.cancel_run(run_id)
                 cancelled.set()
 
-            with mock.patch("sim.app.tarfile.open", side_effect=slow_archive_open):
+            with mock.patch("sim.run_evidence_store.tarfile.open", side_effect=slow_archive_open):
                 exporter = threading.Thread(target=export)
                 exporter.start()
                 self.assertTrue(entered.wait(timeout=2))
@@ -796,15 +796,15 @@ class AppServiceTests(unittest.TestCase):
                     return runner
 
                 with (
-                    mock.patch("sim.app.compile_document"),
+                    mock.patch("sim.engine_run_worker.compile_document"),
                     mock.patch.object(state, "_extension_manifest_for", return_value=None),
-                    mock.patch("sim.app.subprocess.Popen", side_effect=launch),
+                    mock.patch("sim.engine_run_worker.subprocess.Popen", side_effect=launch),
                     mock.patch.object(state, "_run_storage_bytes",
                                       return_value=state.MAX_RUN_BYTES + (cause == "storage")),
-                    mock.patch("sim.app.time.sleep"),
-                    mock.patch("sim.app.time.monotonic",
+                    mock.patch("sim.engine_run_worker.time.sleep"),
+                    mock.patch("sim.engine_run_worker.time.monotonic",
                                side_effect=[0, 211, 211, 211, 211, 211]),
-                    mock.patch("sim.app.read_runner_control_file") as control_reader,
+                    mock.patch("sim.engine_run_worker.read_runner_control_file") as control_reader,
                 ):
                     state._run_worker(run_id, {"scenarioId": "direct-hosts"}, root)
                     control_reader.assert_not_called()
@@ -837,10 +837,10 @@ class AppServiceTests(unittest.TestCase):
                 return fake_process
 
             with (
-                mock.patch("sim.app.compile_document"),
+                mock.patch("sim.engine_run_worker.compile_document"),
                 mock.patch.object(state, "_extension_manifest_for", return_value=None),
-                mock.patch("sim.app.subprocess.Popen", side_effect=write_and_exit),
-                mock.patch("sim.app.read_runner_control_file") as control_reader,
+                mock.patch("sim.engine_run_worker.subprocess.Popen", side_effect=write_and_exit),
+                mock.patch("sim.engine_run_worker.read_runner_control_file") as control_reader,
             ):
                 state._run_worker(run_id, {"scenarioId": "direct-hosts"}, run_root)
                 control_reader.assert_not_called()
@@ -871,7 +871,7 @@ class AppServiceTests(unittest.TestCase):
                 stdout.flush()
                 return mock.Mock(pid=800002, returncode=0, **{"poll.return_value": 0})
 
-            with mock.patch("sim.app.subprocess.Popen", side_effect=build) as launch:
+            with mock.patch("sim.engine_run_setup.subprocess.Popen", side_effect=build) as launch:
                 for positive in (True, False):
                     self.assertEqual(state._extension_manifest_for(
                         dns_document(positive=positive), run_id, cancel), manifest)
@@ -905,7 +905,7 @@ class AppServiceTests(unittest.TestCase):
                         stdout.write(payload)
                         stdout.flush()
                         return fake
-                    with mock.patch("sim.app.subprocess.Popen", side_effect=exit_fast):
+                    with mock.patch("sim.engine_run_setup.subprocess.Popen", side_effect=exit_fast):
                         with self.assertRaisesRegex(RuntimeError, message):
                             state._ensure_extension(
                                 "SimStpObserver", run_id, folder / "cancel.request"
@@ -914,7 +914,7 @@ class AppServiceTests(unittest.TestCase):
                     self.assertNotIn("SimStpObserver", state.extensions)
 
             with (
-                mock.patch("sim.app.subprocess.Popen", return_value=fake),
+                mock.patch("sim.engine_run_setup.subprocess.Popen", return_value=fake),
                 mock.patch.object(state, "_run_storage_bytes", side_effect=[1, state.MAX_RUN_BYTES]),
                 self.assertRaisesRegex(RuntimeError, "storage quota exceeded"),
             ):
@@ -935,7 +935,7 @@ class AppServiceTests(unittest.TestCase):
             fake = mock.Mock(pid=800003)
             fake.poll.return_value = None
             with (
-                mock.patch("sim.app.subprocess.Popen", return_value=fake),
+                mock.patch("sim.engine_run_setup.subprocess.Popen", return_value=fake),
                 mock.patch.object(state, "_persist_run",
                                   side_effect=OSError("injected full disk")),
                 mock.patch.object(state, "_terminate_process_group") as terminate,
@@ -971,9 +971,9 @@ class AppServiceTests(unittest.TestCase):
                 return real_update(identifier, **updates)
 
             with (
-                mock.patch("sim.app.compile_document"),
+                mock.patch("sim.engine_run_worker.compile_document"),
                 mock.patch.object(state, "_extension_manifest_for", return_value=None),
-                mock.patch("sim.app.subprocess.Popen", return_value=fake),
+                mock.patch("sim.engine_run_worker.subprocess.Popen", return_value=fake),
                 mock.patch.object(state, "_update_run", side_effect=storage_failure),
                 mock.patch.object(state, "_terminate_process_group") as terminate,
             ):
@@ -1006,9 +1006,9 @@ class AppServiceTests(unittest.TestCase):
                     state.archive_run_evidence(run_id)
 
             with (
-                mock.patch("sim.app.compile_document"),
+                mock.patch("sim.engine_run_worker.compile_document"),
                 mock.patch.object(state, "_extension_manifest_for", return_value=None),
-                mock.patch("sim.app.subprocess.Popen", return_value=runner),
+                mock.patch("sim.engine_run_worker.subprocess.Popen", return_value=runner),
                 mock.patch.object(state, "_terminate_recorded_engine_group",
                                   side_effect=check_finalizing) as cleanup,
             ):
