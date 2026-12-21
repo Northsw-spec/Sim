@@ -51,6 +51,7 @@ function inspectCards(parent,reports){
 export function createImportInspector(dependencies){
   const {
     $,api,applyCandidate,confirmReplace,dialogGenerations,error,getEpoch,
+    guidedApprove,guidedBuild,guidedDecisions,guidedResult,guidedStatus,
     guardApproval,info,makeEmptyDocument,notify,refreshSourceEvidence,
     renderCoverageDecisions,renderRowEditor,resetCandidate,resetGuidedImport,
     uploadsFrom
