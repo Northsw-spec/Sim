@@ -487,7 +487,7 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
   });
 
   const sourceEvidence=attachImportSourceEvidence({
-    $,api,getDocument,getEpoch,notify,info,uploadsFrom,createView,mappingFor,
+    $,api,getDocument,getEpoch,notify,info,uploadsFrom,mappingFor,
     option,txt,resetCandidate,resetMapping,createView:createMappingView,sourceRequired:SOURCE_REQUIRED,
     sourceOptional:SOURCE_OPTIONAL
   });
