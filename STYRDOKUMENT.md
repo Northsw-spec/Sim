@@ -1,8 +1,8 @@
 # STYRDOKUMENT — GENOMFÖRANDE, KVALITET OCH BESLUT FÖR SIM
 
-> **Aktuell statusuppdatering den 2026-12-20.** PR #10 har squash-mergats till `main@6b6f82c1377dfb38528b7ae95011f442c52a686c`. Static CI 50689368315, Linuxpaketering 50689368774 och pinned OMNeT++/INET 50689368359 passerade på exakt samma post-merge-SHA. P1 är fortsatt `IN_PROGRESS`, P3 `NOT_STARTED`. [PR #11](https://github.com/Northsw-spec/Sim/pull/11) är den enda öppna Draft-PR:n och gäller importflödets profil-, kvitto- och källpaketansvar. Dess kontroller ska bedömas på exakt PR-HEAD; merge eller fasändring kräver uttryckligt ägarbeslut. Se [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md).
+> **Aktuell statusuppdatering den 2026-12-21.** PR #11 har squash-mergats till `main@9a6857a553c1f6332b185be0e01adf1780a3574f`. Static CI 50698647143, Linuxpaketering 50698647244 och pinned OMNeT++/INET 50698647207 passerade på exakt samma post-merge-SHA. P1 är fortsatt `IN_PROGRESS`, P3 `NOT_STARTED`. [PR #12](https://github.com/Northsw-spec/Sim/pull/12) är den enda öppna Draft-PR:n och gäller MappingView-editorns schema och uttryckliga kolumnbindningar. Dess kontroller ska bedömas på exakt PR-HEAD; merge eller fasändring kräver uttryckligt ägarbeslut. Se [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md).
 >
-> **Historisk ACL-status.** Den begränsade IPv4 UDP egress ACL @1-profilen genomfördes i en tidigare P1-etapp. Profilens verifieringsgränser och revisionsbundna bevis finns i de historiska avsnitten i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md); ACL-arbete är inte den aktiva uppgiften i PR #11.
+> **Historisk ACL-status.** Den begränsade IPv4 UDP egress ACL @1-profilen genomfördes i en tidigare P1-etapp. Profilens verifieringsgränser och revisionsbundna bevis finns i de historiska avsnitten i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md); ACL-arbete är inte den aktiva uppgiften i PR #12.
 
 >
 
@@ -38,18 +38,18 @@
 >
 > **Statusreferens.** Läs [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) och kontrollera aktuell live PR-status på GitHub för revision, motorstatus och öppna grindar. NetworkDocument v1/v2-saneringen och produktintegreringen av IPv4-idempotens är genomförda enligt den senaste dokumenterade produktbaslinjen. Beskriv endast profiler vars respektive revision är verifierad. P1 förblir `IN_PROGRESS` och §6.1 `PARTIAL`. Historisk evidens finns i P1-dokumentationen och PR-historiken.
 
-**Version:** 1.17
-**Datum:** 2026-12-19
+**Version:** 1.18
+**Datum:** 2026-12-21
 **Gäller för:** `Northsw-spec/Sim`; PR #3 integrerad i `main` 2026-12-12, tidigare feature-branch borttagen.
 **Status:** bindande arbets- och leveransstyrning. **Läs alltid [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md) först** för faktisk arbetsfas, aktuell PR, öppna grindar och nästa åtgärd; bekräfta sedan GitHub live. Äldre PR-instruktioner är historiska.
 
 **Bindande omfattningsbeslut 2026-12-13:** Sim är en **gratis, icke-kommersiell** produkt. Arbeten om kommersiell licensiering, kommersiell distribution och yrkesmässig användning ingår inte i produktplanen och får inte läggas tillbaka som P1-blockerare utan nytt uttryckligt användarbeslut. Befintliga licensnotiser, motsvarande källkod och komponentvillkor ska fortsatt respekteras vid eventuell spridning; omfattningsbeslutet är inte en befrielse från tillämpliga villkor.
 
-**Aktuell status** `P0-CI-GOVERNANCE` är **DONE** och `P1-INTEGRATED-ACCEPTANCE` fortsatt **IN_PROGRESS**. PR #10 är mergead till `main@6b6f82c1377dfb38528b7ae95011f442c52a686c`; samtliga tre relevanta post-merge-workflows passerade där. [PR #11](https://github.com/Northsw-spec/Sim/pull/11) är den enda aktiva Draft-PR:n. Aktuell fas, exact-head-status och beslut finns i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md). Följ den permanenta en-branch-policyn. Merge och fasavslut kräver ägarens uttryckliga godkännande.
+**Aktuell status** `P0-CI-GOVERNANCE` är **DONE** och `P1-INTEGRATED-ACCEPTANCE` fortsatt **IN_PROGRESS**. PR #11 är mergead till `main@9a6857a553c1f6332b185be0e01adf1780a3574f`; samtliga tre relevanta post-merge-workflows passerade där. [PR #12](https://github.com/Northsw-spec/Sim/pull/12) är den enda aktiva Draft-PR:n. Aktuell fas, exact-head-status och beslut finns i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md). Följ den permanenta en-branch-policyn. Merge och fasavslut kräver ägarens uttryckliga godkännande.
 
 ## Historisk renoveringsplan – produktarkitektur och kodkvalitet
 
-**Ägarens prioritering 2026-12-17, genomförd inom PR #6.** Den breda renoveringen och acceptansarbetet genomfördes inom PR #6. Denna historiska plan ger ingen grund för att återuppta samma breda arbete utan ny uppgift. Senare P1-etapper har genomförts enligt fasstatusen i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md). PR #10 delade UI-skalets ansvar och ändrade inte motorns omfattning. PR #11 fortsätter samma underhållbarhetsarbete i importflödet. Merge och fasövergång kräver uttryckligt ägarbeslut.
+**Ägarens prioritering 2026-12-17, genomförd inom PR #6.** Den breda renoveringen och acceptansarbetet genomfördes inom PR #6. Denna historiska plan ger ingen grund för att återuppta samma breda arbete utan ny uppgift. Senare P1-etapper har genomförts enligt fasstatusen i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md). PR #10 delade UI-skalets ansvar och ändrade inte motorns omfattning. PR #11 delade importens evidens-, dokumentations- och täckningsansvar. PR #12 fortsätter med MappingView-editorns schema och kolumnbindningar. Merge och fasövergång kräver uttryckligt ägarbeslut.
 
 **Historisk resultatredovisning för PR #6 från 2026-12-18 och 2026-12-19.** DNS A/UDP är native-verifierad med positivt A-svar, NXDOMAIN och oberoende PCAP-replay på produktkod-HEAD `173399b5f8180d6ea9fbd9334d3d119021bca356`. Den begränsade eBGPv4-profilen är native-verifierad på `5c5e3db618b7737751cbde7b38a0d62ba9df9d7f` med OPEN/UPDATE, route withdrawal/recovery, ICMP-fasprober och oberoende routingtabell-replay. Kvarvarande begränsningar finns i denna fil och `docs/PROTOCOL_ARCHITECTURE.md`. P1 förblir IN_PROGRESS. Detta godkänner inte merge eller fasövergång.
 

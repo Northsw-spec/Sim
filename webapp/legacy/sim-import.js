@@ -3,22 +3,13 @@
    No legacy file parser, no inferred topology, no importer-side simulation. */
 import {attachImportSourceEvidence} from "./sim-import-source-evidence.js";
 import {attachImportCoverage} from "./sim-import-coverage.js";
+import {createMappingView,mappedSources,mappingFor,SOURCE_REQUIRED,SOURCE_OPTIONAL} from "./sim-import-mapping.js";
 import {
   documentationDecisionSummary,documentationProfile,documentationProfileCandidates,
   renderDocumentationDecisions
 } from "./sim-import-documentation.js";
 
 const $ = id => document.getElementById(id);
-const SOURCE_REQUIRED = {
-  elements:["id","kind","properties"],
-  relations:["id","kind","sourceId","targetId","properties"],
-  facts:["id","kind","kindVersion","data","references"]
-};
-const SOURCE_OPTIONAL = {
-  elements:["parentId"],
-  relations:[],
-  facts:["ownerId"]
-};
 function txt(tag,value,cls){
   const element=document.createElement(tag);
   element.textContent=String(value??"");
@@ -89,75 +80,6 @@ async function uploadsFrom(files){
     throw Error("Källfiler måste ha unika filnamn.");
   return uploads;
 }
-function mappedSources(reports){
-  const result=[];
-  for(const report of reports){
-    report.tables.forEach((table,i)=>{
-      if(table.headers.length)result.push({
-        fileName:report.fileName,tableIndex:i,
-        label:report.fileName+" · "+table.name,
-        headers:table.headers
-      });
-    });
-  }
-  return result;
-}
-function createView(parent,choices,onChange){
-  const box=document.createElement("fieldset");
-  box.className="sim-mapping-view";
-  const legend=txt("legend","Explicit MappingView – Sim v3");
-  const source= document.createElement("select"),target=document.createElement("select");
-  source.className="control";target.className="control";
-  for(const [i,choice] of choices.entries())option(source,String(i),choice.label);
-  for(const id of Object.keys(SOURCE_REQUIRED))option(target,id,id);
-  const fields=document.createElement("div");fields.className="v3-fields";
-  function build(){
-    fields.replaceChildren();
-    const item=choices[Number(source.value)];
-    const required=SOURCE_REQUIRED[target.value];
-    for(const name of [...required,...SOURCE_OPTIONAL[target.value]]){
-      const select=document.createElement("select");
-      select.className="control";select.dataset.map=name;
-      option(select,"","— Ej mappad —");
-      item.headers.forEach((header,index)=>{
-        option(select,String(index),(header||"(utan rubrik)")+" [kolumn "+(index+1)+"]");
-      });
-      const likely=item.headers.findIndex(x=>x.toLowerCase()===name.toLowerCase());
-      if(likely>=0)select.value=String(likely);
-      const label=txt("label",name+(required.includes(name)?" (obligatoriskt)":" (valfritt)"));
-      label.append(select);fields.append(label);
-      select.addEventListener("change",onChange);
-    }
-    onChange();
-  }
-  source.addEventListener("change",build);
-  target.addEventListener("change",build);
-  const remove=txt("button","Ta bort MappingView");
-  remove.type="button";remove.className="btn btn-ghost";
-  remove.addEventListener("click",()=>{box.remove();onChange();});
-  box.append(legend,txt("p","Originaltabell","muted tiny"),source,
-    txt("p","Sim v3-målobjekt","muted tiny"),target,fields,remove);
-  parent.append(box);
-  build();
-  return box;
-}
-function mappingFor(box,choices){
-  const selects=[...box.querySelectorAll("select")];
-  const source=choices[Number(selects[0].value)], target=selects[1].value;
-  const columns={};
-  for(const sel of box.querySelectorAll("select[data-map]")){
-    if(sel.value!=="")columns[sel.dataset.map]=Number(sel.value);
-  }
-  for(const field of SOURCE_REQUIRED[target]){
-    if(!(field in columns))throw Error(
-      source.label+" saknar obligatorisk kolumn: "+field);
-  }
-  if(new Set(Object.values(columns)).size!==Object.values(columns).length)
-    throw Error("En källkolumn får inte användas till två olika v3-fält.");
-  return {fileName:source.fileName,tableIndex:source.tableIndex,target,columns};
-}
-
-
 export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,confirmReplace,applyCandidate,notify}){
   const info={
     files:[],reports:[],choices:[],candidate:null,
@@ -560,13 +482,13 @@ export function attachSimImport({api,getDocument,getEpoch,makeEmptyDocument,conf
   bind("external-inspect-files",()=>inspect([...$("external-files").files]));
   bind("external-add-view",()=>{
     if(!info.choices.length)throw Error("Inspektera originalfiler först.");
-    createView($("external-views"),info.choices,resetMapping);
+    createMappingView($("external-views"),info.choices,resetMapping);
     $("external-plan-button").disabled=!coverageReady();
   });
 
   const sourceEvidence=attachImportSourceEvidence({
-    $,api,getDocument,getEpoch,notify,info,uploadsFrom,createView,mappingFor,
-    option,txt,resetCandidate,resetMapping,sourceRequired:SOURCE_REQUIRED,
+    $,api,getDocument,getEpoch,notify,info,uploadsFrom,mappingFor,
+    option,txt,resetCandidate,resetMapping,createView:createMappingView,sourceRequired:SOURCE_REQUIRED,
     sourceOptional:SOURCE_OPTIONAL
   });
 

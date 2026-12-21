@@ -80,5 +80,42 @@ class ImportSourceEvidenceBoundaryTests(unittest.TestCase):
         self.assertIn('"webapp/legacy/sim-import-coverage.js"', manifest)
 
 
+    def test_mapping_editor_schema_and_binding_have_one_module_owner(self):
+        composition = (LEGACY / "sim-import.js").read_text(encoding="utf-8")
+        mapping = (LEGACY / "sim-import-mapping.js").read_text(encoding="utf-8")
+
+        self.assertIn(
+            'from "./sim-import-mapping.js";',
+            composition,
+        )
+        for marker in (
+            "export const SOURCE_REQUIRED",
+            "export const SOURCE_OPTIONAL",
+            "export function mappedSources",
+            "export function createMappingView",
+            "export function mappingFor",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, mapping)
+
+        for marker in (
+            "const SOURCE_REQUIRED =",
+            "const SOURCE_OPTIONAL =",
+            "function mappedSources(",
+            "function createView(",
+            "function mappingFor(",
+        ):
+            with self.subTest(marker=marker):
+                self.assertNotIn(marker, composition)
+
+        self.assertIn("createView:createMappingView", composition)
+        self.assertNotIn('from "./sim-import.js"', mapping)
+
+        application = (ROOT / "sim/app.py").read_text(encoding="utf-8")
+        manifest = (ROOT / "tools/source_only_manifest.json").read_text(encoding="utf-8")
+        self.assertIn('"sim-import-mapping.js"', application)
+        self.assertIn('"webapp/legacy/sim-import-mapping.js"', manifest)
+
+
 if __name__ == "__main__":
     unittest.main()

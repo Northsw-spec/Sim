@@ -242,6 +242,7 @@ class HttpApiTests(unittest.TestCase):
                               ("/legacy/sim-ui.js", b"new TopologyCanvas"),
                               ("/legacy/sim-import-coverage.js", b"attachImportCoverage"),
                               ("/legacy/sim-import-documentation.js", b"documentationProfileCandidates"),
+                              ("/legacy/sim-import-mapping.js", b"createMappingView"),
                               ("/legacy/sim-import-source-evidence.js", b"attachImportSourceEvidence"),
                               ("/legacy/ui/workspace-session.js", b"projectFromV3"),
                               ("/legacy/ui/layout-controller.js", b"computeElkPreview"),
