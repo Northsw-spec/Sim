@@ -231,6 +231,13 @@ class EngineRunApiMixin:
                 try:
                     self._update_run(run_id, status="ENGINE_ERROR", finishedAt=now_utc(),
                                      error=f"worker could not start: {error}")
+                except (OSError, RuntimeError) as journal_error:
+                    # Recovery will treat the last durable QUEUED record as
+                    # interrupted. Release capacity in the running service.
+                    self.runs[run_id].update(
+                        status="ENGINE_ERROR", finishedAt=now_utc(), updatedAt=now_utc(),
+                        error=f"worker could not start: {error}; run journal could not be finalized: {journal_error}",
+                    )
                 finally:
                     self.workers.pop(run_id, None)
                 raise
