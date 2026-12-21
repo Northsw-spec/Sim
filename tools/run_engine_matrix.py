@@ -3,7 +3,7 @@
 
 This tool does no simulation itself. It reuses the already installed, pinned
 engine and the only canonical scenario runner. Nothing is installed or rebuilt
-unless --allow-extension-build explicitly permits the RSTP observer extension.
+unless --allow-extension-build explicitly permits required product extension builds.
 """
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ if str(ROOT) not in sys.path:
 
 from tools.verify_evidence import verify_evidence, EvidenceVerificationError  # noqa: E402
 from sim.runner_protocol import parse_runner_control, read_published_manifest  # noqa: E402
+from sim.model_binding import executable_ned_types_for_document  # noqa: E402
 
 SCENARIOS = json.loads((ROOT / "capabilities/scenarios.json").read_text(encoding="utf-8"))["scenarios"]
 
@@ -50,19 +51,81 @@ def _save_json_atomic(path: Path, payload: dict[str, Any]) -> None:
         os.close(directory)
 
 
-def _build_extension(engine: Path, output: Path, timeout: int) -> Path:
+def _build_extension(
+    engine: Path, output: Path, timeout: int, extension_name: str = "SimStpObserver",
+) -> Path:
     argv = [
         sys.executable, str(ROOT / "tools/build_product_extension.py"),
+        "--extension", extension_name,
         "--engine-root", str(engine), "--output", str(output),
     ]
     completed = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, timeout=timeout)
     if completed.returncode:
-        raise RuntimeError("RSTP observer extension build failed: " + completed.stderr[-2000:])
+        raise RuntimeError(
+            f"{extension_name} extension build failed: " + completed.stderr[-2000:])
     result = json.loads(completed.stdout)
     manifest = Path(result["manifest"])
     if not manifest.is_file():
-        raise RuntimeError("RSTP extension manifest was not produced")
+        raise RuntimeError(f"{extension_name} extension manifest was not produced")
     return manifest
+
+
+def _required_extension_names(scenario: dict[str, Any], inventory: dict[str, Any]) -> set[str]:
+    """Resolve native product libraries from the same NED types as the runner."""
+    product_modules = {
+        item["type"]: item for item in inventory.get("productModules", [])
+        if isinstance(item, dict) and isinstance(item.get("type"), str)
+    }
+    names: set[str] = set()
+    for field in ("document", "repairDocument"):
+        relative = scenario.get(field)
+        if relative is None:
+            continue
+        if not isinstance(relative, str) or not relative:
+            raise ValueError(f"scenario {scenario.get('id')!r} has an invalid {field}")
+        path = ROOT / relative
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"scenario {scenario.get('id')!r} is missing {field}")
+        document = json.loads(path.read_text(encoding="utf-8"))
+        for ned_type in executable_ned_types_for_document(document):
+            product = product_modules.get(ned_type)
+            if product is None:
+                continue
+            extension = product.get("extension")
+            if not isinstance(extension, str) or not extension:
+                raise ValueError(
+                    f"product NED type {ned_type!r} has no registered extension")
+            names.add(extension)
+    return names
+
+
+def _build_extensions(
+    engine: Path, output: Path, timeout: int, names: set[str],
+) -> Path:
+    if not names:
+        raise ValueError("at least one product extension is required")
+    output.mkdir(parents=True, exist_ok=True)
+    records: list[dict[str, Any]] = []
+    engine_identity = None
+    for name in sorted(names):
+        manifest_path = _build_extension(engine, output, timeout, name)
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if (manifest.get("schemaVersion") != 1
+                or not isinstance(manifest.get("extensions"), list)
+                or not isinstance(manifest.get("engine"), dict)):
+            raise ValueError(f"{name} extension manifest has an unsupported shape")
+        if engine_identity is None:
+            engine_identity = manifest["engine"]
+        elif engine_identity != manifest["engine"]:
+            raise ValueError("product extensions were built against different engines")
+        records.extend(manifest["extensions"])
+    combined_path = output / "combined-extensions.json"
+    _save_json_atomic(combined_path, {
+        "schemaVersion": 1,
+        "extensions": records,
+        "engine": engine_identity,
+    })
+    return combined_path
 
 
 def _behavior_delta(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> list[dict[str, str]]:
@@ -85,7 +148,7 @@ def _behavior_delta(before: list[dict[str, Any]], after: list[dict[str, Any]]) -
 
 
 def _run_document(
-    *, case_id: str, document: Path, expectations: Path, engine: Path,
+    *, document: Path, expectations: Path, engine: Path,
     inventory: Path, output: Path, commit: str, timeout: int,
     deadline: float, extension_manifest: Path | None, repair: bool,
 ) -> dict[str, Any]:
@@ -102,7 +165,7 @@ def _run_document(
         "--engine-root", str(engine), "--inventory", str(inventory),
         "--output", str(output), "--timeout", str(engine_timeout),
     ]
-    if "rstp" in case_id and extension_manifest is not None:
+    if extension_manifest is not None:
         argv.extend(["--extensions", str(extension_manifest)])
     try:
         completed = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True,
@@ -161,31 +224,44 @@ def run_matrix(engine: Path, inventory: Path, output: Path, chosen: list[str], t
     records: list[dict[str, Any]] = []
     started = time.monotonic()
     deadline = started + max_total_seconds
+    required_extensions_by_case = {
+        case: _required_extension_names(by_id[case], inventory_data)
+        for case in chosen
+    }
+    required_extension_names = set().union(*required_extensions_by_case.values())
     extension_manifest: Path | None = None
-    needs_extension = any("rstp" in case for case in chosen)
-    if needs_extension and allow_extension_build:
-        extension_manifest = _build_extension(engine, output / "extensions", min(180, max_total_seconds))
+    if required_extension_names and allow_extension_build:
+        extension_manifest = _build_extensions(
+            engine, output / "extensions", min(180, max_total_seconds),
+            required_extension_names,
+        )
     for case in chosen:
         scenario = by_id[case]
         record: dict[str, Any] = {"id": case, "status": "NOT_RUN", "verified": False}
-        if "rstp" in case and extension_manifest is None:
-            record.update(status="EXTENSION_BUILD_REQUIRED", reason="run with --allow-extension-build to compile the versioned observer")
+        case_extensions = required_extensions_by_case[case]
+        if case_extensions and extension_manifest is None:
+            record.update(
+                status="EXTENSION_BUILD_REQUIRED",
+                reason="run with --allow-extension-build to compile: "
+                + ", ".join(sorted(case_extensions)),
+            )
             records.append(record)
             continue
+        case_extension_manifest = extension_manifest if case_extensions else None
         base_result = _run_document(
-            case_id=case, document=ROOT / scenario["document"],
+            document=ROOT / scenario["document"],
             expectations=ROOT / scenario["expectations"], engine=engine,
             inventory=inventory, output=output, commit=commit, timeout=timeout,
-            deadline=deadline, extension_manifest=extension_manifest, repair=False,
+            deadline=deadline, extension_manifest=case_extension_manifest, repair=False,
         )
         record.update({key: value for key, value in base_result.items()
                        if key != "assertionResults"})
         if base_result.get("verified") and scenario.get("repairDocument"):
             repair_result = _run_document(
-                case_id=case, document=ROOT / scenario["repairDocument"],
+                document=ROOT / scenario["repairDocument"],
                 expectations=ROOT / scenario["repairExpectations"], engine=engine,
                 inventory=inventory, output=output, commit=commit, timeout=timeout,
-                deadline=deadline, extension_manifest=extension_manifest, repair=True,
+                deadline=deadline, extension_manifest=case_extension_manifest, repair=True,
             )
             deltas = _behavior_delta(base_result.get("assertionResults", []),
                                      repair_result.get("assertionResults", []))

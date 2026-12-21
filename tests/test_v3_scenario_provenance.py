@@ -11,12 +11,15 @@ from sim.scenario_provenance import EVIDENCE_SOURCE_FILES, bind_scenario_sources
 from tools.typed_v3_ospf_fixture import typed_ospf_document
 from tools.typed_v3_stp_fixture import typed_stp_document
 from tools.typed_v3_vlan_fixture import typed_vlan_document
+from tools.typed_v3_dhcp_product_fixture import typed_v3_dhcp_no_offer_document
 
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = (
     (typed_ospf_document, "ospfv2-path", "typed-v3-ospfv2-path"),
     (typed_stp_document, "rstp-ring", "typed-v3-rstp-ring"),
     (typed_vlan_document, "vlan-two-switch", "typed-v3-vlan-two-switch"),
+    (typed_v3_dhcp_no_offer_document, "dhcpv4-late-server",
+     "typed-v3-executable-dhcp-no-offer-before-ping"),
 )
 
 
@@ -28,7 +31,7 @@ class V3ScenarioProvenanceTests(unittest.TestCase):
             "direct-hosts", "switched-hosts", "missing-route",
             "vlan-two-switch", "vlan-two-switch-bad-tag",
             "ospfv2-path", "ospfv2-area-mismatch", "rstp-ring",
-            "rstp-disabled-loop-control", "rstp-mixed-interface",
+            "rstp-disabled-loop-control", "rstp-mixed-interface", "dhcpv4-late-server",
         }
         scenarios = catalogue["scenarios"]
         self.assertEqual({item["id"] for item in scenarios}, expected_ids)
