@@ -29,6 +29,7 @@ from urllib.parse import urlsplit
 
 from .projects import ProjectStoreMixin
 from .domain import DocumentError
+from .importers import ImportError as DocumentImportError
 from .ui_lifecycle import BrowserTabLeases
 from .model_catalogue import ModelCatalogueMixin
 from .app_routes import UnknownApiRoute, dispatch_get, dispatch_post
