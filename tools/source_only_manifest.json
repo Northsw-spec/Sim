@@ -181,6 +181,7 @@
     "sim/pcap_wifi.py",
     "sim/physical_bindings.py",
     "sim/processes.py",
+    "sim/project_transactions.py",
     "sim/projects.py",
     "sim/protocol_contracts.py",
     "sim/protocol_projection.py",
