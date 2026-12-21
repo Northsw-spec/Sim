@@ -1197,6 +1197,29 @@ class AppServiceTests(unittest.TestCase):
                                  "test-key", "test-csrf")
             self.assertEqual(restarted.runs, {})
 
+    def test_failed_worker_start_and_journal_do_not_strand_active_run(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            data_root = Path(temporary) / "data"
+            state = AppState(Path("/workspace/Sim-engine"), data_root, "test-key", "test-csrf")
+            persist = state._persist_run
+
+            def fail_terminal_write(record):
+                if record["status"] == "ENGINE_ERROR":
+                    raise OSError("injected full disk")
+                return persist(record)
+
+            with (mock.patch.object(state, "_persist_run", side_effect=fail_terminal_write),
+                  mock.patch.object(threading.Thread, "start", side_effect=RuntimeError("injected thread failure"))):
+                with self.assertRaisesRegex(RuntimeError, "injected thread failure"):
+                    state.start_run({"scenarioId": "direct-hosts"})
+            self.assertEqual(state.workers, {})
+            self.assertEqual(state._active_run_count(), 0)
+            record = next(iter(state.runs.values()))
+            self.assertEqual(record["status"], "ENGINE_ERROR")
+            self.assertIn("injected full disk", record["error"])
+            restarted = AppState(Path("/workspace/Sim-engine"), data_root, "test-key", "test-csrf")
+            self.assertEqual(restarted.get_run(record["id"])["status"], "INTERRUPTED")
+
     def test_restart_reaps_persisted_engine_process_group(self):
         with tempfile.TemporaryDirectory() as temporary:
             data_root = Path(temporary) / "data"
