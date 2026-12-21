@@ -47,7 +47,7 @@ includes historical architecture findings. GitHub is authoritative for the live
 implementation branch, open pull request and checks. This README deliberately
 does not embed a changing active PR number.
 
-P0 is DONE. Its last independently verified protected-main governance baseline
+P0 is DONE. The governance rule is that only `main` is permanent. Its last independently verified protected-main governance baseline
 is `a52bed225581fbc9bc2712317bcf1b1961e5aba5`. The permanent branch is
 `main`; development uses at most one temporary feature branch and one
 implementation PR. No merge without explicit owner approval.

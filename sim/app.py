@@ -28,6 +28,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .projects import ProjectStoreMixin
+from .import_service import apply_import
 from .domain import DocumentError
 from .importers import ImportError as DocumentImportError
 from .ui_lifecycle import BrowserTabLeases

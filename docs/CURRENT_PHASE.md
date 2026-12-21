@@ -1,7 +1,7 @@
 # Sim – aktuell fas och verifierade checkpoints
 
 **Senast avslutade fas:** `P0-CI-GOVERNANCE` — **DONE**  
-**Aktiv produktfas:** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**  
+**Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**  
 **P3:** `NOT_STARTED`
 
 ## Senaste verifierade main-checkpoint
