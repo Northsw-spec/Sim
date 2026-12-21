@@ -50,6 +50,37 @@
       "repairDocument": "tests/fixtures/v3/scenarios/g2/missing-route.repaired.json"
     },
     {
+      "id": "dhcpv4-late-server",
+      "title": "Klienten får ingen DHCPv4-lease i tid",
+      "category": "DHCPv4 / IPv4",
+      "difficulty": 2,
+      "incident": "Klienttrafik får inga ICMP-svar från en ansluten server, trots att Ethernet-länken är uppe.",
+      "task": "Verifiera om klienten fått en DHCPv4-lease före Echo-trafiken och pröva den avgränsade ändringen med bevis från referens och reparation.",
+      "status": "ENGINE_REVALIDATION_REQUIRED",
+      "document": "tests/fixtures/v3/scenarios/g3/dhcpv4-late-server.json",
+      "expectations": "tests/fixtures/g3/dhcpv4-late-server.expected.json",
+      "repairExpectations": "tests/fixtures/g3/dhcpv4-late-server.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "dhcp-server",
+            "paths": [
+              "/data/startTime"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv4-late-server.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv4-late-server.repaired.json"
+    },
+    {
       "id": "vlan-two-switch",
       "title": "TCP mellan två switchar på VLAN 42",
       "category": "VLAN / TCP",
@@ -217,12 +248,12 @@
       }
     }
   ],
-  "statusNote": "Tio versionlåsta referensfixturer har definierade assertions. Historiska körresultat dokumenteras separat; inget scenario får status SCENARIO_VERIFIED för aktuell commit utan en ny, oberoende verifierad OMNeT++/INET-körning.",
+  "statusNote": "Elva versionlåsta referensfixturer har definierade assertions. Historiska körresultat dokumenteras separat; inget scenario får status SCENARIO_VERIFIED för aktuell commit utan en ny, oberoende verifierad OMNeT++/INET-körning.",
   "learningPath": {
     "schemaVersion": 1,
     "id": "network-foundations",
     "title": "Lärstig för nätverksgrunder",
-    "description": "Rekommenderad ordning genom katalogens tio nuvarande scenarier. Förkunskaper är vägledning, inte spärrar. Sim sparar inte elevens progression.",
+    "description": "Rekommenderad ordning genom katalogens elva nuvarande scenarier. Förkunskaper är vägledning, inte spärrar. Sim sparar inte elevens progression.",
     "lessons": [
       {
         "order": 1,
@@ -251,6 +282,15 @@
       },
       {
         "order": 4,
+        "scenarioId": "dhcpv4-late-server",
+        "module": "DHCPv4 och IPv4-tjänster",
+        "objective": "Koppla uteblivet ICMP-svar till verifierad DHCPv4-lease och jämför klientens lease med serverns startfönster.",
+        "prerequisiteIds": [
+          "missing-route"
+        ]
+      },
+      {
+        "order": 5,
         "scenarioId": "vlan-two-switch",
         "module": "VLAN och trunkar",
         "objective": "Verifiera VLAN-medlemskap över två switchar och knyt mottagen TCP-data till den konfigurerade länken.",
@@ -259,7 +299,7 @@
         ]
       },
       {
-        "order": 5,
+        "order": 6,
         "scenarioId": "vlan-two-switch-bad-tag",
         "module": "VLAN och trunkar",
         "objective": "Lokalisera VLAN-filtreringen som stoppar trafiken och pröva den avgränsade policyändringen.",
@@ -268,7 +308,7 @@
         ]
       },
       {
-        "order": 6,
+        "order": 7,
         "scenarioId": "rstp-ring",
         "module": "Redundans och RSTP",
         "objective": "Läs RSTP-porttillstånd och kontrollera att den aktiva grafen bildar ett sammanhängande träd.",
@@ -277,7 +317,7 @@
         ]
       },
       {
-        "order": 7,
+        "order": 8,
         "scenarioId": "rstp-disabled-loop-control",
         "module": "Redundans och RSTP",
         "objective": "Bedöm vad som kan och inte kan härledas när STP-observationer saknas i en fysisk ring.",
@@ -286,7 +326,7 @@
         ]
       },
       {
-        "order": 8,
+        "order": 9,
         "scenarioId": "rstp-mixed-interface",
         "module": "Redundans och RSTP",
         "objective": "Undersök en ring där STP-stöd varierar mellan interface och undvik att generalisera från ofullständig styrplansdata.",
@@ -295,7 +335,7 @@
         ]
       },
       {
-        "order": 9,
+        "order": 10,
         "scenarioId": "ospfv2-path",
         "module": "Dynamisk IPv4-routing",
         "objective": "Verifiera utbyte av rutter och vidarebefordran med OSPFv2 utan statisk route-injektion.",
@@ -304,7 +344,7 @@
         ]
       },
       {
-        "order": 10,
+        "order": 11,
         "scenarioId": "ospfv2-area-mismatch",
         "module": "Dynamisk IPv4-routing",
         "objective": "Diagnostisera en OSPF-områdeskonflikt och jämför det brutna utfallet med den fungerande referensen.",
