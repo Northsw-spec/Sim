@@ -192,7 +192,10 @@ def main(argv: list[str] | None = None) -> int:
                     page.evaluate("window.__simApplyGate.release()")
                     expect(page.locator("#sim-engine-info")).to_contain_text(
                         "Källgranskning avvisad:", timeout=12000)
-                    page.locator("#preview-dialog").evaluate("(dialog)=>dialog.close()")
+                    page.locator("#preview-dialog").evaluate(
+                        "(dialog)=>new Promise(resolve=>{"
+                        "dialog.addEventListener('close',()=>resolve(true),{once:true});"
+                        "dialog.close();})")
 
                     # Two complete but differently prefixed source profiles are ambiguous.
                     # Waiting for the replacement's actual inspection response also drains
@@ -211,7 +214,10 @@ def main(argv: list[str] | None = None) -> int:
                         "Flera kompletta dokumentationsprofiler", timeout=12000)
                     assert page.locator("#preview-documentation-approve").count() == 0, (
                         "A delayed candidate from a replaced preview file remained approvable")
-                    page.locator("#preview-dialog").evaluate("(dialog)=>dialog.close()")
+                    page.locator("#preview-dialog").evaluate(
+                        "(dialog)=>new Promise(resolve=>{"
+                        "dialog.addEventListener('close',()=>resolve(true),{once:true});"
+                        "dialog.close();})")
 
                     # MappingView must also discard an apply response when the
                     # selected source changes while the request is in flight.
