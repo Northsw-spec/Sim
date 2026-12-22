@@ -280,6 +280,109 @@
       ]
     },
     {
+      "id": "ipv4-route-prefix-too-specific",
+      "title": "Ruttprefixet täcker inte måladressen",
+      "category": "IPv4-routing / routingtabell",
+      "difficulty": 2,
+      "incident": "Routern har en statisk route mot 192.168.2.3/32, men användaren försöker nå värden 192.168.2.2. Pingen misslyckas trots att next-hop på kärnlänken är rätt.",
+      "task": "Jämför destinationen i route-tabellen med adressen som testas. Bekräfta om prefixet faktiskt omfattar målet. Ändra bara destination/prefix och verifiera svarstrafik.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-route-prefix-too-specific.json",
+      "expectations": "tests/fixtures/g3/ipv4-route-prefix-too-specific.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-route-prefix-too-specific.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "router-a-right-net",
+            "paths": [
+              "/data/destination"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-route-prefix-too-specific.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-route-prefix-too-specific.repaired.json",
+      "hints": [
+        "Läs hela routen, både destination/prefix och next-hop.",
+        "Kontrollera om 192.168.2.2 ingår i prefixet 192.168.2.3/32.",
+        "Jämför med nätplanen för fjärr-LAN:et, som är 192.168.2.0/24."
+      ]
+    },
+    {
+      "id": "ipv4-route-wrong-egress-interface",
+      "title": "Statisk route använder fel utgående interface",
+      "category": "IPv4-routing / routingtabell",
+      "difficulty": 3,
+      "incident": "Routerns route till fjärr-LAN:et visar rätt next-hop 192.168.60.2, men pekar ut interface eth0 som leder tillbaka mot källklienten. Trafiken får inga svar.",
+      "task": "Kontrollera destination, next-hop och utgående interface som tre separata route-fält. Följ vilket interface som faktiskt når next-hop. Korrigera endast utgående interface och verifiera ping åt båda håll.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-route-wrong-egress-interface.json",
+      "expectations": "tests/fixtures/g3/ipv4-route-wrong-egress-interface.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-route-wrong-egress-interface.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "router-a-right-net",
+            "paths": [
+              "/references/0/targetId"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-route-wrong-egress-interface.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-route-wrong-egress-interface.repaired.json",
+      "hints": [
+        "Kontrollera att next-hop finns på den länk som routen använder.",
+        "Jämför route-tabellens interface med topologin för routerlänken.",
+        "Next-hop 192.168.60.2 nås via router A:s eth1, inte eth0."
+      ]
+    },
+    {
+      "id": "ipv4-more-specific-route-blackhole",
+      "title": "En mer specifik host-route leder trafiken fel",
+      "category": "IPv4-routing / längsta prefixmatchning",
+      "difficulty": 3,
+      "incident": "Route-tabellen innehåller en fungerande route till 192.168.2.0/24 och en host-route 192.168.2.2/32 via fel next-hop. Trafiken till just 192.168.2.2 försvinner.",
+      "task": "Jämför alla route-tabellposter som matchar måladressen. Avgör vilken route som vinner enligt längsta prefixmatchning. Ta bort den felaktiga host-routen och verifiera att trafiken använder /24-routen.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-more-specific-route-blackhole.json",
+      "expectations": "tests/fixtures/g3/ipv4-more-specific-route-blackhole.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-more-specific-route-blackhole.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [
+          "router-a-host-blackhole"
+        ],
+        "allowedChangedFacts": [],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-more-specific-route-blackhole.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-more-specific-route-blackhole.repaired.json",
+      "hints": [
+        "Sök efter både nätverksrutter och enskilda /32 host-rutter till målet.",
+        "En /32-route är mer specifik än en /24-route och väljs först.",
+        "Jämför next-hop på host-routen med den fungerande /24-routen."
+      ]
+    },
+    {
       "id": "ipv4-wrong-default-gateway",
       "title": "Felaktig standardgateway på klienten",
       "category": "IPv4-routing / standardgateway",
@@ -313,6 +416,42 @@
         "Standardrutten används för mål utanför klientens subnet.",
         "Kontrollera att gateway-adressen ligger lokalt och kan nås via ARP.",
         "Kontrollera även routrarnas väg framåt och returväg."
+      ]
+    },
+    {
+      "id": "ipv4-router-gateway-address-mismatch",
+      "title": "Routerns LAN-adress matchar inte klientens gateway",
+      "category": "IPv4-routing / routerinterface",
+      "difficulty": 2,
+      "incident": "Klienten har en standardrutt via 192.168.1.2 men når inte fjärrnätet. Routerns LAN-interface använder i stället adressen 192.168.1.3.",
+      "task": "Jämför klientens gatewayadress med IPv4-adressen på routerns interface mot klientens LAN. Korrigera endast routerns interfaceadress och verifiera trafik till det andra LAN:et.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-router-gateway-address-mismatch.json",
+      "expectations": "tests/fixtures/g3/ipv4-router-gateway-address-mismatch.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-router-gateway-address-mismatch.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "ip-router-a-eth0",
+            "paths": [
+              "/data/address"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-router-gateway-address-mismatch.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-router-gateway-address-mismatch.repaired.json",
+      "hints": [
+        "Kontrollera att klienten och routerinterfacet har adresser i samma subnet.",
+        "Jämför klientens next-hop med routerns faktiska LAN-adress.",
+        "Kontrollera ARP mot 192.168.1.2 och rätta routerns interfaceadress om den inte matchar."
       ]
     },
     {
@@ -838,7 +977,7 @@
     "schemaVersion": 1,
     "id": "network-foundations",
     "title": "Lärstig för nätverksgrunder",
-    "description": "Rekommenderad ordning genom katalogens tjugosex nuvarande scenarier. Förkunskaper är vägledning, inte spärrar. Sim sparar inte elevens progression.",
+    "description": "Rekommenderad ordning genom katalogens trettio nuvarande scenarier. Förkunskaper är vägledning, inte spärrar. Sim sparar inte elevens progression.",
     "lessons": [
       {
         "order": 1,
@@ -920,7 +1059,34 @@
         ]
       },
       {
-        "order": 10,
+        "scenarioId": "ipv4-route-prefix-too-specific",
+        "module": "Routingtabell och prefix",
+        "objective": "Kontrollera om route-tabellens destination/prefix faktiskt omfattar måladressen.",
+        "prerequisiteIds": [
+          "ipv4-wrong-next-hop"
+        ],
+        "order": 10
+      },
+      {
+        "scenarioId": "ipv4-route-wrong-egress-interface",
+        "module": "Routingtabell och interface",
+        "objective": "Verifiera destination, next-hop och utgående interface var för sig och jämför routen med topologin.",
+        "prerequisiteIds": [
+          "ipv4-route-prefix-too-specific"
+        ],
+        "order": 11
+      },
+      {
+        "scenarioId": "ipv4-more-specific-route-blackhole",
+        "module": "Routingtabell och prefixval",
+        "objective": "Identifiera hur en felaktig /32-route vinner över en fungerande /24-route enligt längsta prefixmatchning.",
+        "prerequisiteIds": [
+          "ipv4-route-wrong-egress-interface"
+        ],
+        "order": 12
+      },
+      {
+        "order": 13,
         "scenarioId": "ipv4-wrong-default-gateway",
         "module": "IPv4-routing",
         "objective": "Skilj klientens standardgateway från routrarnas fjärrnäts- och returvägar. Jämför standardrutt, lokalt next-hop och ARP innan du ändrar gatewayen.",
@@ -929,7 +1095,16 @@
         ]
       },
       {
-        "order": 11,
+        "scenarioId": "ipv4-router-gateway-address-mismatch",
+        "module": "Routerinterface och gateway",
+        "objective": "Jämför klientens standardgateway med routerinterfacets faktiska IPv4-adress och följ ARP innan du ändrar routningen.",
+        "prerequisiteIds": [
+          "ipv4-wrong-default-gateway"
+        ],
+        "order": 14
+      },
+      {
+        "order": 15,
         "scenarioId": "dhcpv4-late-server",
         "module": "DHCPv4 och IPv4-tjänster",
         "objective": "Koppla uteblivet ICMP-svar till verifierad DHCPv4-lease och jämför klientens lease med serverns startfönster.",
@@ -938,7 +1113,7 @@
         ]
       },
       {
-        "order": 12,
+        "order": 16,
         "scenarioId": "dhcpv4-scope-exhausted",
         "module": "DHCPv4 och IPv4-tjänster",
         "objective": "Skilj uttömd DHCP-adresspool från server- eller länkbortfall genom att jämföra klienternas lease-status med poolens gränser och verifiera efter utökning.",
@@ -947,7 +1122,7 @@
         ]
       },
       {
-        "order": 13,
+        "order": 17,
         "scenarioId": "dns-record-mismatch",
         "module": "DNS och namnuppslagning",
         "objective": "Skilj ett DNS-svar med NXDOMAIN från IP-fel och timeout genom att läsa frågenamn, svarskod och A-post.",
@@ -956,7 +1131,7 @@
         ]
       },
       {
-        "order": 14,
+        "order": 18,
         "scenarioId": "dns-wrong-a-record",
         "module": "DNS och namnuppslagning",
         "objective": "Skilj ett giltigt DNS-svar med fel A-adress från NXDOMAIN och kontrollera det mot nätplanen.",
@@ -972,10 +1147,10 @@
           "dns-record-mismatch",
           "dns-wrong-a-record"
         ],
-        "order": 15
+        "order": 19
       },
       {
-        "order": 16,
+        "order": 20,
         "scenarioId": "vlan-two-switch",
         "module": "VLAN och trunkar",
         "objective": "Verifiera VLAN-medlemskap över två switchar och knyt mottagen TCP-data till den konfigurerade länken.",
@@ -984,7 +1159,7 @@
         ]
       },
       {
-        "order": 17,
+        "order": 21,
         "scenarioId": "vlan-two-switch-bad-tag",
         "module": "VLAN och trunkar",
         "objective": "Lokalisera VLAN-filtreringen som stoppar trafiken och pröva den avgränsade policyändringen.",
@@ -1000,10 +1175,10 @@
           "vlan-two-switch",
           "vlan-two-switch-bad-tag"
         ],
-        "order": 18
+        "order": 22
       },
       {
-        "order": 19,
+        "order": 23,
         "scenarioId": "nat-missing-static-map",
         "module": "Edge-routing och NAT",
         "objective": "Skilj routing från en saknad statisk UDP-adressmappning genom att följa samma flöde på båda sidor om routern.",
@@ -1020,10 +1195,10 @@
           "missing-route",
           "nat-missing-static-map"
         ],
-        "order": 20
+        "order": 24
       },
       {
-        "order": 21,
+        "order": 25,
         "scenarioId": "rstp-ring",
         "module": "Redundans och RSTP",
         "objective": "Läs RSTP-porttillstånd och kontrollera att den aktiva grafen bildar ett sammanhängande träd.",
@@ -1032,7 +1207,7 @@
         ]
       },
       {
-        "order": 22,
+        "order": 26,
         "scenarioId": "rstp-disabled-loop-control",
         "module": "Redundans och RSTP",
         "objective": "Bedöm vad som kan och inte kan härledas när STP-observationer saknas i en fysisk ring.",
@@ -1041,7 +1216,7 @@
         ]
       },
       {
-        "order": 23,
+        "order": 27,
         "scenarioId": "rstp-mixed-interface",
         "module": "Redundans och RSTP",
         "objective": "Undersök en ring där STP-stöd varierar mellan interface och undvik att generalisera från ofullständig styrplansdata.",
@@ -1050,7 +1225,7 @@
         ]
       },
       {
-        "order": 24,
+        "order": 28,
         "scenarioId": "ospfv2-path",
         "module": "Dynamisk IPv4-routing",
         "objective": "Verifiera utbyte av rutter och vidarebefordran med OSPFv2 utan statisk route-injektion.",
@@ -1060,7 +1235,7 @@
         ]
       },
       {
-        "order": 25,
+        "order": 29,
         "scenarioId": "ospfv2-area-mismatch",
         "module": "Dynamisk IPv4-routing",
         "objective": "Diagnostisera en OSPF-områdeskonflikt och jämför det brutna utfallet med den fungerande referensen.",
@@ -1076,7 +1251,7 @@
           "ospfv2-path",
           "ospfv2-area-mismatch"
         ],
-        "order": 26
+        "order": 30
       }
     ]
   }

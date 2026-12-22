@@ -37,12 +37,14 @@ inspection use `./Sim --editor-only`.
 ## Training scope
 
 The scenario catalogue includes a versioned learning path through its current
-twenty-six scenarios, with objectives and recommended prerequisites. The exercises
+thirty scenarios, with objectives and recommended prerequisites. The exercises
 cover local IPv4, cables, Wi-Fi, DHCP, routing in both directions, DNS errors
 including misspelled queries, VLAN tags and trunk allowlists, ACLs, NAT, RSTP,
 and OSPF neighbor configuration. Each scenario includes three optional hints in
-a collapsed panel so students can choose how much guidance to use. Twenty-one
-scenarios include an explicitly constrained repair task.
+a collapsed panel so students can choose how much guidance to use. Twenty-five
+scenarios include an explicitly constrained repair task. The routing exercises
+cover router-interface addressing, route prefixes, next-hops, egress interfaces,
+and longest-prefix route selection.
 The ACL case is limited to one UDP destination-port rule, and the NAT case does not
 claim general NAT/PAT coverage. The path does not gate scenario access or save
 learner progress.

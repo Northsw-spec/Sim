@@ -31,7 +31,7 @@ def check(case: str, candidate):
 class RepairConstraintsTests(unittest.TestCase):
     def test_all_repairable_catalogue_cases_use_exact_v3_allowlists(self):
         repairable = [case for case in CATALOG.values() if case.get("repairDocument")]
-        self.assertEqual(len(repairable), 21)
+        self.assertEqual(len(repairable), 25)
         for case in repairable:
             with self.subTest(case=case["id"]):
                 candidate = repaired(case["id"])
@@ -109,6 +109,35 @@ class RepairConstraintsTests(unittest.TestCase):
             "data"]["destination"] = "192.168.3.0/24"
         with self.assertRaisesRegex(DocumentError, "REPAIR_UNRELATED_CHANGE"):
             check("ipv4-wrong-next-hop", unauthorized)
+
+
+    def test_router_gateway_address_repair_changes_only_router_lan_address(self):
+        candidate = repaired("ipv4-router-gateway-address-mismatch")
+        report = check("ipv4-router-gateway-address-mismatch", candidate)
+        self.assertEqual(report["changed"], [
+            "update-fact:ip-router-a-eth0:/data/address",
+        ])
+
+    def test_route_prefix_repair_changes_only_destination_prefix(self):
+        candidate = repaired("ipv4-route-prefix-too-specific")
+        report = check("ipv4-route-prefix-too-specific", candidate)
+        self.assertEqual(report["changed"], [
+            "update-fact:router-a-right-net:/data/destination",
+        ])
+
+    def test_route_egress_repair_changes_only_interface_reference(self):
+        candidate = repaired("ipv4-route-wrong-egress-interface")
+        report = check("ipv4-route-wrong-egress-interface", candidate)
+        self.assertEqual(report["changed"], [
+            "update-fact:router-a-right-net:/references/0/targetId",
+        ])
+
+    def test_more_specific_route_repair_removes_only_the_blackhole_host_route(self):
+        candidate = repaired("ipv4-more-specific-route-blackhole")
+        report = check("ipv4-more-specific-route-blackhole", candidate)
+        self.assertEqual(report["changed"], [
+            "remove-fact:router-a-host-blackhole",
+        ])
 
     def test_dhcp_pool_repair_changes_only_the_pool_end(self):
         candidate = repaired("dhcpv4-scope-exhausted")

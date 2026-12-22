@@ -39,7 +39,7 @@ class V3ScenarioProvenanceTests(unittest.TestCase):
             "direct-hosts", "switched-hosts", "missing-route",
             "vlan-two-switch", "vlan-two-switch-bad-tag", "vlan-trunk-allowed-list-mismatch",
             "ospfv2-path", "ospfv2-area-mismatch", "ospfv2-network-type-mismatch", "rstp-ring",
-            "ipv4-wrong-next-hop", "ipv4-wrong-default-gateway", "dns-record-mismatch", "ipv4-missing-return-route", "dns-wrong-a-record", "dns-query-name-mismatch", "nat-missing-static-map",
+            "ipv4-wrong-next-hop", "ipv4-route-prefix-too-specific", "ipv4-route-wrong-egress-interface", "ipv4-more-specific-route-blackhole", "ipv4-wrong-default-gateway", "ipv4-router-gateway-address-mismatch", "dns-record-mismatch", "ipv4-missing-return-route", "dns-wrong-a-record", "dns-query-name-mismatch", "nat-missing-static-map",
             "rstp-disabled-loop-control", "rstp-mixed-interface", "dhcpv4-late-server",
             "ipv4-wrong-subnet-address", "ipv4-wrong-prefix-length", "ipv4-egress-acl-block", "dhcpv4-scope-exhausted", "ipv4-physical-link-interrupted", "wireless-client-wrong-channel",
         }
