@@ -256,12 +256,6 @@
         "moduleId": "ap",
         "path": "mobility.updateFromDisplayString",
         "value": false
-      },
-      {
-        "scope": "pattern",
-        "pattern": "**",
-        "path": "arp.typename",
-        "value": "GlobalArp"
       }
     ]
   }
