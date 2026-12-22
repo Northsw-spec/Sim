@@ -31,7 +31,7 @@ def check(case: str, candidate):
 class RepairConstraintsTests(unittest.TestCase):
     def test_all_repairable_catalogue_cases_use_exact_v3_allowlists(self):
         repairable = [case for case in CATALOG.values() if case.get("repairDocument")]
-        self.assertEqual(len(repairable), 18)
+        self.assertEqual(len(repairable), 21)
         for case in repairable:
             with self.subTest(case=case["id"]):
                 candidate = repaired(case["id"])
@@ -176,6 +176,43 @@ class RepairConstraintsTests(unittest.TestCase):
              if fact["id"] == "dns-server-record")["data"]["recordTtl"] = 60
         with self.assertRaisesRegex(DocumentError, "REPAIR_UNRELATED_CHANGE"):
             check("dns-wrong-a-record", unauthorized)
+
+
+    def test_dns_query_name_repair_changes_only_the_client_lookup_name(self):
+        candidate = repaired("dns-query-name-mismatch")
+        report = check("dns-query-name-mismatch", candidate)
+        self.assertEqual(report["changed"], [
+            "update-fact:dns-client-query:/data/queryName",
+        ])
+        unauthorized = copy.deepcopy(candidate)
+        next(fact for fact in unauthorized["facts"] if fact["id"] == "dns-server-record")[
+            "data"]["recordAddress"] = "203.0.113.77"
+        with self.assertRaisesRegex(DocumentError, "REPAIR_UNRELATED_CHANGE"):
+            check("dns-query-name-mismatch", unauthorized)
+
+    def test_vlan_trunk_repair_changes_only_the_ingress_allowlist(self):
+        candidate = repaired("vlan-trunk-allowed-list-mismatch")
+        report = check("vlan-trunk-allowed-list-mismatch", candidate)
+        self.assertEqual(report["changed"], [
+            "update-fact:vlan-policy-switch-b:/data/inboundFilter/*",
+        ])
+        unauthorized = copy.deepcopy(candidate)
+        next(fact for fact in unauthorized["facts"] if fact["id"] == "vlan-policy-switch-b")[
+            "data"]["outboundFilter"]["*"] = [81]
+        with self.assertRaisesRegex(DocumentError, "REPAIR_UNRELATED_CHANGE"):
+            check("vlan-trunk-allowed-list-mismatch", unauthorized)
+
+    def test_ospfv2_network_type_repair_changes_only_one_interface(self):
+        candidate = repaired("ospfv2-network-type-mismatch")
+        report = check("ospfv2-network-type-mismatch", candidate)
+        self.assertEqual(report["changed"], [
+            "update-fact:ospf-router-b-eth0:/data/networkType",
+        ])
+        unauthorized = copy.deepcopy(candidate)
+        next(fact for fact in unauthorized["facts"] if fact["id"] == "ospf-router-b-eth0")[
+            "data"]["areaId"] = "0.0.0.1"
+        with self.assertRaisesRegex(DocumentError, "REPAIR_UNRELATED_CHANGE"):
+            check("ospfv2-network-type-mismatch", unauthorized)
 
     def test_nat_repair_adds_only_one_static_udp_translation_fact(self):
         candidate = repaired("nat-missing-static-map")

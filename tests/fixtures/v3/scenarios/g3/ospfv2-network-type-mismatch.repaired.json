@@ -1,0 +1,443 @@
+{
+  "schemaVersion": 3,
+  "id": "g3-ospfv2-network-type-mismatch",
+  "revision": 1,
+  "elements": [
+    {
+      "id": "host-a",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "H1",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "if-host-a-ethg-0",
+      "kind": "network.interface",
+      "parentId": "host-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "router-a",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.ospfv2.OspfRouter",
+          "nedName": "R1",
+          "gateSizes": {
+            "ethg": 2
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "if-router-a-ethg-0",
+      "kind": "network.interface",
+      "parentId": "router-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "if-router-a-ethg-1",
+      "kind": "network.interface",
+      "parentId": "router-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "router-b",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.ospfv2.OspfRouter",
+          "nedName": "R2",
+          "gateSizes": {
+            "ethg": 2
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "if-router-b-ethg-0",
+      "kind": "network.interface",
+      "parentId": "router-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "if-router-b-ethg-1",
+      "kind": "network.interface",
+      "parentId": "router-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "host-b",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "H2",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "if-host-b-ethg-0",
+      "kind": "network.interface",
+      "parentId": "host-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "configurator",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator",
+          "nedName": "configurator",
+          "gateSizes": {},
+          "parameters": {
+            "addStaticRoutes": false,
+            "addDefaultRoutes": false,
+            "addSubnetRoutes": false,
+            "addDirectRoutes": false,
+            "addRemoteRoutes": false,
+            "dumpTopology": true,
+            "dumpLinks": true,
+            "dumpAddresses": true,
+            "dumpRoutes": true
+          }
+        }
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "access-a",
+      "kind": "network.physical-link",
+      "sourceId": "if-host-a-ethg-0",
+      "targetId": "if-router-a-ethg-0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "router-core",
+      "kind": "network.physical-link",
+      "sourceId": "if-router-a-ethg-1",
+      "targetId": "if-router-b-ethg-0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "access-b",
+      "kind": "network.physical-link",
+      "sourceId": "if-router-b-ethg-1",
+      "targetId": "if-host-b-ethg-0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    }
+  ],
+  "facts": [
+    {
+      "id": "ip-host-a-eth0",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "if-host-a-ethg-0",
+      "data": {
+        "address": "192.168.1.1",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ip-router-a-eth0",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "if-router-a-ethg-0",
+      "data": {
+        "address": "192.168.1.2",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ip-router-a-eth1",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "if-router-a-ethg-1",
+      "data": {
+        "address": "192.168.60.1",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ip-router-b-eth0",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "if-router-b-ethg-0",
+      "data": {
+        "address": "192.168.60.2",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ip-router-b-eth1",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "if-router-b-ethg-1",
+      "data": {
+        "address": "192.168.2.1",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ip-host-b-eth0",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "if-host-b-ethg-0",
+      "data": {
+        "address": "192.168.2.2",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "default-host-a",
+      "kind": "network.ipv4.static-route",
+      "kindVersion": 1,
+      "ownerId": "host-a",
+      "data": {
+        "destination": "0.0.0.0/0",
+        "nextHop": "192.168.1.2"
+      },
+      "references": [
+        {
+          "role": "outgoing-interface",
+          "targetId": "if-host-a-ethg-0"
+        }
+      ]
+    },
+    {
+      "id": "default-host-b",
+      "kind": "network.ipv4.static-route",
+      "kindVersion": 1,
+      "ownerId": "host-b",
+      "data": {
+        "destination": "0.0.0.0/0",
+        "nextHop": "192.168.2.1"
+      },
+      "references": [
+        {
+          "role": "outgoing-interface",
+          "targetId": "if-host-b-ethg-0"
+        }
+      ]
+    },
+    {
+      "id": "ospf-area-0",
+      "kind": "network.routing.ospfv2.area",
+      "kindVersion": 1,
+      "data": {
+        "areaId": "0.0.0.0",
+        "ranges": [
+          "192.168.1.0/24",
+          "192.168.2.0/24",
+          "192.168.60.0/24"
+        ]
+      },
+      "references": []
+    },
+    {
+      "id": "ospf-router-a",
+      "kind": "network.routing.ospfv2.instance",
+      "kindVersion": 1,
+      "ownerId": "router-a",
+      "data": {
+        "areaId": "0.0.0.0",
+        "rfc1583Compatible": true
+      },
+      "references": []
+    },
+    {
+      "id": "ospf-router-a-eth0",
+      "kind": "network.routing.ospfv2.interface",
+      "kindVersion": 1,
+      "ownerId": "if-router-a-ethg-0",
+      "data": {
+        "areaId": "0.0.0.0",
+        "networkType": "broadcast",
+        "cost": 1,
+        "priority": 1
+      },
+      "references": []
+    },
+    {
+      "id": "ospf-router-a-eth1",
+      "kind": "network.routing.ospfv2.interface",
+      "kindVersion": 1,
+      "ownerId": "if-router-a-ethg-1",
+      "data": {
+        "areaId": "0.0.0.0",
+        "networkType": "point-to-point",
+        "cost": 2
+      },
+      "references": []
+    },
+    {
+      "id": "ospf-router-b",
+      "kind": "network.routing.ospfv2.instance",
+      "kindVersion": 1,
+      "ownerId": "router-b",
+      "data": {
+        "areaId": "0.0.0.0",
+        "rfc1583Compatible": true
+      },
+      "references": []
+    },
+    {
+      "id": "ospf-router-b-eth0",
+      "kind": "network.routing.ospfv2.interface",
+      "kindVersion": 1,
+      "ownerId": "if-router-b-ethg-0",
+      "data": {
+        "areaId": "0.0.0.0",
+        "networkType": "point-to-point",
+        "cost": 2
+      },
+      "references": []
+    },
+    {
+      "id": "ospf-router-b-eth1",
+      "kind": "network.routing.ospfv2.interface",
+      "kindVersion": 1,
+      "ownerId": "if-router-b-ethg-1",
+      "data": {
+        "areaId": "0.0.0.0",
+        "networkType": "broadcast",
+        "cost": 1,
+        "priority": 2
+      },
+      "references": []
+    },
+    {
+      "id": "udp-echo-server",
+      "kind": "network.service.udp-echo",
+      "kindVersion": 1,
+      "ownerId": "host-b",
+      "data": {
+        "listenPort": 1234
+      },
+      "references": []
+    },
+    {
+      "id": "udp-echo-source",
+      "kind": "network.traffic.udp-echo",
+      "kindVersion": 1,
+      "ownerId": "host-a",
+      "data": {
+        "destinationAddress": "192.168.2.2",
+        "destinationPort": 1234,
+        "messageBytes": 32,
+        "sendInterval": "1s",
+        "startTime": "35s",
+        "stopTime": "45s"
+      },
+      "references": [
+        {
+          "role": "destination",
+          "targetId": "host-b"
+        }
+      ]
+    }
+  ],
+  "simulation": {
+    "simTimeLimit": "50s",
+    "seed": 17
+  },
+  "inetOverrides": {
+    "settings": [
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "ospf.cmdenv-log-level",
+        "value": "trace"
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "fcsMode",
+        "value": "computed"
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "checksumMode",
+        "value": "computed"
+      }
+    ],
+    "status": "NOT_SEMANTICALLY_BOUND"
+  }
+}

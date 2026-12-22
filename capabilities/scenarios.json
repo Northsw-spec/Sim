@@ -460,6 +460,42 @@
       ]
     },
     {
+      "id": "dns-query-name-mismatch",
+      "title": "DNS-frågan innehåller ett felstavat namn",
+      "category": "DNS / namnuppslagning",
+      "difficulty": 2,
+      "incident": "Klienten når DNS-servern och får svar, men uppslaget för www.exmaple.test returnerar NXDOMAIN trots att servern har en A-post för www.example.test.",
+      "task": "Kontrollera att klientens DNS-fråga faktiskt får svar. Jämför det efterfrågade namnet med serverns A-post. Korrigera endast klientens namn och bekräfta att svaret innehåller den förväntade IPv4-adressen.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/dns-query-name-mismatch.json",
+      "expectations": "tests/fixtures/g3/dns-query-name-mismatch.expected.json",
+      "repairExpectations": "tests/fixtures/g3/dns-query-name-mismatch.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "dns-client-query",
+            "paths": [
+              "/data/queryName"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/dns-query-name-mismatch.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/dns-query-name-mismatch.repaired.json",
+      "hints": [
+        "Börja med att avgöra om klienten får ett DNS-svar.",
+        "NXDOMAIN betyder att servern svarade men inte hittade exakt det efterfrågade namnet.",
+        "Jämför frågans namn tecken för tecken med serverns A-post."
+      ]
+    },
+    {
       "id": "vlan-two-switch",
       "title": "TCP mellan två switchar på VLAN 42",
       "category": "VLAN / TCP",
@@ -511,6 +547,42 @@
         "Kontrollera vilken VLAN-tagg värden skickar ut.",
         "Jämför den med VLAN som länken och mottagaren tillåter.",
         "Ändra bara den felaktiga taggpolicyn och följ TCP-mottagningen."
+      ]
+    },
+    {
+      "id": "vlan-trunk-allowed-list-mismatch",
+      "title": "Trunken tillåter inte VLAN 42",
+      "category": "VLAN / trunk",
+      "difficulty": 2,
+      "incident": "Två datorer i VLAN 42 har fungerande länkar och ligger i samma IPv4-subnet, men TCP-trafik mellan dem når inte fram. Den mottagande switchens ingressräknare visar att ramar släpps.",
+      "task": "Följ VLAN-taggen från sändaren över trunklänken. Jämför VLAN 42 med mottagande switchens tillåtna ingresslista. Lägg till endast VLAN 42 i den listan och verifiera att hela TCP-överföringen kommer fram.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/vlan-trunk-allowed-list-mismatch.json",
+      "expectations": "tests/fixtures/g3/vlan-trunk-allowed-list-mismatch.expected.json",
+      "repairExpectations": "tests/fixtures/g3/vlan-trunk-allowed-list-mismatch.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "vlan-policy-switch-b",
+            "paths": [
+              "/data/inboundFilter/*"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/vlan-trunk-allowed-list-mismatch.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/vlan-trunk-allowed-list-mismatch.repaired.json",
+      "hints": [
+        "Kontrollera först att båda värdarnas länkar är uppe och att deras adresser ligger i samma subnet.",
+        "Jämför VLAN-taggen på trunklänken med mottagande switchens ingresslista.",
+        "Leta efter ökande räknare för släppta ramar på switch B och tillåt VLAN 42 där."
       ]
     },
     {
@@ -721,6 +793,42 @@
         "Jämför områdes-ID på de routrar som ska bli grannar.",
         "Kontrollera grannskapet innan du bedömer route-tabellen.",
         "Bekräfta att route och ICMP återkommer efter korrigeringen."
+      ]
+    },
+    {
+      "id": "ospfv2-network-type-mismatch",
+      "title": "OSPF-länken använder olika nätverkstyper",
+      "category": "Dynamisk routing / OSPFv2",
+      "difficulty": 3,
+      "incident": "Två routrar har en aktiv direktlänk och adresser i samma subnet, men OSPF-grannskapet bildas inte och nätet bakom den andra routern saknas.",
+      "task": "Verifiera först länk och IPv4-subnet. Jämför sedan OSPF-nätverkstypen i båda ändar av routerlänken. Gör typerna konsekventa och kontrollera att grannskap, route och UDP-svar återkommer.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ospfv2-network-type-mismatch.json",
+      "expectations": "tests/fixtures/g3/ospfv2-network-type-mismatch.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ospfv2-network-type-mismatch.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "ospf-router-b-eth0",
+            "paths": [
+              "/data/networkType"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ospfv2-network-type-mismatch.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ospfv2-network-type-mismatch.repaired.json",
+      "hints": [
+        "Börja med att kontrollera att länken är uppe och att routergränssnitten delar subnet.",
+        "Jämför OSPF-nätverkstypen på båda ändar av router-till-router-länken.",
+        "Sätt router B:s kärninterface till point-to-point och kontrollera grannskap och trafik igen."
       ]
     }
   ],
