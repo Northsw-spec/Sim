@@ -203,6 +203,40 @@ class SourceProvenanceTests(unittest.TestCase):
             self.assertEqual(found["ignoredBytecodeCount"], 1)
             self.assertFalse(found["sourceStateVerified"])
 
+    def test_git_hidden_source_changes_are_not_verified(self):
+        for hidden in ("assume-unchanged", "skip-worktree", "ignored-source", "ignored-root-source"):
+            with self.subTest(hidden=hidden), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                (root / "sim").mkdir()
+                source = root / "sim/worker.py"
+                source.write_text("VALUE = 'original'\n", encoding="utf-8")
+
+                def git(*args: str) -> str:
+                    return subprocess.run(
+                        ["git", "-C", str(root), *args], check=True,
+                        capture_output=True, text=True,
+                    ).stdout
+
+                git("init", "-q")
+                git("config", "user.name", "provenance test")
+                git("config", "user.email", "provenance@example.invalid")
+                git("add", "sim/worker.py")
+                git("commit", "-qm", "tracked source")
+                self.assertTrue(source_provenance(root)["sourceStateVerified"])
+                if hidden.startswith("ignored"):
+                    relative = "sim/injected.py" if hidden == "ignored-source" else "injected.py"
+                    (root / ".git/info/exclude").write_text(relative + "\n", encoding="utf-8")
+                    (root / relative).write_text("VALUE = 'injected'\n", encoding="utf-8")
+                else:
+                    git("update-index", "--" + hidden, "sim/worker.py")
+                    source.write_text("VALUE = 'modified'\n", encoding="utf-8")
+                self.assertEqual(git("status", "--porcelain"), "")
+                found = source_provenance(root)
+                self.assertTrue(found["gitWorkingTreeClean"])
+                self.assertFalse(found["sourceStateVerified"])
+                self.assertEqual(found["hiddenIndexEntryCount"], int(not hidden.startswith("ignored")))
+                self.assertEqual(found["ignoredSourceCount"], int(hidden.startswith("ignored")))
+
     def test_source_launch_mode_cannot_load_ignored_pyc_shadow(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
