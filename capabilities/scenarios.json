@@ -1336,6 +1336,238 @@
         "Jämför transitinterfacens länkstatus med routingtabellerna.",
         "Kontrollera den fysiska länken till nästa hopp innan du ändrar statiska rutter."
       ]
+    },
+    {
+      "id": "ipv6-routed-forward-route-missing",
+      "title": "IPv6-klienten saknar framroute",
+      "category": "IPv6-routing / framväg",
+      "difficulty": 2,
+      "incident": "Två IPv6-nät är anslutna via en router. Klient A får inga ekosvar från klient B trots aktiva länkar.",
+      "task": "Slå upp 2001:db8:2::1 i klient A:s IPv6-tabell. Lägg till rutten via routern på vänster länk och verifiera ping.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv6-routed-forward-route-missing.json",
+      "expectations": "tests/fixtures/g3/ipv6-routed-forward-route-missing.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv6-routed-forward-route-missing.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [
+          "route-out"
+        ],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv6-routed-forward-route-missing.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv6-routed-forward-route-missing.repaired.json",
+      "hints": [
+        "Kontrollera först länkar och de lokala /64-adresserna.",
+        "Sök efter en route som omfattar 2001:db8:2::1.",
+        "Nästa hopp finns på det lokala nätet och har adress 2001:db8:1::fe."
+      ]
+    },
+    {
+      "id": "ipv6-routed-return-route-missing",
+      "title": "IPv6-svaret saknar returroute",
+      "category": "IPv6-routing / returväg",
+      "difficulty": 2,
+      "incident": "En IPv6 Echo Request når klient B genom routern, men klient A får inget svar.",
+      "task": "Följ framväg och returväg var för sig. Lägg till klient B:s route till 2001:db8:1::/64 via routern och verifiera svar.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv6-routed-return-route-missing.json",
+      "expectations": "tests/fixtures/g3/ipv6-routed-return-route-missing.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv6-routed-return-route-missing.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [
+          "route-back"
+        ],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv6-routed-return-route-missing.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv6-routed-return-route-missing.repaired.json",
+      "hints": [
+        "Bekräfta att framvägen använder routern.",
+        "Kontrollera klient B:s IPv6-routingtabell.",
+        "Returvägens nästa hopp är 2001:db8:2::fe."
+      ]
+    },
+    {
+      "id": "ipv6-routed-wrong-destination-prefix",
+      "title": "IPv6-framrouten har fel destinationsprefix",
+      "category": "IPv6-routing / prefix",
+      "difficulty": 2,
+      "incident": "Klient A har en statisk IPv6-route via rätt router, men når inte 2001:db8:2::1.",
+      "task": "Jämför destinationens /64 med route-destinationen. Rätta prefixet på framrouten och verifiera ping.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv6-routed-wrong-destination-prefix.json",
+      "expectations": "tests/fixtures/g3/ipv6-routed-wrong-destination-prefix.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv6-routed-wrong-destination-prefix.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "route-out",
+            "paths": [
+              "/data/destination"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv6-routed-wrong-destination-prefix.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv6-routed-wrong-destination-prefix.repaired.json",
+      "hints": [
+        "Kontrollera att nästa hopp finns på den lokala länken.",
+        "Jämför 2001:db8:3::/64 med serverns adress.",
+        "En route till nät 3 matchar inte en adress i nät 2."
+      ]
+    },
+    {
+      "id": "ipv6-routed-wrong-return-prefix",
+      "title": "IPv6-returrouten har fel prefix",
+      "category": "IPv6-routing / prefix",
+      "difficulty": 3,
+      "incident": "IPv6-trafiken når fram men returrouten på klient B gäller ett annat nät.",
+      "task": "Jämför båda IPv6-tabellerna. Rätta bara returprefixet och kontrollera att Echo Reply når klient A.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv6-routed-wrong-return-prefix.json",
+      "expectations": "tests/fixtures/g3/ipv6-routed-wrong-return-prefix.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv6-routed-wrong-return-prefix.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "route-back",
+            "paths": [
+              "/data/destination"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv6-routed-wrong-return-prefix.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv6-routed-wrong-return-prefix.repaired.json",
+      "hints": [
+        "Kontrollera att Echo Request kan nå klient B.",
+        "Läs destinationen på klient B:s statiska route.",
+        "Källan ligger i 2001:db8:1::/64."
+      ]
+    },
+    {
+      "id": "ipv4-host-default-gateway-missing",
+      "title": "Klientens standardgateway saknas",
+      "category": "IPv4 / klientgateway",
+      "difficulty": 2,
+      "incident": "Klient A har en giltig lokal IPv4-adress men når inte servern bakom routrarna.",
+      "task": "Kontrollera klientens routingtabell och lokala gateway. Lägg till standardrouten via den lokala routern och verifiera ping.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-host-default-gateway-missing.json",
+      "expectations": "tests/fixtures/g3/ipv4-host-default-gateway-missing.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-host-default-gateway-missing.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [
+          "host-a-default"
+        ],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-host-default-gateway-missing.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-host-default-gateway-missing.repaired.json",
+      "hints": [
+        "Kontrollera om klienten når sin lokala router.",
+        "Leta efter 0.0.0.0/0 i klientens tabell.",
+        "Den lokala gatewayadressen är 192.168.1.2."
+      ]
+    },
+    {
+      "id": "ipv4-router-default-next-hop-wrong",
+      "title": "Routerns standardroute har fel nästa hopp",
+      "category": "IPv4-routing / standardroute",
+      "difficulty": 2,
+      "incident": "Klienten når kantroutern, men kantrouterns standardroute pekar på en adress som inte svarar på transitlänken.",
+      "task": "Jämför 0.0.0.0/0 med transitgrannens adress. Rätta nästa hopp och verifiera trafik till fjärrnätet.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-router-default-next-hop-wrong.json",
+      "expectations": "tests/fixtures/g3/ipv4-router-default-next-hop-wrong.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-router-default-next-hop-wrong.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "router-a-default",
+            "paths": [
+              "/data/nextHop"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-router-default-next-hop-wrong.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-router-default-next-hop-wrong.repaired.json",
+      "hints": [
+        "Kontrollera att klientens gateway fungerar.",
+        "Läs standardrouten på router A.",
+        "Transitgrannen använder 192.168.60.2."
+      ]
+    },
+    {
+      "id": "ipv4-stale-route-overrides-default",
+      "title": "En gammal route går före standardrouten",
+      "category": "IPv4-routing / längsta prefix",
+      "difficulty": 3,
+      "incident": "Router A har en fungerande standardroute, men trafik till 192.168.2.0/24 går mot en gammal transitadress.",
+      "task": "Slå upp målet och jämför alla matchande rutter. Ta bort den inaktuella mer specifika routen och verifiera ping.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-stale-route-overrides-default.json",
+      "expectations": "tests/fixtures/g3/ipv4-stale-route-overrides-default.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-stale-route-overrides-default.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [
+          "router-a-stale-route"
+        ],
+        "allowedChangedFacts": [],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-stale-route-overrides-default.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-stale-route-overrides-default.repaired.json",
+      "hints": [
+        "Kontrollera vilken route som faktiskt matchar målet bäst.",
+        "En /24 går före en /0 när båda matchar.",
+        "Kontrollera nästa hopp på den specifika routen."
+      ]
     }
   ],
   "statusNote": "Samtliga fyrtioen versionlåsta referensscenarier har definierade assertions. Historiska körresultat dokumenteras separat. REFERENCE_SCENARIO beskriver katalogposten, inte körstatus eller en motorvarning. Native CI-bevis är separat och bundet till exakt källrevision. Aktuellt utfall visas efter en verklig INET-körning.",
@@ -1727,6 +1959,76 @@
         "prerequisiteIds": [
           "ipv4-router-transit-address-mismatch",
           "ipv4-physical-link-interrupted"
+        ]
+      },
+      {
+        "order": 42,
+        "scenarioId": "ipv6-routed-forward-route-missing",
+        "module": "IPv6 och routingtabeller",
+        "objective": "Hitta en saknad IPv6-framroute och kontrollera nästa hopp.",
+        "prerequisiteIds": [
+          "ipv4-router-default-route-missing",
+          "ipv4-router-missing-return-route"
+        ]
+      },
+      {
+        "order": 43,
+        "scenarioId": "ipv6-routed-return-route-missing",
+        "module": "IPv6 och routingtabeller",
+        "objective": "Skilj en saknad IPv6-returroute från en saknad framroute.",
+        "prerequisiteIds": [
+          "ipv6-routed-forward-route-missing",
+          "ipv4-router-missing-return-route"
+        ]
+      },
+      {
+        "order": 44,
+        "scenarioId": "ipv6-routed-wrong-destination-prefix",
+        "module": "IPv6 och routingtabeller",
+        "objective": "Läs IPv6-prefix och lokalisera en route som inte matchar målet.",
+        "prerequisiteIds": [
+          "ipv6-routed-forward-route-missing",
+          "ipv4-router-wrong-destination-network"
+        ]
+      },
+      {
+        "order": 45,
+        "scenarioId": "ipv6-routed-wrong-return-prefix",
+        "module": "IPv6 och routingtabeller",
+        "objective": "Identifiera ett felaktigt IPv6-returprefix med hjälp av trafikens riktning.",
+        "prerequisiteIds": [
+          "ipv6-routed-return-route-missing",
+          "ipv6-routed-wrong-destination-prefix"
+        ]
+      },
+      {
+        "order": 46,
+        "scenarioId": "ipv4-host-default-gateway-missing",
+        "module": "Routingtabeller och returvägar",
+        "objective": "Återställ klientens saknade standardgateway i en routad topologi.",
+        "prerequisiteIds": [
+          "ipv4-wrong-default-gateway",
+          "ipv4-router-default-route-missing"
+        ]
+      },
+      {
+        "order": 47,
+        "scenarioId": "ipv4-router-default-next-hop-wrong",
+        "module": "Routingtabeller och returvägar",
+        "objective": "Felsök ett felaktigt nästa hopp i routerns standardroute.",
+        "prerequisiteIds": [
+          "ipv4-router-default-route-missing",
+          "ipv4-wrong-next-hop"
+        ]
+      },
+      {
+        "order": 48,
+        "scenarioId": "ipv4-stale-route-overrides-default",
+        "module": "Routingtabeller och returvägar",
+        "objective": "Förklara varför en gammal specifik route kan skugga en fungerande standardroute.",
+        "prerequisiteIds": [
+          "ipv4-static-routing-loop",
+          "ipv4-router-default-next-hop-wrong"
         ]
       }
     ]

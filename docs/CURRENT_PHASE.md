@@ -4,6 +4,18 @@
 **Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**  
 **P3:** `NOT_STARTED`
 
+## Verifierad main-checkpoint efter PR #32
+
+På `main@5225beebc37702bc50e3a1c597374ac3a93ad575` passerade
+[Static CI](https://github.com/Northsw-spec/Sim/actions/runs/51190676104),
+[Linuxpaketering och attestering](https://github.com/Northsw-spec/Sim/actions/runs/51190676359)
+och [pinned native OMNeT++/INET](https://github.com/Northsw-spec/Sim/actions/runs/51190676119).
+Linux-arkivens OIDC/Sigstore-attestering passerade. Native verifierade
+41/41 scenarier och 36/36 rättningar med oberoende evidensreplay.
+[Originalbevis](https://github.com/Northsw-spec/Sim/actions/runs/51190676119/artifacts/17602608702).
+PR #32:s produktträd och merge-commitens träd är identiska. P1 förblir
+IN_PROGRESS och P3 NOT_STARTED.
+
 ## Verifierad main-checkpoint efter PR #31
 
 På `main@850f3febbeb70c43fbb22c4bdd3b0e94c2531e61` passerade
@@ -20,10 +32,8 @@ IN_PROGRESS och P3 NOT_STARTED.
 Sim-PR:er när tillämpliga krav och kontroller är uppfyllda. Branchskydd,
 review och exakta HEAD-grindar ska följas. Inga skyddsregler kringgås.
 
-**Nästa avgränsade uppgift.** Utöka studentkatalogen med vanliga fel i
-routingtabeller, transitadresser och fysiska switch- och routerlänkar.
-Behåll tre valfria ledtrådar och verifiera både fel och rättning genom
-produktens native-körningar.
+**Genomfört i PR #32.** Studentkatalogen utökades med fel i routingtabeller,
+transitadresser och fysiska switch- och routerlänkar.
 
 ## Verifierad main-checkpoint efter PR #30
 

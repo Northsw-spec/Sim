@@ -31,7 +31,7 @@ def check(case: str, candidate):
 class RepairConstraintsTests(unittest.TestCase):
     def test_all_repairable_catalogue_cases_use_exact_v3_allowlists(self):
         repairable = [case for case in CATALOG.values() if case.get("repairDocument")]
-        self.assertEqual(len(repairable), 36)
+        self.assertEqual(len(repairable), 43)
         for case in repairable:
             with self.subTest(case=case["id"]):
                 candidate = repaired(case["id"])
@@ -55,6 +55,20 @@ class RepairConstraintsTests(unittest.TestCase):
             "ipv4-router-missing-return-route": ["add-fact:router-b-left-net"],
             "ipv4-router-default-route-missing": ["add-fact:router-a-default"],
             "ipv4-static-routing-loop": ["remove-fact:router-b-loop-host-route"],
+        }
+        for case, changes in expected.items():
+            with self.subTest(case=case):
+                self.assertEqual(check(case, repaired(case))["changed"], changes)
+
+    def test_ipv6_and_default_route_repairs_are_limited_to_the_fault(self):
+        expected = {
+            "ipv6-routed-forward-route-missing": ["add-fact:route-out"],
+            "ipv6-routed-return-route-missing": ["add-fact:route-back"],
+            "ipv6-routed-wrong-destination-prefix": ["update-fact:route-out:/data/destination"],
+            "ipv6-routed-wrong-return-prefix": ["update-fact:route-back:/data/destination"],
+            "ipv4-host-default-gateway-missing": ["add-fact:host-a-default"],
+            "ipv4-router-default-next-hop-wrong": ["update-fact:router-a-default:/data/nextHop"],
+            "ipv4-stale-route-overrides-default": ["remove-fact:router-a-stale-route"],
         }
         for case, changes in expected.items():
             with self.subTest(case=case):
