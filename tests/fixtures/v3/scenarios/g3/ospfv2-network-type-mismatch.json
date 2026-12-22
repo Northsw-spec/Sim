@@ -365,7 +365,8 @@
       "data": {
         "areaId": "0.0.0.0",
         "networkType": "broadcast",
-        "cost": 2
+        "cost": 2,
+        "priority": 1
       },
       "references": []
     },

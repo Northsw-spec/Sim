@@ -814,7 +814,8 @@
           {
             "id": "ospf-router-b-eth0",
             "paths": [
-              "/data/networkType"
+              "/data/networkType",
+              "/data/priority"
             ]
           }
         ],
@@ -837,7 +838,7 @@
     "schemaVersion": 1,
     "id": "network-foundations",
     "title": "Lärstig för nätverksgrunder",
-    "description": "Rekommenderad ordning genom katalogens tjugoen nuvarande scenarier. Förkunskaper är vägledning, inte spärrar. Sim sparar inte elevens progression.",
+    "description": "Rekommenderad ordning genom katalogens tjugosex nuvarande scenarier. Förkunskaper är vägledning, inte spärrar. Sim sparar inte elevens progression.",
     "lessons": [
       {
         "order": 1,
@@ -964,7 +965,17 @@
         ]
       },
       {
-        "order": 15,
+        "scenarioId": "dns-query-name-mismatch",
+        "module": "DNS och namnuppslagning",
+        "objective": "Skilj klientens felstavade DNS-fråga från fel i serverns A-post, nätverk eller timeout. Bekräfta NXDOMAIN och rätta queryName.",
+        "prerequisiteIds": [
+          "dns-record-mismatch",
+          "dns-wrong-a-record"
+        ],
+        "order": 15
+      },
+      {
+        "order": 16,
         "scenarioId": "vlan-two-switch",
         "module": "VLAN och trunkar",
         "objective": "Verifiera VLAN-medlemskap över två switchar och knyt mottagen TCP-data till den konfigurerade länken.",
@@ -973,7 +984,7 @@
         ]
       },
       {
-        "order": 16,
+        "order": 17,
         "scenarioId": "vlan-two-switch-bad-tag",
         "module": "VLAN och trunkar",
         "objective": "Lokalisera VLAN-filtreringen som stoppar trafiken och pröva den avgränsade policyändringen.",
@@ -982,7 +993,17 @@
         ]
       },
       {
-        "order": 17,
+        "scenarioId": "vlan-trunk-allowed-list-mismatch",
+        "module": "VLAN och trunklänkar",
+        "objective": "Följ VLAN-taggen över trunklänken och jämför den med mottagande switchens tillåtna ingresslista och droppräknare.",
+        "prerequisiteIds": [
+          "vlan-two-switch",
+          "vlan-two-switch-bad-tag"
+        ],
+        "order": 18
+      },
+      {
+        "order": 19,
         "scenarioId": "nat-missing-static-map",
         "module": "Edge-routing och NAT",
         "objective": "Skilj routing från en saknad statisk UDP-adressmappning genom att följa samma flöde på båda sidor om routern.",
@@ -999,10 +1020,10 @@
           "missing-route",
           "nat-missing-static-map"
         ],
-        "order": 18
+        "order": 20
       },
       {
-        "order": 19,
+        "order": 21,
         "scenarioId": "rstp-ring",
         "module": "Redundans och RSTP",
         "objective": "Läs RSTP-porttillstånd och kontrollera att den aktiva grafen bildar ett sammanhängande träd.",
@@ -1011,7 +1032,7 @@
         ]
       },
       {
-        "order": 20,
+        "order": 22,
         "scenarioId": "rstp-disabled-loop-control",
         "module": "Redundans och RSTP",
         "objective": "Bedöm vad som kan och inte kan härledas när STP-observationer saknas i en fysisk ring.",
@@ -1020,7 +1041,7 @@
         ]
       },
       {
-        "order": 21,
+        "order": 23,
         "scenarioId": "rstp-mixed-interface",
         "module": "Redundans och RSTP",
         "objective": "Undersök en ring där STP-stöd varierar mellan interface och undvik att generalisera från ofullständig styrplansdata.",
@@ -1029,7 +1050,7 @@
         ]
       },
       {
-        "order": 22,
+        "order": 24,
         "scenarioId": "ospfv2-path",
         "module": "Dynamisk IPv4-routing",
         "objective": "Verifiera utbyte av rutter och vidarebefordran med OSPFv2 utan statisk route-injektion.",
@@ -1039,13 +1060,23 @@
         ]
       },
       {
-        "order": 23,
+        "order": 25,
         "scenarioId": "ospfv2-area-mismatch",
         "module": "Dynamisk IPv4-routing",
         "objective": "Diagnostisera en OSPF-områdeskonflikt och jämför det brutna utfallet med den fungerande referensen.",
         "prerequisiteIds": [
           "ospfv2-path"
         ]
+      },
+      {
+        "scenarioId": "ospfv2-network-type-mismatch",
+        "module": "OSPFv2-grannskap",
+        "objective": "Jämför OSPF-nätverkstyper på båda ändar av en fungerande routerlänk och verifiera grannskap, route och applikationstrafik efter rättning.",
+        "prerequisiteIds": [
+          "ospfv2-path",
+          "ospfv2-area-mismatch"
+        ],
+        "order": 26
       }
     ]
   }

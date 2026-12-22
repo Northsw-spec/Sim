@@ -187,7 +187,7 @@ class RepairConstraintsTests(unittest.TestCase):
         unauthorized = copy.deepcopy(candidate)
         next(fact for fact in unauthorized["facts"] if fact["id"] == "dns-server-record")[
             "data"]["recordAddress"] = "203.0.113.77"
-        with self.assertRaisesRegex(DocumentError, "REPAIR_UNRELATED_CHANGE"):
+        with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
             check("dns-query-name-mismatch", unauthorized)
 
     def test_vlan_trunk_repair_changes_only_the_ingress_allowlist(self):
