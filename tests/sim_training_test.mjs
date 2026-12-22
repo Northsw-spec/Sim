@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 
-import {canAssessRepair, hasValidLearningPath, hasV3RepairPolicy, scenarioLearningSummary, scenarioStatusLabel} from "../webapp/legacy/sim-training.js";
+import {canAssessRepair, hasValidLearningPath, hasV3RepairPolicy, scenarioHints, scenarioLearningSummary, scenarioStatusLabel} from "../webapp/legacy/sim-training.js";
 
 assert.equal(scenarioStatusLabel("REFERENCE_SCENARIO"),
   "Referensscenario · kör för aktuellt utfall");
@@ -12,6 +12,11 @@ const catalogue = JSON.parse(readFileSync(new URL("../capabilities/scenarios.jso
 const learningPath = catalogue.learningPath;
 assert.ok(catalogue.scenarios.every(item => item.status === "REFERENCE_SCENARIO"));
 assert.ok(!JSON.stringify(catalogue.scenarios).includes("ENGINE_REVALIDATION_REQUIRED"));
+assert.ok(catalogue.scenarios.every(item => scenarioHints(item).length === 3));
+assert.deepEqual(scenarioHints({hints: ["Kontrollera länken.", "Jämför adresser."]}),
+  ["Kontrollera länken.", "Jämför adresser."]);
+assert.deepEqual(scenarioHints({}), []);
+assert.deepEqual(scenarioHints({hints: ["säker text", 7]}), []);
 assert.equal(hasValidLearningPath(learningPath, catalogue.scenarios), true);
 assert.equal(learningPath.lessons.length, catalogue.scenarios.length);
 assert.deepEqual(learningPath.lessons.map(lesson => lesson.order),
@@ -21,7 +26,7 @@ const firstLesson = scenarioLearningSummary(learningPath,
 assert.deepEqual(firstLesson, {
   title: "Lärstig för nätverksgrunder",
   order: 1,
-  total: 21,
+  total: 23,
   module: "Ethernet och lokal IPv4",
   objective: "Följ ARP-upplösning och ICMP Echo på samma Ethernet-länk och avgör om en gateway behövs.",
   prerequisites: [],
@@ -48,6 +53,8 @@ const expected = new Set([
   "ipv4-wrong-next-hop",
   "ipv4-wrong-default-gateway",
   "dns-record-mismatch",
+  "ipv4-missing-return-route",
+  "dns-wrong-a-record",
   "nat-missing-static-map",
   "ipv4-wrong-subnet-address",
   "ipv4-wrong-prefix-length",
@@ -72,4 +79,4 @@ assert.equal(canAssessRepair(unsupported, {id: unsupported.id}, true, false), fa
 const missingOracle = {...repairable[0], repairExpectations: null};
 assert.equal(hasV3RepairPolicy(missingOracle), false);
 assert.equal(canAssessRepair(missingOracle, {id: missingOracle.id}, true, false), false);
-console.log("PASS twenty-one-step training path and sixteen catalogue v3 repair gates");
+console.log("PASS twenty-three-step training path and eighteen catalogue v3 repair gates");

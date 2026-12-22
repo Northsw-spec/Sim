@@ -11,7 +11,12 @@
       "status": "REFERENCE_SCENARIO",
       "document": "tests/fixtures/v3/scenarios/g2/direct-hosts.json",
       "expectations": "tests/fixtures/g2/direct-hosts.expected.json",
-      "repairExpectations": "tests/fixtures/g2/direct-hosts.expected.json"
+      "repairExpectations": "tests/fixtures/g2/direct-hosts.expected.json",
+      "hints": [
+        "Kontrollera först att båda värdarna har en aktiv Ethernet-länk.",
+        "Jämför adresserna och prefixen för att avgöra om målet är lokalt.",
+        "Följ ARP-upplösningen och jämför den med ICMP Echo-svaren."
+      ]
     },
     {
       "id": "switched-hosts",
@@ -23,7 +28,12 @@
       "status": "REFERENCE_SCENARIO",
       "document": "tests/fixtures/v3/scenarios/g2/switched-hosts.json",
       "expectations": "tests/fixtures/g2/switched-hosts.expected.json",
-      "repairExpectations": "tests/fixtures/g2/switched-hosts.expected.json"
+      "repairExpectations": "tests/fixtures/g2/switched-hosts.expected.json",
+      "hints": [
+        "Följ varje värds kabel till switchen.",
+        "Kontrollera att adresser och prefix placerar värdarna i samma nät.",
+        "Bekräfta att switchad ICMP-trafik faktiskt får svar."
+      ]
     },
     {
       "id": "ipv4-physical-link-interrupted",
@@ -49,7 +59,12 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-physical-link-interrupted.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-physical-link-interrupted.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-physical-link-interrupted.repaired.json",
+      "hints": [
+        "Jämför länkstatus med adresser och subnet innan du felsöker routing.",
+        "Jämför pingräknare före och efter länkhändelsen.",
+        "Återställ länken och kontrollera att svaren kommer tillbaka."
+      ]
     },
     {
       "id": "wireless-client-wrong-channel",
@@ -80,7 +95,12 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/wireless-client-wrong-channel.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/wireless-client-wrong-channel.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/wireless-client-wrong-channel.repaired.json",
+      "hints": [
+        "Jämför klientens och accesspunktens SSID, band och kanal.",
+        "Om SSID och band stämmer, följ kanal och WLAN-associationsräknare.",
+        "Ändra bara klientens kanal och kontrollera associationen igen."
+      ]
     },
     {
       "id": "ipv4-wrong-subnet-address",
@@ -111,7 +131,12 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-subnet-address.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-subnet-address.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-subnet-address.repaired.json",
+      "hints": [
+        "Kontrollera länkstatus och IPv4-inställningar var för sig.",
+        "Räkna ut vilket subnet klientadressen tillhör och jämför med nätplanen.",
+        "Följ klientens on-link-beslut och ARP innan du ändrar adressen."
+      ]
     },
     {
       "id": "ipv4-wrong-prefix-length",
@@ -148,7 +173,12 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-prefix-length.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-prefix-length.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-prefix-length.repaired.json",
+      "hints": [
+        "Beräkna nätverksadressen för varje värd med dess prefixlängd.",
+        "Med /25 hamnar 10.0.0.1 och 10.0.0.200 i olika nät.",
+        "Jämför båda prefixen med nätplanen /24 och följ ARP och routeval."
+      ]
     },
     {
       "id": "missing-route",
@@ -175,7 +205,43 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g2/missing-route.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g2/missing-route.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g2/missing-route.repaired.json",
+      "hints": [
+        "Avgör först om målet ligger i klientens lokala subnet.",
+        "Kontrollera om det finns en väg till målet i routeinformationen.",
+        "Jämför routefelet med ARP och ICMP innan du drar slutsatser."
+      ]
+    },
+    {
+      "id": "ipv4-missing-return-route",
+      "title": "Paketet går fram men returvägen saknas",
+      "category": "IPv4-routing / returväg",
+      "difficulty": 2,
+      "incident": "Klientens ICMP Echo når fjärrvärden, men klienten får inget Echo Reply. Länken är uppe och klienten har en väg till målet.",
+      "task": "Jämför framväg och returväg i båda värdarnas routetabeller. Bekräfta om Echo Request når fram och lokalisera var Echo Reply saknar route. Lägg endast till den saknade returvägen och verifiera svarstrafik.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-missing-return-route.json",
+      "expectations": "tests/fixtures/g3/ipv4-missing-return-route.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-missing-return-route.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [
+          "route-destination-source"
+        ],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-missing-return-route.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-missing-return-route.repaired.json",
+      "hints": [
+        "Kontrollera om Echo Request lämnar klienten och når målvärden.",
+        "Jämför målvärdens route tillbaka till klientens adress.",
+        "Echo Reply behöver en egen returväg; lokalisera felräknaren på målvärden."
+      ]
     },
     {
       "id": "ipv4-wrong-next-hop",
@@ -206,7 +272,12 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-next-hop.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-next-hop.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-next-hop.repaired.json",
+      "hints": [
+        "Kontrollera att route-prefixet omfattar måladressen.",
+        "Jämför nästa hopp med routerns lokala grannar och utgående interface.",
+        "Destinationen kan vara rätt även när nästa hopp är fel."
+      ]
     },
     {
       "id": "ipv4-wrong-default-gateway",
@@ -237,7 +308,12 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-default-gateway.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-default-gateway.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-default-gateway.repaired.json",
+      "hints": [
+        "Standardrutten används för mål utanför klientens subnet.",
+        "Kontrollera att gateway-adressen ligger lokalt och kan nås via ARP.",
+        "Kontrollera även routrarnas väg framåt och returväg."
+      ]
     },
     {
       "id": "dhcpv4-late-server",
@@ -268,7 +344,12 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv4-late-server.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv4-late-server.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv4-late-server.repaired.json",
+      "hints": [
+        "Skilj länkproblem från att klienten saknar lease.",
+        "Jämför DHCP Discover, Offer och serverns starttid.",
+        "Kontrollera om ett giltigt svar kommer efter klientens väntetid."
+      ]
     },
     {
       "id": "dhcpv4-scope-exhausted",
@@ -299,7 +380,12 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv4-scope-exhausted.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv4-scope-exhausted.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv4-scope-exhausted.repaired.json",
+      "hints": [
+        "Bekräfta att DHCP-servern svarar innan du bedömer poolen.",
+        "Jämför poolens gränser med de adresser som redan är använda.",
+        "Ändra poolstorleken och kontrollera att nästa klient får lease."
+      ]
     },
     {
       "id": "dns-record-mismatch",
@@ -330,7 +416,48 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/dns-record-mismatch.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/dns-record-mismatch.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/dns-record-mismatch.repaired.json",
+      "hints": [
+        "Kontrollera att klienten når DNS-servern och får ett svar.",
+        "NXDOMAIN betyder att servern svarade men saknar det efterfrågade namnet.",
+        "Jämför frågans namn med serverns A-post."
+      ]
+    },
+    {
+      "id": "dns-wrong-a-record",
+      "title": "DNS svarar med fel IPv4-adress",
+      "category": "DNS / IPv4-tjänster",
+      "difficulty": 2,
+      "incident": "DNS-servern svarar på www.example.test, men A-svaret innehåller en adress som inte stämmer med tjänstens dokumenterade adress.",
+      "task": "Jämför frågenamn, svarskod och de fyra A-adressoktetten med den dokumenterade mål-IP:n. Skilj ett giltigt DNS-svar med fel adress från NXDOMAIN och uteblivet svar. Ändra endast serverns felaktiga A-post och verifiera rätt adress i ett nytt svar.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/dns-wrong-a-record.json",
+      "expectations": "tests/fixtures/g3/dns-wrong-a-record.expected.json",
+      "repairExpectations": "tests/fixtures/g3/dns-wrong-a-record.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "dns-server-record",
+            "paths": [
+              "/data/recordAddress"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/dns-wrong-a-record.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/dns-wrong-a-record.repaired.json",
+      "hints": [
+        "Ett DNS-svar kan lyckas och ändå innehålla fel adress.",
+        "Jämför svarkod och samtliga A-adressoktetter med tjänstens nätplan.",
+        "Kontrollera serverns A-post och lämna frågenamn och nätverk oförändrade."
+      ]
     },
     {
       "id": "vlan-two-switch",
@@ -342,7 +469,12 @@
       "status": "REFERENCE_SCENARIO",
       "document": "tests/fixtures/v3/scenarios/g3/vlan-two-switch.json",
       "expectations": "tests/fixtures/g3/vlan-two-switch.expected.json",
-      "repairExpectations": "tests/fixtures/g3/vlan-two-switch.expected.json"
+      "repairExpectations": "tests/fixtures/g3/vlan-two-switch.expected.json",
+      "hints": [
+        "Identifiera källans och målets VLAN först.",
+        "Följ länken mellan switcharna och kontrollera VLAN-medlemskap.",
+        "Jämför TCP-mottagning med den VLAN-tagg som faktiskt skickas."
+      ]
     },
     {
       "id": "vlan-two-switch-bad-tag",
@@ -374,7 +506,12 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/vlan-two-switch-bad-tag.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/vlan-two-switch-bad-tag.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/vlan-two-switch-bad-tag.repaired.json",
+      "hints": [
+        "Kontrollera vilken VLAN-tagg värden skickar ut.",
+        "Jämför den med VLAN som länken och mottagaren tillåter.",
+        "Ändra bara den felaktiga taggpolicyn och följ TCP-mottagningen."
+      ]
     },
     {
       "id": "nat-missing-static-map",
@@ -400,7 +537,12 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/nat-missing-static-map.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/nat-missing-static-map.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/nat-missing-static-map.repaired.json",
+      "hints": [
+        "Jämför samma UDP-flöde på insidan och utsidan av routern.",
+        "Kontrollera om adressen översätts och om en NAT-träff registreras.",
+        "Routing och NAT-mappning är separata kontroller."
+      ]
     },
     {
       "id": "ipv4-egress-acl-block",
@@ -426,7 +568,12 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-egress-acl-block.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-egress-acl-block.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-egress-acl-block.repaired.json",
+      "hints": [
+        "Notera trafikens riktning, protokoll och destinationsport.",
+        "Jämför ACL-discard med klientens och serverns räknare.",
+        "Regeln måste tillåta det flöde som uppgiften beskriver."
+      ]
     },
     {
       "id": "rstp-ring",
@@ -438,7 +585,12 @@
       "status": "REFERENCE_SCENARIO",
       "document": "tests/fixtures/v3/scenarios/g3/rstp-ring.json",
       "expectations": "tests/fixtures/g3/rstp-ring.expected.json",
-      "repairExpectations": "tests/fixtures/g3/rstp-ring.expected.json"
+      "repairExpectations": "tests/fixtures/g3/rstp-ring.expected.json",
+      "hints": [
+        "Rita upp switcharna och de fysiska länkarna.",
+        "Kontrollera vilka portar som vidarebefordrar och vilka som blockeras.",
+        "RSTP ska hålla den aktiva vägen sammanhängande utan en lager-2-loop."
+      ]
     },
     {
       "id": "rstp-disabled-loop-control",
@@ -466,7 +618,12 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/rstp-disabled-loop-control.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/rstp-disabled-loop-control.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/rstp-disabled-loop-control.repaired.json",
+      "hints": [
+        "Börja med att avgöra om nödvändig STP-data finns.",
+        "Skilj observerbar konfiguration från ett bevisat porttillstånd.",
+        "Utan STP-observation går det inte att bekräfta loopskydd."
+      ]
     },
     {
       "id": "rstp-mixed-interface",
@@ -497,7 +654,12 @@
           "host-edge"
         ],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/rstp-mixed-interface.repaired.json"
-      }
+      },
+      "hints": [
+        "Kontrollera STP-status per interface, inte bara per switch.",
+        "Jämför portarna där skyddet är aktiverat med länkarna i ringen.",
+        "Var försiktig med slutsatser när kontrollplansdata saknas."
+      ]
     },
     {
       "id": "ospfv2-path",
@@ -509,7 +671,12 @@
       "status": "REFERENCE_SCENARIO",
       "document": "tests/fixtures/v3/scenarios/g3/ospfv2-path.json",
       "expectations": "tests/fixtures/g3/ospfv2-path.expected.json",
-      "repairExpectations": "tests/fixtures/g3/ospfv2-path.expected.json"
+      "repairExpectations": "tests/fixtures/g3/ospfv2-path.expected.json",
+      "hints": [
+        "Kontrollera OSPF-grannar innan du granskar applikationstrafik.",
+        "Jämför annonserade rutter med installerade routes.",
+        "Verifiera både framväg och returväg med faktisk ICMP-trafik."
+      ]
     },
     {
       "id": "ospfv2-area-mismatch",
@@ -549,10 +716,15 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/ospfv2-area-mismatch.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/ospfv2-area-mismatch.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ospfv2-area-mismatch.repaired.json",
+      "hints": [
+        "Jämför områdes-ID på de routrar som ska bli grannar.",
+        "Kontrollera grannskapet innan du bedömer route-tabellen.",
+        "Bekräfta att route och ICMP återkommer efter korrigeringen."
+      ]
     }
   ],
-  "statusNote": "Samtliga tjugoen versionlåsta referensscenarier har definierade assertions. Historiska körresultat dokumenteras separat. REFERENCE_SCENARIO beskriver katalogposten, inte körstatus eller en motorvarning. Native CI-bevis är separat och bundet till exakt källrevision. Aktuellt utfall visas efter en verklig INET-körning.",
+  "statusNote": "Samtliga tjugotre versionlåsta referensscenarier har definierade assertions. Historiska körresultat dokumenteras separat. REFERENCE_SCENARIO beskriver katalogposten, inte körstatus eller en motorvarning. Native CI-bevis är separat och bundet till exakt källrevision. Aktuellt utfall visas efter en verklig INET-körning.",
   "learningPath": {
     "schemaVersion": 1,
     "id": "network-foundations",
@@ -622,6 +794,15 @@
       },
       {
         "order": 8,
+        "scenarioId": "ipv4-missing-return-route",
+        "module": "IPv4-routing / returväg",
+        "objective": "Bekräfta att trafik når fram och hitta den saknade vägen för Echo Reply tillbaka till källan.",
+        "prerequisiteIds": [
+          "missing-route"
+        ]
+      },
+      {
+        "order": 9,
         "scenarioId": "ipv4-wrong-next-hop",
         "module": "IPv4-routing",
         "objective": "Validera destination, nästa hopp och utgående interface och kontrollera både fram- och returväg.",
@@ -630,7 +811,7 @@
         ]
       },
       {
-        "order": 9,
+        "order": 10,
         "scenarioId": "ipv4-wrong-default-gateway",
         "module": "IPv4-routing",
         "objective": "Skilj klientens standardgateway från routrarnas fjärrnäts- och returvägar. Jämför standardrutt, lokalt next-hop och ARP innan du ändrar gatewayen.",
@@ -639,7 +820,7 @@
         ]
       },
       {
-        "order": 10,
+        "order": 11,
         "scenarioId": "dhcpv4-late-server",
         "module": "DHCPv4 och IPv4-tjänster",
         "objective": "Koppla uteblivet ICMP-svar till verifierad DHCPv4-lease och jämför klientens lease med serverns startfönster.",
@@ -648,7 +829,7 @@
         ]
       },
       {
-        "order": 11,
+        "order": 12,
         "scenarioId": "dhcpv4-scope-exhausted",
         "module": "DHCPv4 och IPv4-tjänster",
         "objective": "Skilj uttömd DHCP-adresspool från server- eller länkbortfall genom att jämföra klienternas lease-status med poolens gränser och verifiera efter utökning.",
@@ -657,7 +838,7 @@
         ]
       },
       {
-        "order": 12,
+        "order": 13,
         "scenarioId": "dns-record-mismatch",
         "module": "DNS och namnuppslagning",
         "objective": "Skilj ett DNS-svar med NXDOMAIN från IP-fel och timeout genom att läsa frågenamn, svarskod och A-post.",
@@ -666,7 +847,16 @@
         ]
       },
       {
-        "order": 13,
+        "order": 14,
+        "scenarioId": "dns-wrong-a-record",
+        "module": "DNS och namnuppslagning",
+        "objective": "Skilj ett giltigt DNS-svar med fel A-adress från NXDOMAIN och kontrollera det mot nätplanen.",
+        "prerequisiteIds": [
+          "dns-record-mismatch"
+        ]
+      },
+      {
+        "order": 15,
         "scenarioId": "vlan-two-switch",
         "module": "VLAN och trunkar",
         "objective": "Verifiera VLAN-medlemskap över två switchar och knyt mottagen TCP-data till den konfigurerade länken.",
@@ -675,7 +865,7 @@
         ]
       },
       {
-        "order": 14,
+        "order": 16,
         "scenarioId": "vlan-two-switch-bad-tag",
         "module": "VLAN och trunkar",
         "objective": "Lokalisera VLAN-filtreringen som stoppar trafiken och pröva den avgränsade policyändringen.",
@@ -684,7 +874,7 @@
         ]
       },
       {
-        "order": 15,
+        "order": 17,
         "scenarioId": "nat-missing-static-map",
         "module": "Edge-routing och NAT",
         "objective": "Skilj routing från en saknad statisk UDP-adressmappning genom att följa samma flöde på båda sidor om routern.",
@@ -701,10 +891,10 @@
           "missing-route",
           "nat-missing-static-map"
         ],
-        "order": 16
+        "order": 18
       },
       {
-        "order": 17,
+        "order": 19,
         "scenarioId": "rstp-ring",
         "module": "Redundans och RSTP",
         "objective": "Läs RSTP-porttillstånd och kontrollera att den aktiva grafen bildar ett sammanhängande träd.",
@@ -713,7 +903,7 @@
         ]
       },
       {
-        "order": 18,
+        "order": 20,
         "scenarioId": "rstp-disabled-loop-control",
         "module": "Redundans och RSTP",
         "objective": "Bedöm vad som kan och inte kan härledas när STP-observationer saknas i en fysisk ring.",
@@ -722,7 +912,7 @@
         ]
       },
       {
-        "order": 19,
+        "order": 21,
         "scenarioId": "rstp-mixed-interface",
         "module": "Redundans och RSTP",
         "objective": "Undersök en ring där STP-stöd varierar mellan interface och undvik att generalisera från ofullständig styrplansdata.",
@@ -731,7 +921,7 @@
         ]
       },
       {
-        "order": 20,
+        "order": 22,
         "scenarioId": "ospfv2-path",
         "module": "Dynamisk IPv4-routing",
         "objective": "Verifiera utbyte av rutter och vidarebefordran med OSPFv2 utan statisk route-injektion.",
@@ -741,7 +931,7 @@
         ]
       },
       {
-        "order": 21,
+        "order": 23,
         "scenarioId": "ospfv2-area-mismatch",
         "module": "Dynamisk IPv4-routing",
         "objective": "Diagnostisera en OSPF-områdeskonflikt och jämför det brutna utfallet med den fungerande referensen.",

@@ -995,11 +995,14 @@ class HttpApiTests(unittest.TestCase):
     def test_scenario_catalog_never_claims_unexecuted_current_commit_verification(self):
         status, catalog = self.call("GET", "/api/scenarios")
         self.assertEqual(status, 200)
-        self.assertEqual(len(catalog["items"]), 21)
+        self.assertEqual(len(catalog["items"]), 23)
         self.assertEqual({item["status"] for item in catalog["items"]}, {"REFERENCE_SCENARIO"})
         self.assertIn("historiska", catalog["statusNote"].lower())
         self.assertEqual(catalog["learningPath"]["schemaVersion"], 1)
-        self.assertEqual(len(catalog["learningPath"]["lessons"]), 21)
+        self.assertEqual(len(catalog["learningPath"]["lessons"]), 23)
+        by_id = {item["id"]: item for item in catalog["items"]}
+        self.assertEqual(len(by_id["dns-wrong-a-record"]["hints"]), 3)
+        self.assertEqual(len(by_id["ipv4-missing-return-route"]["hints"]), 3)
 
 
     def test_custom_rubric_with_nonexistent_module_refuses_before_enqueue(self):

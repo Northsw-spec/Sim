@@ -31,7 +31,7 @@ def check(case: str, candidate):
 class RepairConstraintsTests(unittest.TestCase):
     def test_all_repairable_catalogue_cases_use_exact_v3_allowlists(self):
         repairable = [case for case in CATALOG.values() if case.get("repairDocument")]
-        self.assertEqual(len(repairable), 16)
+        self.assertEqual(len(repairable), 18)
         for case in repairable:
             with self.subTest(case=case["id"]):
                 candidate = repaired(case["id"])
@@ -145,6 +145,37 @@ class RepairConstraintsTests(unittest.TestCase):
             "data"]["recordAddress"] = "203.0.113.9"
         with self.assertRaisesRegex(DocumentError, "REPAIR_UNRELATED_CHANGE"):
             check("dns-record-mismatch", unauthorized)
+
+    def test_missing_return_route_repair_adds_only_the_return_route(self):
+        candidate = repaired("ipv4-missing-return-route")
+        report = check("ipv4-missing-return-route", candidate)
+        self.assertEqual(report["changed"], [
+            "add-fact:route-destination-source",
+        ])
+        before_routes = {fact["id"] for fact in baseline("ipv4-missing-return-route")["facts"]
+                         if fact["kind"] == "network.ipv4.static-route"}
+        after_routes = {fact["id"] for fact in candidate["facts"]
+                        if fact["kind"] == "network.ipv4.static-route"}
+        self.assertEqual(before_routes, {"route-source-destination"})
+        self.assertEqual(after_routes, {"route-source-destination", "route-destination-source"})
+
+    def test_dns_wrong_a_record_repair_changes_only_the_server_address(self):
+        candidate = repaired("dns-wrong-a-record")
+        report = check("dns-wrong-a-record", candidate)
+        self.assertEqual(report["changed"], [
+            "update-fact:dns-server-record:/data/recordAddress",
+        ])
+        before = next(fact for fact in baseline("dns-wrong-a-record")["facts"]
+                      if fact["id"] == "dns-server-record")
+        after = next(fact for fact in candidate["facts"]
+                     if fact["id"] == "dns-server-record")
+        self.assertEqual(before["data"]["recordAddress"], "203.0.113.77")
+        self.assertEqual(after["data"]["recordAddress"], "198.51.100.27")
+        unauthorized = copy.deepcopy(candidate)
+        next(fact for fact in unauthorized["facts"]
+             if fact["id"] == "dns-server-record")["data"]["recordTtl"] = 60
+        with self.assertRaisesRegex(DocumentError, "REPAIR_UNRELATED_CHANGE"):
+            check("dns-wrong-a-record", unauthorized)
 
     def test_nat_repair_adds_only_one_static_udp_translation_fact(self):
         candidate = repaired("nat-missing-static-map")

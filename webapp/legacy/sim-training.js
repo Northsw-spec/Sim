@@ -17,6 +17,12 @@ export function scenarioStatusLabel(status){
     return "Referensscenario · kör för aktuellt utfall";
   return "Okänd katalogstatus";
 }
+export function scenarioHints(item){
+  const hints=item?.hints;
+  return Array.isArray(hints)&&hints.length>0&&hints.length<=5&&
+    hints.every(hint=>typeof hint==="string"&&hint.trim().length>0&&hint.length<=320)
+    ? hints : [];
+}
 export function hasV3RepairPolicy(item){
   return item?.repairPolicy?.schemaVersion===2&&
     typeof item.repairExpectations==="string"&&item.repairExpectations.length>0;
@@ -115,6 +121,15 @@ export function attachSimTraining({api,getDocument,getEpoch,openSource,confirmRe
       item.difficulty+" · "+scenarioStatusLabel(item.status)),
       make("p","Incident: "+item.incident),
       make("p","Uppdrag: "+item.task));
+    const hints=scenarioHints(item);
+    if(hints.length){
+      const guidance=make("details",undefined,"training-hints");
+      const summary=make("summary","Visa valfria ledtrådar");
+      const list=make("ol",undefined,"training-hints-list");
+      hints.forEach((hint,index)=>list.append(make("li","Ledtråd "+(index+1)+". "+hint)));
+      guidance.append(summary,list);
+      info.append(guidance);
+    }
     const lesson=scenarioLearningSummary(learningPath,item,items);
     if(lesson){
       info.append(make("p",lesson.title+" · steg "+lesson.order+" av "+

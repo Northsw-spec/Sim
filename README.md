@@ -36,15 +36,14 @@ inspection use `./Sim --editor-only`.
 
 ## Training scope
 
-The scenario catalogue includes a versioned suggested learning path through its
-current twenty-one scenarios, with a learning objective and recommended prerequisites
-for each step. Recent exercises practice wrong IPv4 addressing and subnet-mask
-configuration, physical-link troubleshooting, an incorrect default gateway, DHCPv4 pool
-exhaustion, Wi-Fi channel selection and a bounded UDP egress-ACL fault. Other
-scenarios cover static-route next hops, DNS A records, static UDP translation,
-VLAN policy, RSTP and OSPF area mismatches. The ACL case is limited to one UDP
-destination-port rule, and the NAT case does not claim general NAT/PAT coverage.
-The path does not gate scenario access or save learner progress.
+The scenario catalogue includes a versioned learning path through its current
+twenty-three scenarios, with objectives and recommended prerequisites. The exercises
+cover local IPv4, cables, Wi-Fi, DHCP, routing in both directions, DNS errors,
+VLAN tagging, ACLs, NAT, RSTP and OSPF. Each scenario includes three optional
+hints in a collapsed panel so students can choose how much guidance to use.
+The ACL case is limited to one UDP destination-port rule, and the NAT case does not
+claim general NAT/PAT coverage. The path does not gate scenario access or save
+learner progress.
 A passing INET assertion establishes only the named scenario outcome. It does
 not prove that a learner can diagnose the fault independently or operate a
 vendor CLI, so Sim is a practice supplement rather than a complete qualification

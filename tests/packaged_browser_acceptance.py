@@ -662,6 +662,18 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
     expect(page.locator("#topology")).to_be_visible(timeout=12000)
     assert page.locator("#graph").count() == 0, "retired second editor remains"
 
+    # Optional catalogue hints stay collapsed until the learner requests them.
+    page.locator("#training-refresh").click()
+    expect(page.locator('#training-scenario option[value="dns-wrong-a-record"]')).to_have_count(
+        1, timeout=12000)
+    page.locator("#training-scenario").select_option("dns-wrong-a-record")
+    hints = page.locator("#training-description details.training-hints")
+    expect(hints).to_have_count(1)
+    assert hints.get_attribute("open") is None
+    expect(hints.locator("li")).to_have_count(3)
+    hints.locator("summary").click()
+    expect(hints.locator("li").first).to_be_visible()
+
     # A formerly accepted v3 root document used an unversioned ICMP field.
     # Import converts it to the typed adapter-owned shape before server
     # validation; the original file stays intact and is not saved in place.
