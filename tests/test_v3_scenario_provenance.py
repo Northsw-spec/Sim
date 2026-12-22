@@ -41,7 +41,7 @@ class V3ScenarioProvenanceTests(unittest.TestCase):
             "ospfv2-path", "ospfv2-area-mismatch", "rstp-ring",
             "ipv4-wrong-next-hop", "ipv4-wrong-default-gateway", "dns-record-mismatch", "nat-missing-static-map",
             "rstp-disabled-loop-control", "rstp-mixed-interface", "dhcpv4-late-server",
-            "ipv4-wrong-subnet-address", "ipv4-egress-acl-block", "dhcpv4-scope-exhausted", "ipv4-physical-link-interrupted", "wireless-client-wrong-channel",
+            "ipv4-wrong-subnet-address", "ipv4-wrong-prefix-length", "ipv4-egress-acl-block", "dhcpv4-scope-exhausted", "ipv4-physical-link-interrupted", "wireless-client-wrong-channel",
         }
         scenarios = catalogue["scenarios"]
         self.assertEqual({item["id"] for item in scenarios}, expected_ids)

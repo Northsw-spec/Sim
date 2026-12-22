@@ -31,7 +31,7 @@ def check(case: str, candidate):
 class RepairConstraintsTests(unittest.TestCase):
     def test_all_repairable_catalogue_cases_use_exact_v3_allowlists(self):
         repairable = [case for case in CATALOG.values() if case.get("repairDocument")]
-        self.assertEqual(len(repairable), 15)
+        self.assertEqual(len(repairable), 16)
         for case in repairable:
             with self.subTest(case=case["id"]):
                 candidate = repaired(case["id"])
@@ -169,6 +169,19 @@ class RepairConstraintsTests(unittest.TestCase):
             "data"]["prefixLength"] = 23
         with self.assertRaisesRegex(DocumentError, "REPAIR_UNRELATED_CHANGE"):
             check("ipv4-wrong-subnet-address", unauthorized)
+
+    def test_prefix_length_repair_changes_only_the_client_prefix_length(self):
+        candidate = repaired("ipv4-wrong-prefix-length")
+        report = check("ipv4-wrong-prefix-length", candidate)
+        self.assertEqual(report["changed"], [
+            "update-fact:ip-host-a-eth0:/data/prefixLength",
+        ])
+        self.assertTrue(report["constraintsChecked"])
+        unauthorized = copy.deepcopy(candidate)
+        next(fact for fact in unauthorized["facts"] if fact["id"] == "ip-host-a-eth0")[
+            "data"]["address"] = "10.0.0.2"
+        with self.assertRaisesRegex(DocumentError, "REPAIR_UNRELATED_CHANGE"):
+            check("ipv4-wrong-prefix-length", unauthorized)
 
     def test_wifi_repair_changes_only_the_client_channel(self):
         candidate = repaired("wireless-client-wrong-channel")
