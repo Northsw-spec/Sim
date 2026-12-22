@@ -37,10 +37,10 @@ inspection use `./Sim --editor-only`.
 ## Training scope
 
 The scenario catalogue includes a versioned suggested learning path through its
-current sixteen scenarios, with a learning objective and recommended prerequisites
-for each step. Recent cases practice a client IPv4 address in the wrong subnet, a wrong
-static-route next hop, a DNS A-record mismatch, missing static UDP translation,
-and a UDP egress-ACL fault. The ACL case is limited to one UDP destination-port
+current seventeen scenarios, with a learning objective and recommended prerequisites
+for each step. Recent cases practice a client IPv4 address in the wrong subnet,
+a wrong static-route next hop and client default gateway, a DNS A-record mismatch,
+missing static UDP translation, and a UDP egress-ACL fault. The ACL case is limited to one UDP destination-port
 rule, and the NAT case does not claim general NAT/PAT coverage. The path does not
 gate scenario access or save learner progress.
 A passing INET assertion establishes only the named scenario outcome. It does

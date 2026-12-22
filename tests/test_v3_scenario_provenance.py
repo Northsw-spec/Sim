@@ -39,7 +39,7 @@ class V3ScenarioProvenanceTests(unittest.TestCase):
             "direct-hosts", "switched-hosts", "missing-route",
             "vlan-two-switch", "vlan-two-switch-bad-tag",
             "ospfv2-path", "ospfv2-area-mismatch", "rstp-ring",
-            "ipv4-wrong-next-hop", "dns-record-mismatch", "nat-missing-static-map",
+            "ipv4-wrong-next-hop", "ipv4-wrong-default-gateway", "dns-record-mismatch", "nat-missing-static-map",
             "rstp-disabled-loop-control", "rstp-mixed-interface", "dhcpv4-late-server",
             "ipv4-wrong-subnet-address", "ipv4-egress-acl-block",
         }

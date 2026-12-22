@@ -115,6 +115,37 @@
       "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-next-hop.repaired.json"
     },
     {
+      "id": "ipv4-wrong-default-gateway",
+      "title": "Felaktig standardgateway på klienten",
+      "category": "IPv4-routing / standardgateway",
+      "difficulty": 3,
+      "incident": "Klienten i 192.168.1.0/24 kan inte nå servern i 192.168.2.0/24. Alla länkar är uppe och routrarnas väg till fjärrnätet och serverns returväg är korrekta.",
+      "task": "Följ klientens routval för serveradressen. Kontrollera att standardrutten pekar på routerns faktiska interface i det lokala subnätet och jämför med ARP- och ICMP-utfallet. Verifiera även routrarnas fram- och returvägar. Ändra endast klientens nextHop och bekräfta sedan faktisk svarstrafik.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-default-gateway.json",
+      "expectations": "tests/fixtures/g3/ipv4-wrong-default-gateway.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-wrong-default-gateway.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "host-a-default",
+            "paths": [
+              "/data/nextHop"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-default-gateway.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-default-gateway.repaired.json"
+    },
+    {
       "id": "dhcpv4-late-server",
       "title": "Klienten får ingen DHCPv4-lease i tid",
       "category": "DHCPv4 / IPv4",
@@ -448,6 +479,15 @@
       },
       {
         "order": 6,
+        "scenarioId": "ipv4-wrong-default-gateway",
+        "module": "IPv4-routing",
+        "objective": "Skilj klientens standardgateway från routrarnas fjärrnäts- och returvägar. Jämför standardrutt, lokalt next-hop och ARP innan du ändrar gatewayen.",
+        "prerequisiteIds": [
+          "ipv4-wrong-next-hop"
+        ]
+      },
+      {
+        "order": 7,
         "scenarioId": "dhcpv4-late-server",
         "module": "DHCPv4 och IPv4-tjänster",
         "objective": "Koppla uteblivet ICMP-svar till verifierad DHCPv4-lease och jämför klientens lease med serverns startfönster.",
@@ -456,7 +496,7 @@
         ]
       },
       {
-        "order": 7,
+        "order": 8,
         "scenarioId": "dns-record-mismatch",
         "module": "DNS och namnuppslagning",
         "objective": "Skilj ett DNS-svar med NXDOMAIN från IP-fel och timeout genom att läsa frågenamn, svarskod och A-post.",
@@ -465,7 +505,7 @@
         ]
       },
       {
-        "order": 8,
+        "order": 9,
         "scenarioId": "vlan-two-switch",
         "module": "VLAN och trunkar",
         "objective": "Verifiera VLAN-medlemskap över två switchar och knyt mottagen TCP-data till den konfigurerade länken.",
@@ -474,7 +514,7 @@
         ]
       },
       {
-        "order": 9,
+        "order": 10,
         "scenarioId": "vlan-two-switch-bad-tag",
         "module": "VLAN och trunkar",
         "objective": "Lokalisera VLAN-filtreringen som stoppar trafiken och pröva den avgränsade policyändringen.",
@@ -483,7 +523,7 @@
         ]
       },
       {
-        "order": 10,
+        "order": 11,
         "scenarioId": "nat-missing-static-map",
         "module": "Edge-routing och NAT",
         "objective": "Skilj routing från en saknad statisk UDP-adressmappning genom att följa samma flöde på båda sidor om routern.",
@@ -500,10 +540,10 @@
           "missing-route",
           "nat-missing-static-map"
         ],
-        "order": 11
+        "order": 12
       },
       {
-        "order": 12,
+        "order": 13,
         "scenarioId": "rstp-ring",
         "module": "Redundans och RSTP",
         "objective": "Läs RSTP-porttillstånd och kontrollera att den aktiva grafen bildar ett sammanhängande träd.",
@@ -512,7 +552,7 @@
         ]
       },
       {
-        "order": 13,
+        "order": 14,
         "scenarioId": "rstp-disabled-loop-control",
         "module": "Redundans och RSTP",
         "objective": "Bedöm vad som kan och inte kan härledas när STP-observationer saknas i en fysisk ring.",
@@ -521,7 +561,7 @@
         ]
       },
       {
-        "order": 14,
+        "order": 15,
         "scenarioId": "rstp-mixed-interface",
         "module": "Redundans och RSTP",
         "objective": "Undersök en ring där STP-stöd varierar mellan interface och undvik att generalisera från ofullständig styrplansdata.",
@@ -530,7 +570,7 @@
         ]
       },
       {
-        "order": 15,
+        "order": 16,
         "scenarioId": "ospfv2-path",
         "module": "Dynamisk IPv4-routing",
         "objective": "Verifiera utbyte av rutter och vidarebefordran med OSPFv2 utan statisk route-injektion.",
@@ -540,7 +580,7 @@
         ]
       },
       {
-        "order": 16,
+        "order": 17,
         "scenarioId": "ospfv2-area-mismatch",
         "module": "Dynamisk IPv4-routing",
         "objective": "Diagnostisera en OSPF-områdeskonflikt och jämför det brutna utfallet med den fungerande referensen.",
