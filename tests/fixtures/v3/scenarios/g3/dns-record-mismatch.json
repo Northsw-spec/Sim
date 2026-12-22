@@ -1,0 +1,160 @@
+{
+  "schemaVersion": 3,
+  "id": "dns-record-mismatch",
+  "revision": 1,
+  "simulation": {
+    "simTimeLimit": "8s",
+    "seed": 1701
+  },
+  "elements": [
+    {
+      "id": "server",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "HServer",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "client",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "HClient",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "configurator",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator",
+          "nedName": "cfgConfigurator",
+          "gateSizes": {},
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "if-server-eth0",
+      "kind": "network.interface",
+      "parentId": "server",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "if-client-eth0",
+      "kind": "network.interface",
+      "parentId": "client",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "dns-direct-link",
+      "kind": "network.physical-link",
+      "sourceId": "if-server-eth0",
+      "targetId": "if-client-eth0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    }
+  ],
+  "facts": [
+    {
+      "id": "ip-server-eth0",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "if-server-eth0",
+      "data": {
+        "address": "192.0.2.53",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ip-client-eth0",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "if-client-eth0",
+      "data": {
+        "address": "192.0.2.10",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "dns-server-record",
+      "kind": "network.service.dns-server",
+      "kindVersion": 2,
+      "ownerId": "server",
+      "data": {
+        "listenPort": 53,
+        "recordName": "portal.example.test",
+        "recordAddress": "198.51.100.27",
+        "recordTtl": 300
+      },
+      "references": [
+        {
+          "role": "interface",
+          "targetId": "if-server-eth0"
+        }
+      ]
+    },
+    {
+      "id": "dns-client-query",
+      "kind": "network.traffic.dns-query",
+      "kindVersion": 1,
+      "ownerId": "client",
+      "data": {
+        "destinationAddress": "192.0.2.53",
+        "destinationPort": 53,
+        "queryName": "www.example.test",
+        "startTime": "2s"
+      },
+      "references": [
+        {
+          "role": "interface",
+          "targetId": "if-client-eth0"
+        },
+        {
+          "role": "destination",
+          "targetId": "server"
+        }
+      ]
+    }
+  ],
+  "inetOverrides": {
+    "status": "NOT_SEMANTICALLY_BOUND",
+    "settings": []
+  }
+}

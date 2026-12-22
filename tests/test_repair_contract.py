@@ -31,7 +31,7 @@ def check(case: str, candidate):
 class RepairConstraintsTests(unittest.TestCase):
     def test_all_repairable_catalogue_cases_use_exact_v3_allowlists(self):
         repairable = [case for case in CATALOG.values() if case.get("repairDocument")]
-        self.assertEqual(len(repairable), 6)
+        self.assertEqual(len(repairable), 9)
         for case in repairable:
             with self.subTest(case=case["id"]):
                 candidate = repaired(case["id"])
@@ -97,6 +97,42 @@ class RepairConstraintsTests(unittest.TestCase):
         candidate["relations"].pop()
         with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
             check("vlan-two-switch-bad-tag", candidate)
+
+    def test_wrong_next_hop_repair_changes_only_the_static_route_next_hop(self):
+        candidate = repaired("ipv4-wrong-next-hop")
+        report = check("ipv4-wrong-next-hop", candidate)
+        self.assertEqual(report["changed"], [
+            "update-fact:router-a-right-net:/data/nextHop",
+        ])
+        unauthorized = copy.deepcopy(candidate)
+        next(fact for fact in unauthorized["facts"] if fact["id"] == "router-a-right-net")[
+            "data"]["destination"] = "192.168.3.0/24"
+        with self.assertRaisesRegex(DocumentError, "REPAIR_UNRELATED_CHANGE"):
+            check("ipv4-wrong-next-hop", unauthorized)
+
+    def test_dns_repair_changes_only_the_server_record_name(self):
+        candidate = repaired("dns-record-mismatch")
+        report = check("dns-record-mismatch", candidate)
+        self.assertEqual(report["changed"], [
+            "update-fact:dns-server-record:/data/recordName",
+        ])
+        unauthorized = copy.deepcopy(candidate)
+        next(fact for fact in unauthorized["facts"] if fact["id"] == "dns-server-record")[
+            "data"]["recordAddress"] = "203.0.113.9"
+        with self.assertRaisesRegex(DocumentError, "REPAIR_UNRELATED_CHANGE"):
+            check("dns-record-mismatch", unauthorized)
+
+    def test_nat_repair_adds_only_one_static_udp_translation_fact(self):
+        candidate = repaired("nat-missing-static-map")
+        report = check("nat-missing-static-map", candidate)
+        self.assertEqual(report["changed"], [
+            "add-fact:nat-static-udp-address-map",
+        ])
+        unauthorized = copy.deepcopy(candidate)
+        unauthorized["facts"] = [fact for fact in unauthorized["facts"]
+                                  if fact["id"] != "nat-static-udp-address-map"]
+        with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
+            check("nat-missing-static-map", unauthorized)
 
     def test_candidate_may_choose_different_values_only_at_approved_v3_paths(self):
         candidate = repaired("vlan-two-switch-bad-tag")

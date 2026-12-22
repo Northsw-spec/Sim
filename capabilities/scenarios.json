@@ -38,7 +38,10 @@
       "repairExpectations": "tests/fixtures/g2/missing-route.repaired.expected.json",
       "repairPolicy": {
         "schemaVersion": 2,
-        "allowedAddedFacts": ["route-destination-source", "route-source-destination"],
+        "allowedAddedFacts": [
+          "route-destination-source",
+          "route-source-destination"
+        ],
         "allowedRemovedFacts": [],
         "allowedChangedFacts": [],
         "allowedAddedElements": [],
@@ -48,6 +51,37 @@
         "repairDocument": "tests/fixtures/v3/scenarios/g2/missing-route.repaired.json"
       },
       "repairDocument": "tests/fixtures/v3/scenarios/g2/missing-route.repaired.json"
+    },
+    {
+      "id": "ipv4-wrong-next-hop",
+      "title": "Fel nästa hopp i en statisk route",
+      "category": "IPv4-routing / statiska rutter",
+      "difficulty": 3,
+      "incident": "Klienter i 192.168.1.0/24 kan inte nå servern i 192.168.2.0/24. Länkarna är uppe och routern har en statisk route till fjärrnätet.",
+      "task": "Kontrollera route-destination, nästa hopp och utgående interface mot transitnätet. Följ även returrouten separat. Gör den minsta ändringen som stöds av observationerna och verifiera trafikutfallet igen.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-next-hop.json",
+      "expectations": "tests/fixtures/g3/ipv4-wrong-next-hop.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-wrong-next-hop.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "router-a-right-net",
+            "paths": [
+              "/data/nextHop"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-next-hop.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-next-hop.repaired.json"
     },
     {
       "id": "dhcpv4-late-server",
@@ -79,6 +113,37 @@
         "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv4-late-server.repaired.json"
       },
       "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv4-late-server.repaired.json"
+    },
+    {
+      "id": "dns-record-mismatch",
+      "title": "IP fungerar men DNS-namnet slår fel",
+      "category": "DNS / IPv4-tjänster",
+      "difficulty": 2,
+      "incident": "Arbetsstationen kan nå DNS-serverns IPv4-adress men företagets webbnamn kan inte slås upp. DNS-servern svarar NXDOMAIN.",
+      "task": "Bekräfta IP-nåbarheten separat. Läs det faktiska DNS-frågenamnet och svarskoden och jämför med serverns A-post. Korrigera endast den felaktiga serverposten och kör om. Skilj NXDOMAIN från en utebliven DNS-respons.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/dns-record-mismatch.json",
+      "expectations": "tests/fixtures/g3/dns-record-mismatch.expected.json",
+      "repairExpectations": "tests/fixtures/g3/dns-record-mismatch.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "dns-server-record",
+            "paths": [
+              "/data/recordName"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/dns-record-mismatch.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/dns-record-mismatch.repaired.json"
     },
     {
       "id": "vlan-two-switch",
@@ -125,56 +190,30 @@
       "repairDocument": "tests/fixtures/v3/scenarios/g3/vlan-two-switch-bad-tag.repaired.json"
     },
     {
-      "id": "ospfv2-path",
-      "title": "OSPFv2 över två routrar",
-      "category": "Dynamisk routing / OSPFv2",
-      "difficulty": 3,
-      "incident": "Två routrar ska utbyta routningsinformation mellan separata accessnät.",
-      "task": "Verifiera trafik via OSPF med statisk route-injektion avstängd.",
-      "status": "REFERENCE_SCENARIO",
-      "document": "tests/fixtures/v3/scenarios/g3/ospfv2-path.json",
-      "expectations": "tests/fixtures/g3/ospfv2-path.expected.json",
-      "repairExpectations": "tests/fixtures/g3/ospfv2-path.expected.json"
-    },
-    {
-      "id": "ospfv2-area-mismatch",
-      "title": "OSPFv2 med områdeskonflikt",
-      "category": "Dynamisk routing / OSPFv2",
+      "id": "nat-missing-static-map",
+      "title": "Intern trafik saknar statisk UDP-översättning",
+      "category": "IPv4 edge / statisk UDP-NAT",
       "difficulty": 4,
-      "incident": "Grannroutrar använder olika OSPF-områden och klienttrafiken kommer inte tillbaka.",
-      "task": "Separera ett observerat routningsfel från ett fel i motorstart eller adressering.",
+      "incident": "En intern klient skickar UDP-trafik till en extern server. Servern tar emot begäran från den privata källadressen, men svaret kommer inte tillbaka till klienten.",
+      "task": "Följ ett UDP-flöde på båda sidor om edge-routern. Kontrollera routing separat från översättning och verifiera faktisk UDP-trafik före och efter ändringen. Lägg till den uttryckliga statiska UDP-mappningen och kör om. Fallet täcker inte generell NAT/PAT.",
       "status": "REFERENCE_SCENARIO",
-      "document": "tests/fixtures/v3/scenarios/g3/ospfv2-area-mismatch.json",
-      "expectations": "tests/fixtures/g3/ospfv2-area-mismatch.expected.json",
-      "repairExpectations": "tests/fixtures/g3/ospfv2-path.expected.json",
+      "document": "tests/fixtures/v3/scenarios/g3/nat-missing-static-map.json",
+      "expectations": "tests/fixtures/g3/nat-missing-static-map.expected.json",
+      "repairExpectations": "tests/fixtures/g3/nat-missing-static-map.repaired.expected.json",
       "repairPolicy": {
         "schemaVersion": 2,
-        "allowedAddedFacts": [],
-        "allowedRemovedFacts": [
-          "ospf-area-1"
+        "allowedAddedFacts": [
+          "nat-static-udp-address-map"
         ],
-        "allowedChangedFacts": [
-          {
-            "id": "ospf-router-b",
-            "paths": [
-              "/data/areaId",
-              "/kindVersion"
-            ]
-          },
-          {
-            "id": "ospf-router-b-eth0",
-            "paths": [
-              "/data/areaId"
-            ]
-          }
-        ],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [],
         "allowedAddedElements": [],
         "allowedRemovedElements": [],
         "allowedAddedRelations": [],
         "allowedRemovedRelations": [],
-        "repairDocument": "tests/fixtures/v3/scenarios/g3/ospfv2-area-mismatch.repaired.json"
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/nat-missing-static-map.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/ospfv2-area-mismatch.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/nat-missing-static-map.repaired.json"
     },
     {
       "id": "rstp-ring",
@@ -246,14 +285,66 @@
         ],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/rstp-mixed-interface.repaired.json"
       }
+    },
+    {
+      "id": "ospfv2-path",
+      "title": "OSPFv2 över två routrar",
+      "category": "Dynamisk routing / OSPFv2",
+      "difficulty": 3,
+      "incident": "Två routrar ska utbyta routningsinformation mellan separata accessnät.",
+      "task": "Verifiera trafik via OSPF med statisk route-injektion avstängd.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ospfv2-path.json",
+      "expectations": "tests/fixtures/g3/ospfv2-path.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ospfv2-path.expected.json"
+    },
+    {
+      "id": "ospfv2-area-mismatch",
+      "title": "OSPFv2 med områdeskonflikt",
+      "category": "Dynamisk routing / OSPFv2",
+      "difficulty": 4,
+      "incident": "Grannroutrar använder olika OSPF-områden och klienttrafiken kommer inte tillbaka.",
+      "task": "Separera ett observerat routningsfel från ett fel i motorstart eller adressering.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ospfv2-area-mismatch.json",
+      "expectations": "tests/fixtures/g3/ospfv2-area-mismatch.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ospfv2-path.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [
+          "ospf-area-1"
+        ],
+        "allowedChangedFacts": [
+          {
+            "id": "ospf-router-b",
+            "paths": [
+              "/data/areaId",
+              "/kindVersion"
+            ]
+          },
+          {
+            "id": "ospf-router-b-eth0",
+            "paths": [
+              "/data/areaId"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ospfv2-area-mismatch.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ospfv2-area-mismatch.repaired.json"
     }
   ],
-  "statusNote": "Elva versionlåsta referensfixturer har definierade assertions. Historiska körresultat dokumenteras separat. REFERENCE_SCENARIO beskriver katalogposten, inte körstatus eller en motorvarning. Native CI-bevis är separat och bundet till exakt källrevision. Aktuellt utfall visas efter en verklig INET-körning.",
+  "statusNote": "Fjorton versionlåsta referensfixturer har definierade assertions. Historiska körresultat dokumenteras separat. REFERENCE_SCENARIO beskriver katalogposten, inte körstatus eller en motorvarning. Native CI-bevis är separat och bundet till exakt källrevision. Aktuellt utfall visas efter en verklig INET-körning.",
   "learningPath": {
     "schemaVersion": 1,
     "id": "network-foundations",
     "title": "Lärstig för nätverksgrunder",
-    "description": "Rekommenderad ordning genom katalogens elva nuvarande scenarier. Förkunskaper är vägledning, inte spärrar. Sim sparar inte elevens progression.",
+    "description": "Rekommenderad ordning genom katalogens fjorton nuvarande scenarier. Förkunskaper är vägledning, inte spärrar. Sim sparar inte elevens progression.",
     "lessons": [
       {
         "order": 1,
@@ -282,6 +373,15 @@
       },
       {
         "order": 4,
+        "scenarioId": "ipv4-wrong-next-hop",
+        "module": "IPv4-routing",
+        "objective": "Validera destination, nästa hopp och utgående interface och kontrollera både fram- och returväg.",
+        "prerequisiteIds": [
+          "missing-route"
+        ]
+      },
+      {
+        "order": 5,
         "scenarioId": "dhcpv4-late-server",
         "module": "DHCPv4 och IPv4-tjänster",
         "objective": "Koppla uteblivet ICMP-svar till verifierad DHCPv4-lease och jämför klientens lease med serverns startfönster.",
@@ -290,7 +390,16 @@
         ]
       },
       {
-        "order": 5,
+        "order": 6,
+        "scenarioId": "dns-record-mismatch",
+        "module": "DNS och namnuppslagning",
+        "objective": "Skilj ett DNS-svar med NXDOMAIN från IP-fel och timeout genom att läsa frågenamn, svarskod och A-post.",
+        "prerequisiteIds": [
+          "dhcpv4-late-server"
+        ]
+      },
+      {
+        "order": 7,
         "scenarioId": "vlan-two-switch",
         "module": "VLAN och trunkar",
         "objective": "Verifiera VLAN-medlemskap över två switchar och knyt mottagen TCP-data till den konfigurerade länken.",
@@ -299,7 +408,7 @@
         ]
       },
       {
-        "order": 6,
+        "order": 8,
         "scenarioId": "vlan-two-switch-bad-tag",
         "module": "VLAN och trunkar",
         "objective": "Lokalisera VLAN-filtreringen som stoppar trafiken och pröva den avgränsade policyändringen.",
@@ -308,7 +417,17 @@
         ]
       },
       {
-        "order": 7,
+        "order": 9,
+        "scenarioId": "nat-missing-static-map",
+        "module": "Edge-routing och NAT",
+        "objective": "Skilj routing från en saknad statisk UDP-adressmappning genom att följa samma flöde på båda sidor om routern.",
+        "prerequisiteIds": [
+          "missing-route",
+          "vlan-two-switch"
+        ]
+      },
+      {
+        "order": 10,
         "scenarioId": "rstp-ring",
         "module": "Redundans och RSTP",
         "objective": "Läs RSTP-porttillstånd och kontrollera att den aktiva grafen bildar ett sammanhängande träd.",
@@ -317,7 +436,7 @@
         ]
       },
       {
-        "order": 8,
+        "order": 11,
         "scenarioId": "rstp-disabled-loop-control",
         "module": "Redundans och RSTP",
         "objective": "Bedöm vad som kan och inte kan härledas när STP-observationer saknas i en fysisk ring.",
@@ -326,7 +445,7 @@
         ]
       },
       {
-        "order": 9,
+        "order": 12,
         "scenarioId": "rstp-mixed-interface",
         "module": "Redundans och RSTP",
         "objective": "Undersök en ring där STP-stöd varierar mellan interface och undvik att generalisera från ofullständig styrplansdata.",
@@ -335,16 +454,17 @@
         ]
       },
       {
-        "order": 10,
+        "order": 13,
         "scenarioId": "ospfv2-path",
         "module": "Dynamisk IPv4-routing",
         "objective": "Verifiera utbyte av rutter och vidarebefordran med OSPFv2 utan statisk route-injektion.",
         "prerequisiteIds": [
-          "missing-route"
+          "missing-route",
+          "ipv4-wrong-next-hop"
         ]
       },
       {
-        "order": 11,
+        "order": 14,
         "scenarioId": "ospfv2-area-mismatch",
         "module": "Dynamisk IPv4-routing",
         "objective": "Diagnostisera en OSPF-områdeskonflikt och jämför det brutna utfallet med den fungerande referensen.",

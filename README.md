@@ -37,8 +37,10 @@ inspection use `./Sim --editor-only`.
 ## Training scope
 
 The scenario catalogue includes a versioned suggested learning path through its
-current eleven scenarios, with a learning objective and recommended prerequisites
-for each step. The path does not gate scenario access or save learner progress.
+current fourteen scenarios, with a learning objective and recommended prerequisites
+for each step. The new cases practice a wrong static-route next hop, a DNS A-record
+mismatch and missing static UDP translation. The NAT case does not claim general
+NAT/PAT coverage. The path does not gate scenario access or save learner progress.
 A passing INET assertion establishes only the named scenario outcome. It does
 not prove that a learner can diagnose the fault independently or operate a
 vendor CLI, so Sim is a practice supplement rather than a complete qualification

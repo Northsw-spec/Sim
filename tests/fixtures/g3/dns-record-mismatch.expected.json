@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "assertions": [
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "dnsQueriesSent",
+      "operator": "=",
+      "value": 1
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "dnsRepliesReceived",
+      "operator": "=",
+      "value": 1
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "dnsRcode",
+      "operator": "=",
+      "value": 3
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "dnsAnswerCount",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "dnsAnswerTtl",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "dnsQueriesReceived",
+      "operator": "=",
+      "value": 1
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "dnsAnswersSent",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "dnsNxDomainSent",
+      "operator": "=",
+      "value": 1
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "dnsNotImpSent",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "dnsAnswerOctet0",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "dnsAnswerOctet1",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "dnsAnswerOctet2",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "dnsAnswerOctet3",
+      "operator": "=",
+      "value": 0
+    }
+  ]
+}
