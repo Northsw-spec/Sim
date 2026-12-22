@@ -452,7 +452,7 @@ Se [CURRENT_PHASE.md](CURRENT_PHASE.md) och [live PR-checkar](https://github.com
 | Pinned native OMNeT++ 6.4.0 / INET 4.7.0 | **PASS**, [run 49497165155](https://github.com/Northsw-spec/Sim/actions/runs/49497165155); 99 fall och oberoende replay. Råarkiv [16859850134](https://github.com/Northsw-spec/Sim/actions/runs/49497165155/artifacts/16859850134), 50,968,725 byte, `sha256:7187aa5414823461b77bc68239687b3a9d0f5388b4b86be105a1aeb852e9eb65`. |
 | IPv4-idempotens + OSPF-återhämtning | **PASS inom testade profiler**; native-steg 32/34. Produktbibliotek SHA-256 `4774436ce61c75faad390a42f1bd9c8ce769a776c914dd8b67385bfe436f49d0`; 15 negativa evidensmutationer avvisades. |
 | Bounded native soak | **PASS**; 30 batch, 15 live, 10 grupper/20 native runs, 300-simulerat-sekunders scenario. RSS 35,254,272 start / 66,351,104 slut / 66,392,064 high-water; ingen idle-serie eller tracemalloc. Inte Extended A/B/D och inget läck- eller platåbevis. |
-| Extended A/B/D | **NOT_RUN på denna SHA**; PR-jobbet `skipped` och dispatch av det separata `native-soak.yml` gav 404. Registrerade `pinned-v3-engine.yml` är den dokumenterade alternativa dispatch-vägen, se `tests/NATIVE_SOAK.md`. |
+| Extended A/B/D | **NOT_RUN på denna SHA**; PR-jobbet `skipped` och dispatch av det separata `native-soak.yml` gav 404. Filer och jobb för soak-prover pensionerades senare enligt ägarbeslut. Aktuell status finns i [G2/G3-saneringsloggen](../tests/G2_G3_SANITIZATION.md). |
 | Releaseattestering | **NOT_RUN**; PR-jobbet `skipped` enligt main-only-villkoret. |
 | Ruleset 29378914 | **PARTIAL**; endast två Static CI-kontexter är administrativa krav. |
 
@@ -720,7 +720,7 @@ Samplingen varannan sekund noterade 214 resursprov. Appens RSS steg från 25 358
 
 Negativ-/återhämtningsfallen provar aktiv och pausad stop, klientavbrott efter accepterad stop, kvotavvisning utan publicering av native-manifest, trunkerat manifest med avvisning och återställning, dödad motorkärnprocess, timeout, förlorad live-styrkanal samt avbruten app och återstart. Återstarten redovisar föregående run som `INTERRUPTED` och kräver en efterföljande lyckad native-körning; processgrupparensning kontrolleras för run-ägda resurser. Alla framgångsrika runs går genom oberoende replaykontroll; inspektions- och felraderna finns i rapporten separat från lyckade körningar.
 
-Profiler, definitioner för mätvärden och tolkningsgränser dokumenteras i [tests/NATIVE_SOAK.md](../tests/NATIVE_SOAK.md). Exakt slutlig CI-head, workflow-run-länkar, rårapport, sample-CSV och bevarade native-artefakter redovisas i Draft PR #6 när jobben avslutats.
+Profiler, definitioner för mätvärden och tolkningsgränser i denna historiska körning redovisas ovan. Soak-skript och CI-jobb har senare pensionerats enligt ägarbeslut; aktuell status finns i [G2/G3-saneringsloggen](../tests/G2_G3_SANITIZATION.md). Exakt slutlig CI-head, workflow-run-länkar, rårapport, sample-CSV och bevarade native-artefakter redovisades då i Draft PR #6.
 
 Resultat för den här revisionen är giltiga först när de relevanta jobben har exekverat och passerat på PR:ns exakta aktuella head. PR:ns checkar är auktoritativa; saknat, hoppat över eller rött relevant jobb är `BLOCKED`. Pinned-jobbets artefakt `v3-pinned-raw-evidence` bevarar råa `.sca`, `.vec`, `.vci`, `.rt`, `.elog`, körloggar, manifest och rapporter. Linux-jobbet sparar dessutom paketerat Chromium-bevis. Varje native-manifest innehåller källrevision, seed, motoridentitet, råfils-SHA-256 och replaystatus.
 
