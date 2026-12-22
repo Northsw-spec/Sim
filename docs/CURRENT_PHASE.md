@@ -4,6 +4,27 @@
 **Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**  
 **P3:** `NOT_STARTED`
 
+## Verifierad main-checkpoint efter PR #28
+
+På `main@b2a3e76a27d2ca787a44abc802312646065d7141` passerade
+[Static CI](https://github.com/Northsw-spec/Sim/actions/runs/51029704268)
+med browser-smoke. Pushen ändrade bara dokumentation. Linux och native
+startades inte om av sökvägsfiltren. På PR #28:s exakta HEAD passerade
+[Static](https://github.com/Northsw-spec/Sim/actions/runs/51026894836),
+[Linux](https://github.com/Northsw-spec/Sim/actions/runs/51026894656) och
+[native](https://github.com/Northsw-spec/Sim/actions/runs/51026894580).
+Native-jobbet körde alla 54 steg. Linux-attesteringen var `SKIPPED` på
+PR-eventet. PR:ns produktkod och mergeade `main` har identisk källkod.
+
+## P1-arkitekturprövning
+
+[Den appomfattande prövningen](P1_ARCHITECTURE_REVIEW.md) är
+**PARTIALLY_VERIFIED** på ovanstående main-SHA. Två tidigare arkitekturgap,
+native-root-appägarskap och compile-manifest, är åtgärdade. Granskningen
+reproducerade inget nytt strukturellt fel. P1 förblir **IN_PROGRESS**.
+Nästa P1-steg är en avgränsad evidensprövning av resurs- och säkerhetsgränser
+utan långvarig soak. Import- och protokollbreddning föregår den.
+
 ## Verifierad main-checkpoint efter PR #27
 
 På `main@65156716006362f30321acfd23eb248efcadceb1` passerade
