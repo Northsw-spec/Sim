@@ -31,7 +31,7 @@ def check(case: str, candidate):
 class RepairConstraintsTests(unittest.TestCase):
     def test_all_repairable_catalogue_cases_use_exact_v3_allowlists(self):
         repairable = [case for case in CATALOG.values() if case.get("repairDocument")]
-        self.assertEqual(len(repairable), 30)
+        self.assertEqual(len(repairable), 36)
         for case in repairable:
             with self.subTest(case=case["id"]):
                 candidate = repaired(case["id"])
@@ -55,6 +55,19 @@ class RepairConstraintsTests(unittest.TestCase):
             "ipv4-router-missing-return-route": ["add-fact:router-b-left-net"],
             "ipv4-router-default-route-missing": ["add-fact:router-a-default"],
             "ipv4-static-routing-loop": ["remove-fact:router-b-loop-host-route"],
+        }
+        for case, changes in expected.items():
+            with self.subTest(case=case):
+                self.assertEqual(check(case, repaired(case))["changed"], changes)
+
+    def test_router_and_link_repairs_are_limited_to_the_fault(self):
+        expected = {
+            "ipv4-router-wrong-destination-network": ["update-fact:router-a-right-net:/data/destination"],
+            "ipv4-router-return-wrong-next-hop": ["update-fact:router-b-left-net:/data/nextHop"],
+            "ipv4-router-transit-address-mismatch": ["update-fact:ip-router-b-eth0:/data/address"],
+            "switch-trunk-link-interrupted": ["remove-fact:cable-down"],
+            "switch-client-link-interrupted": ["remove-fact:cable-down"],
+            "ipv4-router-transit-link-interrupted": ["remove-fact:cable-down"],
         }
         for case, changes in expected.items():
             with self.subTest(case=case):

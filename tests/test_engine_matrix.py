@@ -18,15 +18,15 @@ def runner_control(directory: str, *, status: str = "SCENARIO_VERIFIED", exit_co
 class EngineMatrixTests(unittest.TestCase):
     def test_scenario_matrix_contains_all_original_and_fail_closed_stp_cases(self):
         names = [entry["id"] for entry in SCENARIOS]
-        self.assertEqual(len(names), 35)
+        self.assertEqual(len(names), 41)
         self.assertEqual(len(set(names)), len(names))
         self.assertTrue({"direct-hosts", "switched-hosts", "missing-route", "vlan-two-switch",
                          "vlan-two-switch-bad-tag", "dhcpv4-late-server", "dhcpv4-scope-exhausted", "ospfv2-path", "ospfv2-area-mismatch",
                          "rstp-ring", "rstp-disabled-loop-control", "rstp-mixed-interface",
                          "ipv4-wrong-next-hop", "ipv4-route-prefix-too-specific", "ipv4-route-wrong-egress-interface", "ipv4-more-specific-route-blackhole", "ipv4-wrong-default-gateway", "ipv4-router-gateway-address-mismatch", "dns-record-mismatch", "ipv4-missing-return-route", "dns-wrong-a-record", "dns-query-name-mismatch", "vlan-trunk-allowed-list-mismatch", "ospfv2-network-type-mismatch",
                          "nat-missing-static-map", "ipv4-wrong-subnet-address", "ipv4-wrong-prefix-length",
-                         "ipv4-egress-acl-block", "ipv4-physical-link-interrupted", "wireless-client-wrong-channel", "switch-vlan-ingress-filter", "switch-trunk-egress-filter", "ipv4-router-missing-return-route", "ipv4-router-default-route-missing", "ipv4-static-routing-loop"}.issubset(names))
-        self.assertEqual(sum(bool(entry.get("repairDocument")) for entry in SCENARIOS), 30)
+                         "ipv4-egress-acl-block", "ipv4-physical-link-interrupted", "wireless-client-wrong-channel", "switch-vlan-ingress-filter", "switch-trunk-egress-filter", "ipv4-router-missing-return-route", "ipv4-router-default-route-missing", "ipv4-static-routing-loop", "ipv4-router-wrong-destination-network", "ipv4-router-return-wrong-next-hop", "ipv4-router-transit-address-mismatch", "switch-trunk-link-interrupted", "switch-client-link-interrupted", "ipv4-router-transit-link-interrupted"}.issubset(names))
+        self.assertEqual(sum(bool(entry.get("repairDocument")) for entry in SCENARIOS), 36)
 
     def test_catalogue_selects_registered_native_product_extensions(self):
         inventory = json.loads(

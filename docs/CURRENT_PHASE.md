@@ -4,6 +4,27 @@
 **Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**  
 **P3:** `NOT_STARTED`
 
+## Verifierad main-checkpoint efter PR #31
+
+På `main@850f3febbeb70c43fbb22c4bdd3b0e94c2531e61` passerade
+[Static CI](https://github.com/Northsw-spec/Sim/actions/runs/51180291646),
+[Linuxpaketering och attestering](https://github.com/Northsw-spec/Sim/actions/runs/51180291590)
+och [pinned native OMNeT++/INET](https://github.com/Northsw-spec/Sim/actions/runs/51180291807).
+Linux-arkivens OIDC/Sigstore-attestering passerade. Native verifierade
+35/35 scenarier och 30/30 rättningar med oberoende evidensreplay.
+[Originalbevis](https://github.com/Northsw-spec/Sim/actions/runs/51180291807/artifacts/17600081661).
+PR #31:s produktträd och merge-commitens träd är identiska. P1 förblir
+IN_PROGRESS och P3 NOT_STARTED.
+
+**Ägarbeslut 2026-12-22.** Ägaren har gett stående tillstånd att merga
+Sim-PR:er när tillämpliga krav och kontroller är uppfyllda. Branchskydd,
+review och exakta HEAD-grindar ska följas. Inga skyddsregler kringgås.
+
+**Nästa avgränsade uppgift.** Utöka studentkatalogen med vanliga fel i
+routingtabeller, transitadresser och fysiska switch- och routerlänkar.
+Behåll tre valfria ledtrådar och verifiera både fel och rättning genom
+produktens native-körningar.
+
 ## Verifierad main-checkpoint efter PR #30
 
 På `main@19324ca79920f4133e0ee56c60ed3ef7ae57095f` är Static CI
@@ -317,7 +338,7 @@ P3-statusen anger formell fasordning, inte frånvaro av adapterkod. Protokollada
 1. Läs denna status och verifiera GitHub live: `main` HEAD, branchlista, alla öppna PR inklusive Draft, aktuell CI och skyddsregler. Finns redan en aktiv tillfällig branch/PR: fortsätt där för samma uppdrag; skapa inte en till.
 2. Efter att föregående PR avslutats och uppdaterad `main` verifierats: skapa **en ny, kortlivad branch från aktuell `main`** för nästa avgränsade uppgift, och öppna **en** Draft-PR mot `main`. Detta arbetsflöde är ett stående användargodkännande för **en** sådan branch i taget; inte för merge eller direkta ändringar på `main`.
 3. Utför alla ändringar i den temporära branchen. Verifiera exakt PR-head SHA i relevanta käll-, browser-, Linux- och riktiga OMNeT++/INET-jobb; redovisa även överhoppade/ej exekverade jobb som **ej godkända**. Gör kodgranskning och bevara källbundna råbevis.
-4. **Merge kräver varje gång repoägarens uttryckliga godkännande.** Ingen direktpush till `main`, force-push, skyddsregel-bypass eller automatisk merge. `main` ska vara skyddad med PR-/review- och tillämpliga obligatoriska CI-regler; relevanta path-filtrerade jobb får inte felaktigt räknas som godkända om de saknas.
+4. **Merge kräver repoägarens uttryckliga godkännande.** Det stående beslutet 2026-12-22 gäller PR:er som uppfyller samtliga tillämpliga grindar. Ingen direktpush till `main`, force-push, skyddsregel-bypass eller automatisk merge. `main` ska vara skyddad med PR-/review- och tillämpliga obligatoriska CI-regler; relevanta path-filtrerade jobb får inte felaktigt räknas som godkända om de saknas.
 5. Efter godkänd merge: verifiera ny `main` HEAD, relevanta CI-resultat och att PR:ns ändringar verkligen finns i `main`. **Radera därefter den tillfälliga remote-branchen** och rensa eventuella lokala kopior när inga omrgade ändringar/andra beroenden finns. Bevara PR, commit-historik, råbevis och spårbara statuslänkar. Vid osäkerhet eller ändringar som saknas i `main`: radera inte.
 6. Återgå till **endast `main`** mellan etapperna. Uppdatera fas och nästa enda uppgift i denna fil; starta först därefter nästa tillfälliga branch/PR. Slutläget med endast `main` upprepas så många gånger som behövs för att färdigutveckla appen.
 
