@@ -188,10 +188,12 @@ def _run_document(
             if not reason:
                 try:
                     reason = read_bounded_regular_bytes(
-                        run_dir / "run.log", 64 * 1024,
+                        run_dir / "run.log", 16 * 1024 * 1024,
                     ).decode("utf-8", errors="replace")[-2500:]
-                except (OSError, ValueError, RuntimeError):
-                    reason = ""
+                except (OSError, ValueError, RuntimeError) as error:
+                    reason = f"native run log unavailable ({type(error).__name__}: {error})"
+                if not reason:
+                    reason = "native run log is empty"
             result.update(status="RUNNER_FAILED", runnerClaim=control["status"],
                           reason=reason or "scenario runner rejected the run")
             return result

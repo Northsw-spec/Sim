@@ -94,7 +94,8 @@ class EngineMatrixTests(unittest.TestCase):
                 run_dir = output / run_name
                 run_dir.mkdir()
                 (run_dir / "run.log").write_text(
-                    "Simulation error: incompatible IPv4 prefixes on a shared link\n",
+                    "x" * (70 * 1024)
+                    + "\nSimulation error: incompatible IPv4 prefixes on a shared link\n",
                     encoding="utf-8",
                 )
                 return CompletedProcess(args=argv, returncode=1,
@@ -113,9 +114,9 @@ class EngineMatrixTests(unittest.TestCase):
             self.assertEqual(result["verified"], 0)
             self.assertEqual(result["cases"][0]["status"], "RUNNER_FAILED")
             self.assertEqual(result["cases"][0]["runnerClaim"], "ENGINE_ERROR")
+            self.assertIn('"runnerClaim": "ENGINE_ERROR"', transcript.getvalue())
             self.assertIn(
-                'direct-hosts details: {"runnerClaim": "ENGINE_ERROR", '
-                '"reason": "Simulation error: incompatible IPv4 prefixes on a shared link\\n"}',
+                "Simulation error: incompatible IPv4 prefixes on a shared link",
                 transcript.getvalue(),
             )
             verifier.assert_not_called()
