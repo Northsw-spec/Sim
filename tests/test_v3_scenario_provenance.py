@@ -25,7 +25,7 @@ TESTS = (
     (typed_ospf_document, "ospfv2-path", "typed-v3-ospfv2-path"),
     (typed_stp_document, "rstp-ring", "typed-v3-rstp-ring"),
     (typed_vlan_document, "vlan-two-switch", "typed-v3-vlan-two-switch"),
-    (typed_v3_dhcp_no_offer_document, "dhcpv4-late-server", "dhcpv4-scope-exhausted",
+    (typed_v3_dhcp_no_offer_document, "dhcpv4-late-server",
      "typed-v3-executable-dhcp-no-offer-before-ping"),
     (typed_acl_deny_document, "ipv4-egress-acl-block", "typed-v3-ipv4-acl-deny"),
 )
@@ -41,7 +41,7 @@ class V3ScenarioProvenanceTests(unittest.TestCase):
             "ospfv2-path", "ospfv2-area-mismatch", "rstp-ring",
             "ipv4-wrong-next-hop", "ipv4-wrong-default-gateway", "dns-record-mismatch", "nat-missing-static-map",
             "rstp-disabled-loop-control", "rstp-mixed-interface", "dhcpv4-late-server",
-            "ipv4-wrong-subnet-address", "ipv4-egress-acl-block",
+            "ipv4-wrong-subnet-address", "ipv4-egress-acl-block", "dhcpv4-scope-exhausted",
         }
         scenarios = catalogue["scenarios"]
         self.assertEqual({item["id"] for item in scenarios}, expected_ids)
