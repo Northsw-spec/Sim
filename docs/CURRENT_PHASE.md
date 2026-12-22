@@ -4,6 +4,20 @@
 **Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**  
 **P3:** `NOT_STARTED`
 
+## Verifierad main-checkpoint efter PR #30
+
+På `main@19324ca79920f4133e0ee56c60ed3ef7ae57095f` är Static CI
+[51043012122](https://github.com/Northsw-spec/Sim/actions/runs/51043012122),
+Linuxpaketering och arkivattestering
+[51043012063](https://github.com/Northsw-spec/Sim/actions/runs/51043012063) samt
+pinned native OMNeT++/INET
+[51043012067](https://github.com/Northsw-spec/Sim/actions/runs/51043012067)
+**PASS**. Native-jobbet körde alla 54 steg, inklusive omvalidering av den då
+14 scenarier långa referenskatalogen. Linux-körningens digestkontroll och
+GitHub OIDC/Sigstore-attestering passerade. PR #30 utökade endast
+träningskatalogen och lade inte till protokolladapter eller protokollfamilj.
+Denna checkpoint ändrar inte P1-statusen.
+
 ## Verifierad main-checkpoint efter PR #28
 
 På `main@b2a3e76a27d2ca787a44abc802312646065d7141` passerade
@@ -19,7 +33,8 @@ PR-eventet. PR:ns produktkod och mergeade `main` har identisk källkod.
 ## P1-arkitekturprövning
 
 [Den appomfattande prövningen](P1_ARCHITECTURE_REVIEW.md) är
-**PARTIALLY_VERIFIED** på ovanstående main-SHA. Två tidigare arkitekturgap,
+**PARTIALLY_VERIFIED** på `main@b2a3e76a27d2ca787a44abc802312646065d7141`,
+före PR #30. Två tidigare arkitekturgap,
 native-root-appägarskap och compile-manifest, är åtgärdade. Granskningen
 reproducerade inget nytt strukturellt fel. P1 förblir **IN_PROGRESS**.
 Nästa P1-steg är en avgränsad evidensprövning av resurs- och säkerhetsgränser

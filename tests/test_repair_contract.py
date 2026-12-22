@@ -31,7 +31,7 @@ def check(case: str, candidate):
 class RepairConstraintsTests(unittest.TestCase):
     def test_all_repairable_catalogue_cases_use_exact_v3_allowlists(self):
         repairable = [case for case in CATALOG.values() if case.get("repairDocument")]
-        self.assertEqual(len(repairable), 9)
+        self.assertEqual(len(repairable), 11)
         for case in repairable:
             with self.subTest(case=case["id"]):
                 candidate = repaired(case["id"])
@@ -133,6 +133,28 @@ class RepairConstraintsTests(unittest.TestCase):
                                   if fact["id"] != "nat-static-udp-address-map"]
         with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
             check("nat-missing-static-map", unauthorized)
+
+    def test_prefix_repair_changes_only_the_client_interface_prefix_length(self):
+        candidate = repaired("ipv4-prefix-mismatch")
+        report = check("ipv4-prefix-mismatch", candidate)
+        self.assertEqual(report["changed"], [
+            "update-fact:ip-host-a-eth0:/data/prefixLength",
+        ])
+        unauthorized = copy.deepcopy(candidate)
+        next(fact for fact in unauthorized["facts"] if fact["id"] == "ip-host-a-eth0")[
+            "data"]["address"] = "10.0.0.3"
+        with self.assertRaisesRegex(DocumentError, "REPAIR_UNRELATED_CHANGE"):
+            check("ipv4-prefix-mismatch", unauthorized)
+
+    def test_acl_repair_removes_only_the_stale_udp_discard_policy(self):
+        candidate = repaired("ipv4-egress-acl-block")
+        report = check("ipv4-egress-acl-block", candidate)
+        self.assertEqual(report["changed"], ["remove-fact:egress-discard"])
+        unauthorized = copy.deepcopy(candidate)
+        next(fact for fact in unauthorized["facts"] if fact["id"] == "echo-traffic")[
+            "data"]["destinationPort"] = 1235
+        with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
+            check("ipv4-egress-acl-block", unauthorized)
 
     def test_candidate_may_choose_different_values_only_at_approved_v3_paths(self):
         candidate = repaired("vlan-two-switch-bad-tag")

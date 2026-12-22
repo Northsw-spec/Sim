@@ -18,14 +18,15 @@ def runner_control(directory: str, *, status: str = "SCENARIO_VERIFIED", exit_co
 class EngineMatrixTests(unittest.TestCase):
     def test_scenario_matrix_contains_all_original_and_fail_closed_stp_cases(self):
         names = [entry["id"] for entry in SCENARIOS]
-        self.assertEqual(len(names), 14)
+        self.assertEqual(len(names), 16)
         self.assertEqual(len(set(names)), len(names))
         self.assertTrue({"direct-hosts", "switched-hosts", "missing-route", "vlan-two-switch",
                          "vlan-two-switch-bad-tag", "dhcpv4-late-server", "ospfv2-path", "ospfv2-area-mismatch",
                          "rstp-ring", "rstp-disabled-loop-control", "rstp-mixed-interface",
                          "ipv4-wrong-next-hop", "dns-record-mismatch",
-                         "nat-missing-static-map"}.issubset(names))
-        self.assertEqual(sum(bool(entry.get("repairDocument")) for entry in SCENARIOS), 9)
+                         "nat-missing-static-map", "ipv4-prefix-mismatch",
+                         "ipv4-egress-acl-block"}.issubset(names))
+        self.assertEqual(sum(bool(entry.get("repairDocument")) for entry in SCENARIOS), 11)
 
     def test_catalogue_selects_registered_native_product_extensions(self):
         inventory = json.loads(
@@ -43,6 +44,9 @@ class EngineMatrixTests(unittest.TestCase):
         self.assertEqual(
             _required_extension_names(catalogue["dns-record-mismatch"], inventory),
             {"SimDns"},
+        )
+        self.assertEqual(
+            _required_extension_names(catalogue["ipv4-egress-acl-block"], inventory), set(),
         )
         self.assertEqual(
             _required_extension_names(catalogue["direct-hosts"], inventory), set(),

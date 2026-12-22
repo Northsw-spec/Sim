@@ -12,14 +12,22 @@ from tools.typed_v3_ospf_fixture import typed_ospf_document
 from tools.typed_v3_stp_fixture import typed_stp_document
 from tools.typed_v3_vlan_fixture import typed_vlan_document
 from tools.typed_v3_dhcp_product_fixture import typed_v3_dhcp_no_offer_document
+from tools.typed_v3_acl_fixture import ipv4_acl_document
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def typed_acl_deny_document():
+    return ipv4_acl_document("deny")
+
+
 TESTS = (
     (typed_ospf_document, "ospfv2-path", "typed-v3-ospfv2-path"),
     (typed_stp_document, "rstp-ring", "typed-v3-rstp-ring"),
     (typed_vlan_document, "vlan-two-switch", "typed-v3-vlan-two-switch"),
     (typed_v3_dhcp_no_offer_document, "dhcpv4-late-server",
      "typed-v3-executable-dhcp-no-offer-before-ping"),
+    (typed_acl_deny_document, "ipv4-egress-acl-block", "typed-v3-ipv4-acl-deny"),
 )
 
 
@@ -33,6 +41,7 @@ class V3ScenarioProvenanceTests(unittest.TestCase):
             "ospfv2-path", "ospfv2-area-mismatch", "rstp-ring",
             "ipv4-wrong-next-hop", "dns-record-mismatch", "nat-missing-static-map",
             "rstp-disabled-loop-control", "rstp-mixed-interface", "dhcpv4-late-server",
+            "ipv4-prefix-mismatch", "ipv4-egress-acl-block",
         }
         scenarios = catalogue["scenarios"]
         self.assertEqual({item["id"] for item in scenarios}, expected_ids)

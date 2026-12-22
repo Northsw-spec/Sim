@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "assertions": [
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[1]",
+      "scalar": "packetSent:count",
+      "operator": ">=",
+      "value": 1
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[1]",
+      "scalar": "packetReceived:count",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "echoedPk:count",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "router",
+      "moduleSuffix": "ipv4.ipsec",
+      "scalar": "outDrop:count",
+      "operator": ">",
+      "value": 0
+    }
+  ]
+}
