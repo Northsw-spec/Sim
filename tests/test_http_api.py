@@ -995,12 +995,15 @@ class HttpApiTests(unittest.TestCase):
     def test_scenario_catalog_never_claims_unexecuted_current_commit_verification(self):
         status, catalog = self.call("GET", "/api/scenarios")
         self.assertEqual(status, 200)
-        self.assertEqual(len(catalog["items"]), 41)
+        self.assertEqual(len(catalog["items"]), 48)
         self.assertEqual({item["status"] for item in catalog["items"]}, {"REFERENCE_SCENARIO"})
         self.assertIn("historiska", catalog["statusNote"].lower())
         self.assertEqual(catalog["learningPath"]["schemaVersion"], 1)
-        self.assertEqual(len(catalog["learningPath"]["lessons"]), 41)
+        self.assertEqual(len(catalog["learningPath"]["lessons"]), 48)
         by_id = {item["id"]: item for item in catalog["items"]}
+        for scenario_id in ["ipv6-routed-forward-route-missing","ipv6-routed-return-route-missing","ipv6-routed-wrong-destination-prefix","ipv6-routed-wrong-return-prefix","ipv4-host-default-gateway-missing","ipv4-router-default-next-hop-wrong","ipv4-stale-route-overrides-default"]:
+            self.assertEqual(len(by_id[scenario_id]["hints"]), 3)
+            self.assertIn("repairPolicy", by_id[scenario_id])
         for scenario_id in ["ipv4-router-wrong-destination-network","ipv4-router-return-wrong-next-hop","ipv4-router-transit-address-mismatch","switch-trunk-link-interrupted","switch-client-link-interrupted","ipv4-router-transit-link-interrupted"]:
             self.assertEqual(len(by_id[scenario_id]["hints"]), 3)
             self.assertIn("repairPolicy", by_id[scenario_id])

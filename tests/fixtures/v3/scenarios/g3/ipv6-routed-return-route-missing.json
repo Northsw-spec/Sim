@@ -1,0 +1,233 @@
+{
+  "schemaVersion": 3,
+  "id": "ipv6-routed-return-route-missing",
+  "revision": 1,
+  "simulation": {
+    "simTimeLimit": "12s",
+    "seed": 1701
+  },
+  "elements": [
+    {
+      "id": "host-a",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "HHosta",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "router-r",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.Router",
+          "nedName": "RRouterr",
+          "gateSizes": {
+            "ethg": 2
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "host-b",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "HHostb",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "ipv6-config",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.networklayer.configurator.ipv6.Ipv6NetworkConfigurator",
+          "nedName": "cfg6",
+          "gateSizes": {},
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "if-host-a-eth0",
+      "kind": "network.interface",
+      "parentId": "host-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "if-router-r-eth0",
+      "kind": "network.interface",
+      "parentId": "router-r",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "if-router-r-eth1",
+      "kind": "network.interface",
+      "parentId": "router-r",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "if-host-b-eth0",
+      "kind": "network.interface",
+      "parentId": "host-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "link-left",
+      "kind": "network.physical-link",
+      "sourceId": "if-host-a-eth0",
+      "targetId": "if-router-r-eth0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "link-right",
+      "kind": "network.physical-link",
+      "sourceId": "if-router-r-eth1",
+      "targetId": "if-host-b-eth0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    }
+  ],
+  "facts": [
+    {
+      "id": "ip-host-a-0",
+      "kind": "network.ipv6.address",
+      "kindVersion": 1,
+      "ownerId": "if-host-a-eth0",
+      "references": [],
+      "data": {
+        "address": "2001:db8:1::1",
+        "prefixLength": 64
+      }
+    },
+    {
+      "id": "ip-router-r-0",
+      "kind": "network.ipv6.address",
+      "kindVersion": 1,
+      "ownerId": "if-router-r-eth0",
+      "references": [],
+      "data": {
+        "address": "2001:db8:1::fe",
+        "prefixLength": 64
+      }
+    },
+    {
+      "id": "ip-router-r-1",
+      "kind": "network.ipv6.address",
+      "kindVersion": 1,
+      "ownerId": "if-router-r-eth1",
+      "references": [],
+      "data": {
+        "address": "2001:db8:2::fe",
+        "prefixLength": 64
+      }
+    },
+    {
+      "id": "ip-host-b-0",
+      "kind": "network.ipv6.address",
+      "kindVersion": 1,
+      "ownerId": "if-host-b-eth0",
+      "references": [],
+      "data": {
+        "address": "2001:db8:2::1",
+        "prefixLength": 64
+      }
+    },
+    {
+      "id": "route-out",
+      "kind": "network.ipv6.static-route",
+      "kindVersion": 1,
+      "ownerId": "host-a",
+      "data": {
+        "destination": "2001:db8:2::/64",
+        "nextHop": "2001:db8:1::fe"
+      },
+      "references": [
+        {
+          "role": "outgoing-interface",
+          "targetId": "if-host-a-eth0"
+        }
+      ]
+    },
+    {
+      "id": "echo6",
+      "kind": "network.traffic.icmpv6",
+      "kindVersion": 1,
+      "ownerId": "host-a",
+      "references": [
+        {
+          "role": "destination",
+          "targetId": "host-b"
+        }
+      ],
+      "data": {
+        "destinationAddress": "2001:db8:2::1",
+        "startTime": "3s",
+        "stopTime": "7s"
+      }
+    }
+  ],
+  "inetOverrides": {
+    "status": "NOT_SEMANTICALLY_BOUND",
+    "settings": [
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "checksumMode",
+        "value": "computed"
+      }
+    ]
+  }
+}
