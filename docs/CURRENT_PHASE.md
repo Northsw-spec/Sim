@@ -4,6 +4,16 @@
 **Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**  
 **P3:** `NOT_STARTED`
 
+## Verifierad main-checkpoint efter PR #26
+
+På `main@c8fa876d6adab0562474ccb418d3609e9ffb6af2` passerade
+[Static](https://github.com/Northsw-spec/Sim/actions/runs/50930590574),
+[Linux](https://github.com/Northsw-spec/Sim/actions/runs/50930590006) och
+[native](https://github.com/Northsw-spec/Sim/actions/runs/50930590745).
+Browserjobbet kördes. Static:s PR-head-orkestrering var SKIPPED på push.
+Linux-arkivens attestering passerade och native-jobbet körde alla 54 steg.
+Resultaten gäller den angivna revisionen.
+
 ## Verifierad main-checkpoint efter PR #25
 
 På `main@8cac850d8d75da3b166a48b3dc8dd695200b7f6f` passerade
