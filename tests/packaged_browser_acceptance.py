@@ -662,6 +662,10 @@ def browser_flow(page, origin: str, access_key: str, output: Path) -> tuple[str,
     expect(page.locator("#topology")).to_be_visible(timeout=12000)
     assert page.locator("#graph").count() == 0, "retired second editor remains"
 
+    # Training lives in the collapsible probe panel.
+    page.locator("#probe-toggle").click()
+    expect(page.locator("#probe-panel")).to_be_visible(timeout=12000)
+
     # Optional catalogue hints stay collapsed until the learner requests them.
     page.locator("#training-refresh").click()
     expect(page.locator('#training-scenario option[value="dns-wrong-a-record"]')).to_have_count(
