@@ -1347,7 +1347,7 @@ class AppServiceTests(unittest.TestCase):
                     state.workers[run["id"]].join(timeout=3)
             for worker in state.workers.values():
                 worker.join(timeout=3)
-            self.assertEqual(len(set(accepted)), 15)
+            self.assertEqual(len(set(accepted)), 16)
             self.assertTrue(set(accepted).issubset(state.runs))
 
     def test_client_cannot_replace_trusted_catalogue_assertions(self):
