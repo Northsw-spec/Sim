@@ -1,0 +1,268 @@
+{
+  "schemaVersion": 3,
+  "id": "wireless-client-wrong-channel",
+  "revision": 0,
+  "elements": [
+    {
+      "id": "host-a",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.wireless.WirelessHost",
+          "nedName": "hostA",
+          "nedPosition": {
+            "x": 180,
+            "y": 120
+          },
+          "gateSizes": {},
+          "parameters": {
+            "numWlanInterfaces": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "host-b",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "hostB",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "medium",
+      "kind": "network.module",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211ScalarRadioMedium",
+          "nedName": "radioMedium",
+          "gateSizes": {},
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "ip-config",
+      "kind": "network.module",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator",
+          "nedName": "configurator",
+          "gateSizes": {},
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "if-host-a-wlan0",
+      "kind": "network.interface",
+      "parentId": "host-a",
+      "properties": {
+        "mediaKind": "network.wlan",
+        "adminState": "up",
+        "binding": {
+          "wlanIndex": 0
+        }
+      }
+    },
+    {
+      "id": "ap",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.wireless.AccessPoint",
+          "nedName": "accessPoint",
+          "nedPosition": {
+            "x": 200,
+            "y": 120
+          },
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {
+            "numWlanInterfaces": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "ap-eth0",
+      "kind": "network.interface",
+      "parentId": "ap",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "host-b-eth0",
+      "kind": "network.interface",
+      "parentId": "host-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "ap-wlan0",
+      "kind": "network.interface",
+      "parentId": "ap",
+      "properties": {
+        "mediaKind": "network.wlan",
+        "adminState": "up",
+        "binding": {
+          "wlanIndex": 0
+        }
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "ap-uplink",
+      "kind": "network.physical-link",
+      "sourceId": "ap-eth0",
+      "targetId": "host-b-eth0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    }
+  ],
+  "facts": [
+    {
+      "id": "ip-a",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "if-host-a-wlan0",
+      "data": {
+        "address": "192.168.42.1",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ip-b",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "host-b-eth0",
+      "data": {
+        "address": "192.168.42.2",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "icmp-radio",
+      "kind": "network.traffic.icmp",
+      "kindVersion": 2,
+      "ownerId": "host-b",
+      "data": {
+        "destinationAddress": "192.168.42.1",
+        "startTime": "5s",
+        "stopTime": "14s"
+      },
+      "references": [
+        {
+          "role": "destination",
+          "targetId": "host-a"
+        }
+      ]
+    },
+    {
+      "id": "wifi-ap",
+      "kind": "network.wlan.infrastructure",
+      "kindVersion": 1,
+      "ownerId": "ap",
+      "references": [],
+      "data": {
+        "ssid": "SimLab",
+        "band": "2.4 GHz",
+        "channelIndex": 0,
+        "macAddress": "02:00:00:00:00:01"
+      }
+    },
+    {
+      "id": "wifi-host-a",
+      "kind": "network.wlan.infrastructure",
+      "kindVersion": 1,
+      "ownerId": "host-a",
+      "references": [],
+      "data": {
+        "ssid": "SimLab",
+        "band": "2.4 GHz",
+        "channelIndex": 0,
+        "macAddress": "02:00:00:00:00:02"
+      }
+    }
+  ],
+  "simulation": {
+    "simTimeLimit": "16s",
+    "seed": 17
+  },
+  "inetOverrides": {
+    "status": "NOT_SEMANTICALLY_BOUND",
+    "settings": [
+      {
+        "scope": "module",
+        "moduleId": "host-a",
+        "path": "mobility.typename",
+        "value": "StationaryMobility"
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-a",
+        "path": "mobility.initFromDisplayString",
+        "value": true
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-a",
+        "path": "mobility.updateFromDisplayString",
+        "value": false
+      },
+      {
+        "scope": "module",
+        "moduleId": "ap",
+        "path": "mobility.typename",
+        "value": "StationaryMobility"
+      },
+      {
+        "scope": "module",
+        "moduleId": "ap",
+        "path": "mobility.initFromDisplayString",
+        "value": true
+      },
+      {
+        "scope": "module",
+        "moduleId": "ap",
+        "path": "mobility.updateFromDisplayString",
+        "value": false
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "arp.typename",
+        "value": "GlobalArp"
+      }
+    ]
+  }
+}

@@ -31,7 +31,7 @@ def check(case: str, candidate):
 class RepairConstraintsTests(unittest.TestCase):
     def test_all_repairable_catalogue_cases_use_exact_v3_allowlists(self):
         repairable = [case for case in CATALOG.values() if case.get("repairDocument")]
-        self.assertEqual(len(repairable), 14)
+        self.assertEqual(len(repairable), 15)
         for case in repairable:
             with self.subTest(case=case["id"]):
                 candidate = repaired(case["id"])
@@ -169,6 +169,12 @@ class RepairConstraintsTests(unittest.TestCase):
             "data"]["prefixLength"] = 23
         with self.assertRaisesRegex(DocumentError, "REPAIR_UNRELATED_CHANGE"):
             check("ipv4-wrong-subnet-address", unauthorized)
+
+    def test_wifi_repair_changes_only_the_client_channel(self):
+        candidate = repaired("wireless-client-wrong-channel")
+        report = check("wireless-client-wrong-channel", candidate)
+        self.assertEqual(report["changed"], ["update-fact:wifi-host-a:/data/channelIndex"])
+        self.assertTrue(report["constraintsChecked"])
 
     def test_physical_link_repair_removes_only_the_interruption_fact(self):
         candidate = repaired("ipv4-physical-link-interrupted")

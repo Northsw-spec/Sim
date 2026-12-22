@@ -18,15 +18,15 @@ def runner_control(directory: str, *, status: str = "SCENARIO_VERIFIED", exit_co
 class EngineMatrixTests(unittest.TestCase):
     def test_scenario_matrix_contains_all_original_and_fail_closed_stp_cases(self):
         names = [entry["id"] for entry in SCENARIOS]
-        self.assertEqual(len(names), 19)
+        self.assertEqual(len(names), 20)
         self.assertEqual(len(set(names)), len(names))
         self.assertTrue({"direct-hosts", "switched-hosts", "missing-route", "vlan-two-switch",
                          "vlan-two-switch-bad-tag", "dhcpv4-late-server", "dhcpv4-scope-exhausted", "ospfv2-path", "ospfv2-area-mismatch",
                          "rstp-ring", "rstp-disabled-loop-control", "rstp-mixed-interface",
                          "ipv4-wrong-next-hop", "ipv4-wrong-default-gateway", "dns-record-mismatch",
                          "nat-missing-static-map", "ipv4-wrong-subnet-address",
-                         "ipv4-egress-acl-block", "ipv4-physical-link-interrupted"}.issubset(names))
-        self.assertEqual(sum(bool(entry.get("repairDocument")) for entry in SCENARIOS), 14)
+                         "ipv4-egress-acl-block", "ipv4-physical-link-interrupted", "wireless-client-wrong-channel"}.issubset(names))
+        self.assertEqual(sum(bool(entry.get("repairDocument")) for entry in SCENARIOS), 15)
 
     def test_catalogue_selects_registered_native_product_extensions(self):
         inventory = json.loads(
