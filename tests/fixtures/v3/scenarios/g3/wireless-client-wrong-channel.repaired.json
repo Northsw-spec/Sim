@@ -9,7 +9,7 @@
       "properties": {
         "binding": {
           "engine": "inet",
-          "nedType": "inet.node.wireless.WirelessHost",
+          "nedType": "inet.node.inet.WirelessHost",
           "nedName": "hostA",
           "nedPosition": {
             "x": 180,
