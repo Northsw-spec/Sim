@@ -334,7 +334,7 @@
           {
             "id": "router-a-right-net",
             "paths": [
-              "/references/0/targetId"
+              "/references"
             ]
           }
         ],

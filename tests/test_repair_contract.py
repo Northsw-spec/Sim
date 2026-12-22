@@ -129,7 +129,7 @@ class RepairConstraintsTests(unittest.TestCase):
         candidate = repaired("ipv4-route-wrong-egress-interface")
         report = check("ipv4-route-wrong-egress-interface", candidate)
         self.assertEqual(report["changed"], [
-            "update-fact:router-a-right-net:/references/0/targetId",
+            "update-fact:router-a-right-net:/references",
         ])
 
     def test_more_specific_route_repair_removes_only_the_blackhole_host_route(self):
