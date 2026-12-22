@@ -995,7 +995,7 @@ class HttpApiTests(unittest.TestCase):
     def test_scenario_catalog_never_claims_unexecuted_current_commit_verification(self):
         status, catalog = self.call("GET", "/api/scenarios")
         self.assertEqual(status, 200)
-        self.assertEqual(len(catalog["items"]), 18)
+        self.assertEqual(len(catalog["items"]), 19)
         self.assertEqual({item["status"] for item in catalog["items"]}, {"REFERENCE_SCENARIO"})
         self.assertIn("historiska", catalog["statusNote"].lower())
         self.assertEqual(catalog["learningPath"]["schemaVersion"], 1)

@@ -31,7 +31,7 @@ def check(case: str, candidate):
 class RepairConstraintsTests(unittest.TestCase):
     def test_all_repairable_catalogue_cases_use_exact_v3_allowlists(self):
         repairable = [case for case in CATALOG.values() if case.get("repairDocument")]
-        self.assertEqual(len(repairable), 14
+        self.assertEqual(len(repairable), 14)
         for case in repairable:
             with self.subTest(case=case["id"]):
                 candidate = repaired(case["id"])
