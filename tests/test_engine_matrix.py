@@ -95,7 +95,9 @@ class EngineMatrixTests(unittest.TestCase):
                 run_dir.mkdir()
                 (run_dir / "run.log").write_text(
                     "x" * (70 * 1024)
-                    + "\nSimulation error: incompatible IPv4 prefixes on a shared link\n",
+                    + "\nSimulation ERROR: incompatible IPv4 prefixes on a shared link\n"
+                    + "17223: calling fini: /lib/example.so [0]\n"
+                    + "ERROR The run operation stopped with error: Child process exit code 1\n",
                     encoding="utf-8",
                 )
                 return CompletedProcess(args=argv, returncode=1,
@@ -116,9 +118,11 @@ class EngineMatrixTests(unittest.TestCase):
             self.assertEqual(result["cases"][0]["runnerClaim"], "ENGINE_ERROR")
             self.assertIn('"runnerClaim": "ENGINE_ERROR"', transcript.getvalue())
             self.assertIn(
-                "Simulation error: incompatible IPv4 prefixes on a shared link",
+                "Simulation ERROR: incompatible IPv4 prefixes on a shared link",
                 transcript.getvalue(),
             )
+            self.assertNotIn("calling fini:", transcript.getvalue())
+            self.assertIn("Child process exit code 1", transcript.getvalue())
             verifier.assert_not_called()
 
     def test_invalid_engine_result_commit_never_produces_suite_pass(self):

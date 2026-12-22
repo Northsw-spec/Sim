@@ -148,6 +148,20 @@ def _behavior_delta(before: list[dict[str, Any]], after: list[dict[str, Any]]) -
     return changes
 
 
+def _failure_log_excerpt(log_text: str) -> str:
+    lines = [line.strip() for line in log_text.splitlines()]
+    markers = ("error", "fatal", "exception", "assert", "failed", "aborted", "not found", "cannot")
+    diagnostics = [
+        line for line in lines
+        if any(marker in line.lower() for marker in markers)
+        and "calling fini:" not in line.lower()
+        and "calling init:" not in line.lower()
+    ]
+    if diagnostics:
+        return "\n".join(diagnostics[-20:])[-2500:]
+    return "\n".join((*lines[:10], "…", *lines[-10:]))[-2500:]
+
+
 def _run_document(
     *, document: Path, expectations: Path, engine: Path,
     inventory: Path, output: Path, commit: str, timeout: int,
@@ -187,9 +201,10 @@ def _run_document(
             reason = completed.stderr[-2500:]
             if not reason:
                 try:
-                    reason = read_bounded_regular_bytes(
+                    log_text = read_bounded_regular_bytes(
                         run_dir / "run.log", 16 * 1024 * 1024,
-                    ).decode("utf-8", errors="replace")[-2500:]
+                    ).decode("utf-8", errors="replace")
+                    reason = _failure_log_excerpt(log_text)
                 except (OSError, ValueError, RuntimeError) as error:
                     reason = f"native run log unavailable ({type(error).__name__}: {error})"
                 if not reason:
