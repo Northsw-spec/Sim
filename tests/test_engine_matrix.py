@@ -91,9 +91,16 @@ class EngineMatrixTests(unittest.TestCase):
             output = Path(temporary) / "out"
 
             def failed_runner(argv, **kwargs):
-                (output / run_name).mkdir()
+                run_dir = output / run_name
+                run_dir.mkdir()
+                (run_dir / "run.log").write_text(
+                    "Simulation error: incompatible IPv4 prefixes on a shared link\n",
+                    encoding="utf-8",
+                )
                 return CompletedProcess(args=argv, returncode=1,
-                                        stdout=runner_control(run_name, exit_code=1), stderr="runner terminated")
+                                        stdout=runner_control(
+                                            run_name, status="ENGINE_ERROR", exit_code=1,
+                                        ), stderr="")
 
             with mock.patch("tools.run_engine_matrix._git_commit", return_value="a" * 40), \
                  mock.patch("tools.run_engine_matrix.subprocess.run", side_effect=failed_runner), \
@@ -105,10 +112,11 @@ class EngineMatrixTests(unittest.TestCase):
             self.assertEqual(result["status"], "FAIL")
             self.assertEqual(result["verified"], 0)
             self.assertEqual(result["cases"][0]["status"], "RUNNER_FAILED")
-            self.assertEqual(result["cases"][0]["runnerClaim"], "SCENARIO_VERIFIED")
+            self.assertEqual(result["cases"][0]["runnerClaim"], "ENGINE_ERROR")
             self.assertIn(
-                'direct-hosts details: {"runnerClaim": "SCENARIO_VERIFIED", '
-                '"reason": "runner terminated"}', transcript.getvalue(),
+                'direct-hosts details: {"runnerClaim": "ENGINE_ERROR", '
+                '"reason": "Simulation error: incompatible IPv4 prefixes on a shared link\\n"}',
+                transcript.getvalue(),
             )
             verifier.assert_not_called()
 

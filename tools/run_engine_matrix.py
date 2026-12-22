@@ -25,6 +25,7 @@ if str(ROOT) not in sys.path:
 from tools.verify_evidence import verify_evidence, EvidenceVerificationError  # noqa: E402
 from sim.runner_protocol import parse_runner_control, read_published_manifest  # noqa: E402
 from sim.model_binding import executable_ned_types_for_document  # noqa: E402
+from sim.evidence_io import read_bounded_regular_bytes  # noqa: E402
 
 SCENARIOS = json.loads((ROOT / "capabilities/scenarios.json").read_text(encoding="utf-8"))["scenarios"]
 
@@ -183,8 +184,16 @@ def _run_document(
             "manifestPath": str(run_dir.resolve() / "manifest.json"),
         }
         if completed.returncode:
+            reason = completed.stderr[-2500:]
+            if not reason:
+                try:
+                    reason = read_bounded_regular_bytes(
+                        run_dir / "run.log", 64 * 1024,
+                    ).decode("utf-8", errors="replace")[-2500:]
+                except (OSError, ValueError, RuntimeError):
+                    reason = ""
             result.update(status="RUNNER_FAILED", runnerClaim=control["status"],
-                          reason=completed.stderr[-2500:] or "scenario runner rejected the run")
+                          reason=reason or "scenario runner rejected the run")
             return result
         manifest_path, manifest = read_published_manifest(
             output, control["runDirectory"], control["manifestSha256"]
