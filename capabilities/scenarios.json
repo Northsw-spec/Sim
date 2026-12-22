@@ -970,14 +970,179 @@
         "Jämför OSPF-nätverkstypen på båda ändar av router-till-router-länken.",
         "Sätt router B:s kärninterface till point-to-point och kontrollera grannskap och trafik igen."
       ]
+    },
+    {
+      "id": "switch-vlan-ingress-filter",
+      "title": "Klientporten släpper in fel VLAN",
+      "category": "Switching / VLAN-filter",
+      "difficulty": 2,
+      "incident": "Klienterna har adresser i samma nät och länkarna är uppe. Trafiken från klient A stoppas vid switch A:s klientport trots att båda klienterna använder VLAN 42.",
+      "task": "Följ trafiken till switch A. Jämför VLAN-taggen med ingressfiltret på klientporten. Rätta bara den portens tillåtna VLAN och verifiera TCP-trafiken.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/switch-vlan-ingress-filter.json",
+      "expectations": "tests/fixtures/g3/switch-vlan-ingress-filter.expected.json",
+      "repairExpectations": "tests/fixtures/g3/switch-vlan-ingress-filter.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "vlan-policy-switch-a",
+            "paths": [
+              "/data/inboundFilter/eth0"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/switch-vlan-ingress-filter.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/switch-vlan-ingress-filter.repaired.json",
+      "hints": [
+        "Kontrollera länkar och IP-adresser innan du går vidare till VLAN.",
+        "Jämför ingressfiltret på switch A:s port mot klient A med VLAN 42.",
+        "Trunken kan vara korrekt även när klientportens ingressfilter släpper ramar."
+      ]
+    },
+    {
+      "id": "switch-trunk-egress-filter",
+      "title": "Trunkens utgående filter blockerar VLAN",
+      "category": "Switching / VLAN-filter",
+      "difficulty": 2,
+      "incident": "Klienterna i VLAN 42 har länkkontakt. Switch A tar emot trafiken från klient A, men VLAN 42 släpps inte ut på trunken mot switch B.",
+      "task": "Följ ramarna genom switch A och jämför ingress och egress på trunkporten. Rätta det utgående filtret för VLAN 42 och verifiera hela TCP-överföringen.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/switch-trunk-egress-filter.json",
+      "expectations": "tests/fixtures/g3/switch-trunk-egress-filter.expected.json",
+      "repairExpectations": "tests/fixtures/g3/switch-trunk-egress-filter.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "vlan-policy-switch-a",
+            "paths": [
+              "/data/outboundFilter/eth1"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/switch-trunk-egress-filter.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/switch-trunk-egress-filter.repaired.json",
+      "hints": [
+        "Kontrollera att klientens trafik når den första switchen.",
+        "Jämför VLAN-listorna i båda riktningarna på trunkportarna.",
+        "Leta efter släppta ramar i switch A:s utgående VLAN-filter."
+      ]
+    },
+    {
+      "id": "ipv4-router-missing-return-route",
+      "title": "Returrouten saknas på fjärrroutern",
+      "category": "IPv4-routing / returväg",
+      "difficulty": 3,
+      "incident": "Klient A skickar ping till klient B genom två routrar. Förfrågan når fram, men svaret kommer inte tillbaka. Alla länkar är uppe.",
+      "task": "Kontrollera vägen i båda riktningarna. Jämför fjärrrouterns routingtabell med klient A:s nät. Lägg till den saknade returvägen och verifiera ping.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-router-missing-return-route.json",
+      "expectations": "tests/fixtures/g3/ipv4-router-missing-return-route.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-router-missing-return-route.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [
+          "router-b-left-net"
+        ],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-router-missing-return-route.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-router-missing-return-route.repaired.json",
+      "hints": [
+        "Kontrollera om Echo Request når klient B.",
+        "Följ Echo Reply till routern närmast klient B.",
+        "Fjärrroutern behöver en route till 192.168.1.0/24 via transitlänken."
+      ]
+    },
+    {
+      "id": "ipv4-router-default-route-missing",
+      "title": "Standardrouten saknas på kantroutern",
+      "category": "IPv4-routing / standardroute",
+      "difficulty": 2,
+      "incident": "Klient A når sin lokala router men kommer inte vidare till nätet bakom router B. Transitlänken fungerar och fjärrroutern har en returväg.",
+      "task": "Läs router A:s routingtabell och slå upp måladressen. Kontrollera om en mer specifik route eller standardroute finns. Återställ endast standardrouten via transitgrannen och verifiera ping.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-router-default-route-missing.json",
+      "expectations": "tests/fixtures/g3/ipv4-router-default-route-missing.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-router-default-route-missing.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [
+          "router-a-default"
+        ],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-router-default-route-missing.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-router-default-route-missing.repaired.json",
+      "hints": [
+        "Börja med att kontrollera klientens gateway och transitlänken.",
+        "Sök efter en matchande route för 192.168.2.2 i router A:s tabell.",
+        "En IPv4-standardroute skrivs 0.0.0.0/0 och behöver ett nåbart nästa hopp."
+      ]
+    },
+    {
+      "id": "ipv4-static-routing-loop",
+      "title": "En värdspecifik route skapar en routingslinga",
+      "category": "IPv4-routing / längsta prefix",
+      "difficulty": 3,
+      "incident": "Ping till servern misslyckas trots att båda routrarna har rutter. En felaktig värdspecifik route på router B skickar trafiken tillbaka mot router A.",
+      "task": "Jämför route-uppslagningen för 192.168.2.2 på båda routrarna. Identifiera den mer specifika /32-routen som pekar tillbaka. Ta bort endast den felaktiga routen och verifiera ping.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-static-routing-loop.json",
+      "expectations": "tests/fixtures/g3/ipv4-static-routing-loop.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-static-routing-loop.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [
+          "router-b-loop-host-route"
+        ],
+        "allowedChangedFacts": [],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-static-routing-loop.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-static-routing-loop.repaired.json",
+      "hints": [
+        "Kontrollera vilken route som faktiskt matchar måladressen på varje router.",
+        "En /32 vinner över ett anslutet /24-nät när båda matchar.",
+        "Jämför nästa hopp på båda routrarna för samma måladress."
+      ]
     }
   ],
-  "statusNote": "Samtliga tjugotre versionlåsta referensscenarier har definierade assertions. Historiska körresultat dokumenteras separat. REFERENCE_SCENARIO beskriver katalogposten, inte körstatus eller en motorvarning. Native CI-bevis är separat och bundet till exakt källrevision. Aktuellt utfall visas efter en verklig INET-körning.",
+  "statusNote": "Samtliga trettiofem versionlåsta referensscenarier har definierade assertions. Historiska körresultat dokumenteras separat. REFERENCE_SCENARIO beskriver katalogposten, inte körstatus eller en motorvarning. Native CI-bevis är separat och bundet till exakt källrevision. Aktuellt utfall visas efter en verklig INET-körning.",
   "learningPath": {
     "schemaVersion": 1,
     "id": "network-foundations",
     "title": "Lärstig för nätverksgrunder",
-    "description": "Rekommenderad ordning genom katalogens trettio nuvarande scenarier. Förkunskaper är vägledning, inte spärrar. Sim sparar inte elevens progression.",
+    "description": "Rekommenderad ordning genom katalogens trettiofem nuvarande scenarier. Förkunskaper är vägledning, inte spärrar. Sim sparar inte elevens progression.",
     "lessons": [
       {
         "order": 1,
@@ -1252,6 +1417,56 @@
           "ospfv2-area-mismatch"
         ],
         "order": 30
+      },
+      {
+        "order": 31,
+        "scenarioId": "switch-vlan-ingress-filter",
+        "module": "Switchportar och VLAN",
+        "objective": "Lokalisera ett felaktigt ingressfilter på en klientnära switchport och verifiera rättningen.",
+        "prerequisiteIds": [
+          "vlan-two-switch",
+          "vlan-two-switch-bad-tag"
+        ]
+      },
+      {
+        "order": 32,
+        "scenarioId": "switch-trunk-egress-filter",
+        "module": "Switchportar och VLAN",
+        "objective": "Skilj ett utgående trunkfilter från ett ingressfel genom att följa trafiken port för port.",
+        "prerequisiteIds": [
+          "vlan-trunk-allowed-list-mismatch",
+          "switch-vlan-ingress-filter"
+        ]
+      },
+      {
+        "order": 33,
+        "scenarioId": "ipv4-router-missing-return-route",
+        "module": "Routingtabeller och returvägar",
+        "objective": "Skilj en fungerande framväg från en saknad returroute i en routad topologi.",
+        "prerequisiteIds": [
+          "ipv4-missing-return-route",
+          "ipv4-wrong-next-hop"
+        ]
+      },
+      {
+        "order": 34,
+        "scenarioId": "ipv4-router-default-route-missing",
+        "module": "Routingtabeller och returvägar",
+        "objective": "Hitta en saknad standardroute i en routers tabell och verifiera trafik till fjärrnätet.",
+        "prerequisiteIds": [
+          "missing-route",
+          "ipv4-wrong-next-hop"
+        ]
+      },
+      {
+        "order": 35,
+        "scenarioId": "ipv4-static-routing-loop",
+        "module": "Routingtabeller och returvägar",
+        "objective": "Förklara en routingslinga med längsta prefix och ta bort en felaktig värdspecifik route.",
+        "prerequisiteIds": [
+          "ipv4-more-specific-route-blackhole",
+          "ipv4-router-missing-return-route"
+        ]
       }
     ]
   }

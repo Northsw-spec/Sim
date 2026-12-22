@@ -31,7 +31,7 @@ def check(case: str, candidate):
 class RepairConstraintsTests(unittest.TestCase):
     def test_all_repairable_catalogue_cases_use_exact_v3_allowlists(self):
         repairable = [case for case in CATALOG.values() if case.get("repairDocument")]
-        self.assertEqual(len(repairable), 25)
+        self.assertEqual(len(repairable), 30)
         for case in repairable:
             with self.subTest(case=case["id"]):
                 candidate = repaired(case["id"])
@@ -47,6 +47,18 @@ class RepairConstraintsTests(unittest.TestCase):
                 unauthorized["revision"] += 1
                 with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
                     check(case["id"], unauthorized)
+
+    def test_switch_and_router_repairs_change_only_the_diagnosed_configuration(self):
+        expected = {
+            "switch-vlan-ingress-filter": ["update-fact:vlan-policy-switch-a:/data/inboundFilter/eth0"],
+            "switch-trunk-egress-filter": ["update-fact:vlan-policy-switch-a:/data/outboundFilter/eth1"],
+            "ipv4-router-missing-return-route": ["add-fact:router-b-left-net"],
+            "ipv4-router-default-route-missing": ["add-fact:router-a-default"],
+            "ipv4-static-routing-loop": ["remove-fact:router-b-loop-host-route"],
+        }
+        for case, changes in expected.items():
+            with self.subTest(case=case):
+                self.assertEqual(check(case, repaired(case))["changed"], changes)
 
     def test_dhcp_repair_changes_only_server_start_time(self):
         candidate = repaired("dhcpv4-late-server")
