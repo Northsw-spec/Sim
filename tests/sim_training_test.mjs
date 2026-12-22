@@ -47,7 +47,7 @@ const expected = new Set([
   "ipv4-wrong-next-hop",
   "dns-record-mismatch",
   "nat-missing-static-map",
-  "ipv4-prefix-mismatch",
+  "ipv4-wrong-subnet-address",
   "ipv4-egress-acl-block",
 ]);
 

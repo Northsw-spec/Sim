@@ -26,16 +26,16 @@
       "repairExpectations": "tests/fixtures/g2/switched-hosts.expected.json"
     },
     {
-      "id": "ipv4-prefix-mismatch",
-      "title": "Fel subnetmask hindrar lokal IPv4-trafik",
+      "id": "ipv4-wrong-subnet-address",
+      "title": "Klienten har en IPv4-adress i fel subnet",
       "category": "IPv4 / adressering och subnet",
       "difficulty": 2,
-      "incident": "Klienten 10.0.0.1 kan inte nå servern 10.0.0.200 på samma aktiva Ethernet-länk. Den godkända nätplanen anger 10.0.0.0/24 för båda värdarna.",
-      "task": "Verifiera att länken är uppe. Jämför varje värds IPv4-adress och prefixlängd med nätplanen och följ klientens on-link-beslut, route- och ARP-observationer. Korrigera endast klientens prefixlängd och kör om. Bekräfta faktisk ICMP Echo-retur.",
+      "incident": "Klienten 10.0.1.1 kan inte nå servern 10.0.0.200 på samma aktiva Ethernet-länk. Den godkända nätplanen anger 10.0.0.0/24 för båda värdarna.",
+      "task": "Verifiera att länken är uppe. Jämför varje värds IPv4-adress och prefixlängd med nätplanen och följ klientens on-link-beslut, route- och ARP-observationer. Korrigera endast klientens IPv4-adress och kör om. Bekräfta faktisk ICMP Echo-retur.",
       "status": "REFERENCE_SCENARIO",
-      "document": "tests/fixtures/v3/scenarios/g3/ipv4-prefix-mismatch.json",
-      "expectations": "tests/fixtures/g3/ipv4-prefix-mismatch.expected.json",
-      "repairExpectations": "tests/fixtures/g3/ipv4-prefix-mismatch.repaired.expected.json",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-subnet-address.json",
+      "expectations": "tests/fixtures/g3/ipv4-wrong-subnet-address.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-wrong-subnet-address.repaired.expected.json",
       "repairPolicy": {
         "schemaVersion": 2,
         "allowedAddedFacts": [],
@@ -44,7 +44,7 @@
           {
             "id": "ip-host-a-eth0",
             "paths": [
-              "/data/prefixLength"
+              "/data/address"
             ]
           }
         ],
@@ -52,9 +52,9 @@
         "allowedRemovedElements": [],
         "allowedAddedRelations": [],
         "allowedRemovedRelations": [],
-        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-prefix-mismatch.repaired.json"
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-subnet-address.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-prefix-mismatch.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-subnet-address.repaired.json"
     },
     {
       "id": "missing-route",
@@ -420,9 +420,9 @@
         ]
       },
       {
-        "scenarioId": "ipv4-prefix-mismatch",
+        "scenarioId": "ipv4-wrong-subnet-address",
         "module": "IPv4-adressering och subnet",
-        "objective": "Skilj en aktiv Ethernet-länk från klientens on-link-prefix och verifiera route, ARP och faktisk svarstrafik.",
+        "objective": "Skilj en aktiv Ethernet-länk från klientens IPv4-adress och subnet. Följ on-link-beslut, route, ARP och faktisk svarstrafik.",
         "prerequisiteIds": [
           "direct-hosts"
         ],

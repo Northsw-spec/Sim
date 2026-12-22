@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "id": "training-ipv4-prefix-mismatch",
+  "id": "training-ipv4-wrong-subnet-address",
   "revision": 1,
   "simulation": {
     "simTimeLimit": "2s",
@@ -107,7 +107,7 @@
       "ownerId": "if-host-a-eth0",
       "data": {
         "address": "10.0.0.1",
-        "prefixLength": 25
+        "prefixLength": 24
       },
       "references": []
     },

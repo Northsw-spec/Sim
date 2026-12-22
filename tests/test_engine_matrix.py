@@ -24,7 +24,7 @@ class EngineMatrixTests(unittest.TestCase):
                          "vlan-two-switch-bad-tag", "dhcpv4-late-server", "ospfv2-path", "ospfv2-area-mismatch",
                          "rstp-ring", "rstp-disabled-loop-control", "rstp-mixed-interface",
                          "ipv4-wrong-next-hop", "dns-record-mismatch",
-                         "nat-missing-static-map", "ipv4-prefix-mismatch",
+                         "nat-missing-static-map", "ipv4-wrong-subnet-address",
                          "ipv4-egress-acl-block"}.issubset(names))
         self.assertEqual(sum(bool(entry.get("repairDocument")) for entry in SCENARIOS), 11)
 

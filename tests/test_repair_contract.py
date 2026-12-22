@@ -134,17 +134,17 @@ class RepairConstraintsTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
             check("nat-missing-static-map", unauthorized)
 
-    def test_prefix_repair_changes_only_the_client_interface_prefix_length(self):
-        candidate = repaired("ipv4-prefix-mismatch")
-        report = check("ipv4-prefix-mismatch", candidate)
+    def test_subnet_repair_changes_only_the_client_interface_address(self):
+        candidate = repaired("ipv4-wrong-subnet-address")
+        report = check("ipv4-wrong-subnet-address", candidate)
         self.assertEqual(report["changed"], [
-            "update-fact:ip-host-a-eth0:/data/prefixLength",
+            "update-fact:ip-host-a-eth0:/data/address",
         ])
         unauthorized = copy.deepcopy(candidate)
         next(fact for fact in unauthorized["facts"] if fact["id"] == "ip-host-a-eth0")[
-            "data"]["address"] = "10.0.0.3"
+            "data"]["prefixLength"] = 23
         with self.assertRaisesRegex(DocumentError, "REPAIR_UNRELATED_CHANGE"):
-            check("ipv4-prefix-mismatch", unauthorized)
+            check("ipv4-wrong-subnet-address", unauthorized)
 
     def test_acl_repair_removes_only_the_stale_udp_discard_policy(self):
         candidate = repaired("ipv4-egress-acl-block")
