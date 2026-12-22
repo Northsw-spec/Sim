@@ -1,0 +1,426 @@
+{
+  "schemaVersion": 3,
+  "id": "switch-trunk-link-interrupted",
+  "revision": 1,
+  "elements": [
+    {
+      "id": "host-a",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "if-host-a-ethg-0",
+      "kind": "network.interface",
+      "parentId": "host-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "switch-a",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.ethernet.EthernetSwitch",
+          "gateSizes": {
+            "ethg": 2
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "if-switch-a-ethg-0",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "if-switch-a-ethg-1",
+      "kind": "network.interface",
+      "parentId": "switch-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "switch-b",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.ethernet.EthernetSwitch",
+          "gateSizes": {
+            "ethg": 2
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "if-switch-b-ethg-0",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "if-switch-b-ethg-1",
+      "kind": "network.interface",
+      "parentId": "switch-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "host-b",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "if-host-b-ethg-0",
+      "kind": "network.interface",
+      "parentId": "host-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "configurator",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator",
+          "nedName": "configurator",
+          "gateSizes": {},
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "scenario-manager",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.common.scenario.ScenarioManager",
+          "nedName": "scenarioManager",
+          "gateSizes": {},
+          "parameters": {}
+        }
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "host-a-access",
+      "kind": "network.physical-link",
+      "sourceId": "if-host-a-ethg-0",
+      "targetId": "if-switch-a-ethg-0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "switch-trunk",
+      "kind": "network.physical-link",
+      "sourceId": "if-switch-a-ethg-1",
+      "targetId": "if-switch-b-ethg-0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "host-b-access",
+      "kind": "network.physical-link",
+      "sourceId": "if-switch-b-ethg-1",
+      "targetId": "if-host-b-ethg-0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    }
+  ],
+  "facts": [
+    {
+      "id": "vlan-ip-host-a",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "if-host-a-ethg-0",
+      "data": {
+        "address": "10.42.0.1",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "vlan-ip-host-b",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "if-host-b-ethg-0",
+      "data": {
+        "address": "10.42.0.2",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "vlan-policy-host-a",
+      "kind": "network.layer2.vlan.policy",
+      "kindVersion": 1,
+      "ownerId": "host-a",
+      "data": {
+        "outboundMapper": {
+          "eth0": {
+            "-1": 42
+          }
+        },
+        "inboundFilter": {
+          "eth0": [
+            42
+          ]
+        },
+        "outboundFilter": {
+          "eth0": [
+            42
+          ]
+        }
+      },
+      "references": []
+    },
+    {
+      "id": "vlan-policy-host-b",
+      "kind": "network.layer2.vlan.policy",
+      "kindVersion": 1,
+      "ownerId": "host-b",
+      "data": {
+        "outboundMapper": {
+          "eth0": {
+            "-1": 42
+          }
+        },
+        "inboundFilter": {
+          "eth0": [
+            42
+          ]
+        },
+        "outboundFilter": {
+          "eth0": [
+            42
+          ]
+        }
+      },
+      "references": []
+    },
+    {
+      "id": "vlan-policy-switch-a",
+      "kind": "network.layer2.vlan.policy",
+      "kindVersion": 1,
+      "ownerId": "switch-a",
+      "data": {
+        "inboundFilter": {
+          "*": [
+            42
+          ]
+        },
+        "outboundFilter": {
+          "*": [
+            42
+          ]
+        }
+      },
+      "references": []
+    },
+    {
+      "id": "vlan-policy-switch-b",
+      "kind": "network.layer2.vlan.policy",
+      "kindVersion": 1,
+      "ownerId": "switch-b",
+      "data": {
+        "inboundFilter": {
+          "*": [
+            42
+          ]
+        },
+        "outboundFilter": {
+          "*": [
+            42
+          ]
+        }
+      },
+      "references": []
+    },
+    {
+      "id": "icmp-probe",
+      "kind": "network.traffic.icmp",
+      "kindVersion": 2,
+      "ownerId": "host-a",
+      "data": {
+        "destinationAddress": "10.42.0.2",
+        "startTime": "0.5s",
+        "stopTime": "5.5s"
+      },
+      "references": [
+        {
+          "role": "destination",
+          "targetId": "host-b"
+        }
+      ]
+    },
+    {
+      "id": "cable-down",
+      "kind": "network.fault.link-down",
+      "kindVersion": 2,
+      "ownerId": "switch-trunk",
+      "data": {
+        "at": "2s"
+      },
+      "references": []
+    }
+  ],
+  "simulation": {
+    "simTimeLimit": "6s",
+    "seed": 17
+  },
+  "inetOverrides": {
+    "settings": [
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "fcsMode",
+        "value": "computed"
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "checksumMode",
+        "value": "computed"
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "llc.typename",
+        "value": ""
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "ethernet.typename",
+        "value": "EthernetLayer"
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "eth[*].typename",
+        "value": "LayeredEthernetInterface"
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "eth[*].bitrate",
+        "value": {
+          "type": "quantity",
+          "value": "100Mbps"
+        }
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "bridging.typename",
+        "value": "BridgingLayer"
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "bridging.macTableModule",
+        "value": ""
+      },
+      {
+        "scope": "pattern",
+        "pattern": "**",
+        "path": "ieee8021q.typename",
+        "value": "Ieee8021qProtocol"
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-a",
+        "path": "bridging.directionReverser.typename",
+        "value": ""
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-a",
+        "path": "bridging.interfaceRelay.typename",
+        "value": ""
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-b",
+        "path": "bridging.directionReverser.typename",
+        "value": ""
+      },
+      {
+        "scope": "module",
+        "moduleId": "host-b",
+        "path": "bridging.interfaceRelay.typename",
+        "value": ""
+      }
+    ],
+    "status": "NOT_SEMANTICALLY_BOUND"
+  }
+}

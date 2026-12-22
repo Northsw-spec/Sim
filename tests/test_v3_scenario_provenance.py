@@ -43,6 +43,7 @@ class V3ScenarioProvenanceTests(unittest.TestCase):
             "rstp-disabled-loop-control", "rstp-mixed-interface", "dhcpv4-late-server",
             "ipv4-wrong-subnet-address", "ipv4-wrong-prefix-length", "ipv4-egress-acl-block", "dhcpv4-scope-exhausted", "ipv4-physical-link-interrupted", "wireless-client-wrong-channel",
             "switch-vlan-ingress-filter", "switch-trunk-egress-filter", "ipv4-router-missing-return-route", "ipv4-router-default-route-missing", "ipv4-static-routing-loop",
+            "ipv4-router-wrong-destination-network", "ipv4-router-return-wrong-next-hop", "ipv4-router-transit-address-mismatch", "switch-trunk-link-interrupted", "switch-client-link-interrupted", "ipv4-router-transit-link-interrupted",
         }
         scenarios = catalogue["scenarios"]
         self.assertEqual({item["id"] for item in scenarios}, expected_ids)

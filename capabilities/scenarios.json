@@ -1135,14 +1135,215 @@
         "En /32 vinner över ett anslutet /24-nät när båda matchar.",
         "Jämför nästa hopp på båda routrarna för samma måladress."
       ]
+    },
+    {
+      "id": "ipv4-router-wrong-destination-network",
+      "title": "Statisk route pekar på fel fjärrnät",
+      "category": "IPv4-routing / routetabell",
+      "difficulty": 2,
+      "incident": "Klient A når sin gateway och transitlänken är uppe. Servern i 192.168.2.0/24 svarar ändå inte.",
+      "task": "Slå upp 192.168.2.2 i router A:s routingtabell. Jämför route-destinationen med serverns nät. Rätta enbart nätadressen och verifiera ping.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-router-wrong-destination-network.json",
+      "expectations": "tests/fixtures/g3/ipv4-router-wrong-destination-network.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-router-wrong-destination-network.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "router-a-right-net",
+            "paths": [
+              "/data/destination"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-router-wrong-destination-network.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-router-wrong-destination-network.repaired.json",
+      "hints": [
+        "Kontrollera att klientens gateway svarar.",
+        "Läs hela destinationen inklusive nätadressen i den statiska routen.",
+        "En route till 192.168.3.0/24 matchar inte 192.168.2.2."
+      ]
+    },
+    {
+      "id": "ipv4-router-return-wrong-next-hop",
+      "title": "Returrouten har fel nästa hopp",
+      "category": "IPv4-routing / returväg",
+      "difficulty": 3,
+      "incident": "Echo Request når servern genom två routrar. Returrouten finns på router B men pekar mot en adress som inte svarar.",
+      "task": "Följ svaret från servern. Jämför nästa hopp i router B:s route till klientnätet med transitgrannens adress. Rätta bara nästa hopp och verifiera ping.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-router-return-wrong-next-hop.json",
+      "expectations": "tests/fixtures/g3/ipv4-router-return-wrong-next-hop.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-router-return-wrong-next-hop.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "router-b-left-net",
+            "paths": [
+              "/data/nextHop"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-router-return-wrong-next-hop.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-router-return-wrong-next-hop.repaired.json",
+      "hints": [
+        "Bekräfta att framvägen fungerar.",
+        "Läs router B:s route till 192.168.1.0/24.",
+        "Jämför nästa hopp med router A:s transitadress 192.168.60.1."
+      ]
+    },
+    {
+      "id": "ipv4-router-transit-address-mismatch",
+      "title": "Transitgrannens IP stämmer inte med nästa hopp",
+      "category": "IPv4-routing / routerlänk",
+      "difficulty": 2,
+      "incident": "De två routrarnas transitlänk är uppe men klienterna når inte varandra. Den dokumenterade transitadressen på router B är 192.168.60.2.",
+      "task": "Jämför router A:s nästa hopp med den faktiska adressen på router B:s transitinterface. Återställ den dokumenterade adressen och verifiera trafik åt båda håll.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-router-transit-address-mismatch.json",
+      "expectations": "tests/fixtures/g3/ipv4-router-transit-address-mismatch.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-router-transit-address-mismatch.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "ip-router-b-eth0",
+            "paths": [
+              "/data/address"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-router-transit-address-mismatch.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-router-transit-address-mismatch.repaired.json",
+      "hints": [
+        "Kontrollera transitlänkens fysiska status.",
+        "Jämför IP-adresserna på båda transitinterfacen med routetabellen.",
+        "Router A söker 192.168.60.2. Kontrollera vilken adress router B faktiskt har."
+      ]
+    },
+    {
+      "id": "switch-trunk-link-interrupted",
+      "title": "Trunkkabeln bryts under pågående trafik",
+      "category": "Switching / fysisk länk",
+      "difficulty": 2,
+      "incident": "Klienterna i VLAN 42 kan först pinga varandra. Efter en kort stund slutar svaren trots oförändrad VLAN-konfiguration.",
+      "task": "Följ ping före och efter avbrottet. Kontrollera trunkens båda portar och skilj ett länkfel från ett VLAN-filter. Återställ länken och verifiera hela körningen.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/switch-trunk-link-interrupted.json",
+      "expectations": "tests/fixtures/g3/switch-trunk-link-interrupted.expected.json",
+      "repairExpectations": "tests/fixtures/g3/switch-trunk-link-interrupted.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [
+          "cable-down"
+        ],
+        "allowedChangedFacts": [],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/switch-trunk-link-interrupted.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/switch-trunk-link-interrupted.repaired.json",
+      "hints": [
+        "Kontrollera om några ping svarar innan felet uppstår.",
+        "Jämför trunkens länkstatus före och efter avbrottet.",
+        "Om båda klientportarna fungerar, kontrollera länken mellan switcharna."
+      ]
+    },
+    {
+      "id": "switch-client-link-interrupted",
+      "title": "Klientens switchkabel bryts under trafik",
+      "category": "Switching / klientport",
+      "difficulty": 2,
+      "incident": "Klient A har först kontakt med klient B. Efter en stund försvinner trafiken på klient A:s anslutning.",
+      "task": "Kontrollera klientens kabel och switchport innan du ändrar VLAN. Återställ den brutna länken och verifiera ping.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/switch-client-link-interrupted.json",
+      "expectations": "tests/fixtures/g3/switch-client-link-interrupted.expected.json",
+      "repairExpectations": "tests/fixtures/g3/switch-client-link-interrupted.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [
+          "cable-down"
+        ],
+        "allowedChangedFacts": [],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/switch-client-link-interrupted.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/switch-client-link-interrupted.repaired.json",
+      "hints": [
+        "Börja på klientens närmaste switchport.",
+        "Jämför klientportens länkstatus med trunkens status.",
+        "En fungerande trunk hjälper inte om klientens egen anslutning är bruten."
+      ]
+    },
+    {
+      "id": "ipv4-router-transit-link-interrupted",
+      "title": "Transitlänken mellan routrarna bryts",
+      "category": "IPv4-routing / transitlänk",
+      "difficulty": 2,
+      "incident": "Klient A når först klient B genom två routrar. Efter ett avbrott på transitlänken försvinner svaren.",
+      "task": "Följ trafiken över båda routrarna före och efter avbrottet. Kontrollera transitlänkens status och nästa hopp. Återställ länken och verifiera ping.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-router-transit-link-interrupted.json",
+      "expectations": "tests/fixtures/g3/ipv4-router-transit-link-interrupted.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-router-transit-link-interrupted.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [
+          "cable-down"
+        ],
+        "allowedChangedFacts": [],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-router-transit-link-interrupted.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-router-transit-link-interrupted.repaired.json",
+      "hints": [
+        "Kontrollera om ping fungerar innan avbrottet.",
+        "Jämför transitinterfacens länkstatus med routingtabellerna.",
+        "Kontrollera den fysiska länken till nästa hopp innan du ändrar statiska rutter."
+      ]
     }
   ],
-  "statusNote": "Samtliga trettiofem versionlåsta referensscenarier har definierade assertions. Historiska körresultat dokumenteras separat. REFERENCE_SCENARIO beskriver katalogposten, inte körstatus eller en motorvarning. Native CI-bevis är separat och bundet till exakt källrevision. Aktuellt utfall visas efter en verklig INET-körning.",
+  "statusNote": "Samtliga fyrtioen versionlåsta referensscenarier har definierade assertions. Historiska körresultat dokumenteras separat. REFERENCE_SCENARIO beskriver katalogposten, inte körstatus eller en motorvarning. Native CI-bevis är separat och bundet till exakt källrevision. Aktuellt utfall visas efter en verklig INET-körning.",
   "learningPath": {
     "schemaVersion": 1,
     "id": "network-foundations",
     "title": "Lärstig för nätverksgrunder",
-    "description": "Rekommenderad ordning genom katalogens trettiofem nuvarande scenarier. Förkunskaper är vägledning, inte spärrar. Sim sparar inte elevens progression.",
+    "description": "Rekommenderad ordning genom katalogens fyrtioen nuvarande scenarier. Förkunskaper är vägledning, inte spärrar. Sim sparar inte elevens progression.",
     "lessons": [
       {
         "order": 1,
@@ -1466,6 +1667,66 @@
         "prerequisiteIds": [
           "ipv4-more-specific-route-blackhole",
           "ipv4-router-missing-return-route"
+        ]
+      },
+      {
+        "order": 36,
+        "scenarioId": "ipv4-router-wrong-destination-network",
+        "module": "Routingtabeller och returvägar",
+        "objective": "Hitta ett felaktigt destinationsnät i en statisk route.",
+        "prerequisiteIds": [
+          "ipv4-router-default-route-missing",
+          "ipv4-route-prefix-too-specific"
+        ]
+      },
+      {
+        "order": 37,
+        "scenarioId": "ipv4-router-return-wrong-next-hop",
+        "module": "Routingtabeller och returvägar",
+        "objective": "Skilj en felaktig returroute från en saknad framroute.",
+        "prerequisiteIds": [
+          "ipv4-router-missing-return-route",
+          "ipv4-wrong-next-hop"
+        ]
+      },
+      {
+        "order": 38,
+        "scenarioId": "ipv4-router-transit-address-mismatch",
+        "module": "Routerinterface och transitlänkar",
+        "objective": "Lokalisera en adressavvikelse på en routerlänk med routingtabell och ARP.",
+        "prerequisiteIds": [
+          "ipv4-router-gateway-address-mismatch",
+          "ipv4-wrong-next-hop"
+        ]
+      },
+      {
+        "order": 39,
+        "scenarioId": "switch-trunk-link-interrupted",
+        "module": "Fysisk felsökning av switchar och routrar",
+        "objective": "Isolera ett trunkavbrott med tidsordnade ping- och länksignaler.",
+        "prerequisiteIds": [
+          "switch-trunk-egress-filter",
+          "ipv4-physical-link-interrupted"
+        ]
+      },
+      {
+        "order": 40,
+        "scenarioId": "switch-client-link-interrupted",
+        "module": "Fysisk felsökning av switchar och routrar",
+        "objective": "Skilj ett klientnära länkfel från ett fel på trunken.",
+        "prerequisiteIds": [
+          "switch-vlan-ingress-filter",
+          "ipv4-physical-link-interrupted"
+        ]
+      },
+      {
+        "order": 41,
+        "scenarioId": "ipv4-router-transit-link-interrupted",
+        "module": "Fysisk felsökning av switchar och routrar",
+        "objective": "Lokalisera ett transitavbrott trots oförändrade statiska rutter.",
+        "prerequisiteIds": [
+          "ipv4-router-transit-address-mismatch",
+          "ipv4-physical-link-interrupted"
         ]
       }
     ]

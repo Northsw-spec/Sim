@@ -1,5 +1,11 @@
 # STYRDOKUMENT — GENOMFÖRANDE, KVALITET OCH BESLUT FÖR SIM
 
+> **Stående ägarbeslut 2026-12-22.** Ägaren har uttryckligen godkänt merge av
+> Sim-PR:er när tillämpliga gransknings-, branchskydds- och CI-grindar är
+> uppfyllda. Kontrollera exakt PR-HEAD före varje merge och verifiera
+> därefter `main` inklusive tillämplig releaseattestering. Beslutet ger inget
+> tillstånd att kringgå skydd, ändra grindar eller aktivera automatisk merge.
+
 > **Verifierad main-bas före underhålls-PR #16, 2026-12-21.** PR #15 var basen på `main@714519376db6d0a24c19e856a4c01476a88003e4`. Static CI 50720303509, Linuxpaketering och releasearkiv-attestering 50720303495 samt pinned native-workflow 50720303577 passerade på samma bas-HEAD. Native-jobbet körde alla 54 steg utan överhoppade steg. Dessa historiska resultat styrker inte senare HEAD:ar. P1 är fortsatt `IN_PROGRESS`, P3 `NOT_STARTED`. Aktiva PR-uppgifter och deras HEAD-status ska kontrolleras live i GitHub. Se [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md).
 >
 > **Historisk ACL-status.** Den begränsade IPv4 UDP egress ACL @1-profilen genomfördes i en tidigare P1-etapp. Profilens verifieringsgränser och revisionsbundna bevis finns i de historiska avsnitten i [docs/CURRENT_PHASE.md](docs/CURRENT_PHASE.md); ACL-arbete ingår inte i den aktuella UI-refaktoreringen.

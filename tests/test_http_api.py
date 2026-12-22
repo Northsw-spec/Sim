@@ -995,12 +995,15 @@ class HttpApiTests(unittest.TestCase):
     def test_scenario_catalog_never_claims_unexecuted_current_commit_verification(self):
         status, catalog = self.call("GET", "/api/scenarios")
         self.assertEqual(status, 200)
-        self.assertEqual(len(catalog["items"]), 35)
+        self.assertEqual(len(catalog["items"]), 41)
         self.assertEqual({item["status"] for item in catalog["items"]}, {"REFERENCE_SCENARIO"})
         self.assertIn("historiska", catalog["statusNote"].lower())
         self.assertEqual(catalog["learningPath"]["schemaVersion"], 1)
-        self.assertEqual(len(catalog["learningPath"]["lessons"]), 35)
+        self.assertEqual(len(catalog["learningPath"]["lessons"]), 41)
         by_id = {item["id"]: item for item in catalog["items"]}
+        for scenario_id in ["ipv4-router-wrong-destination-network","ipv4-router-return-wrong-next-hop","ipv4-router-transit-address-mismatch","switch-trunk-link-interrupted","switch-client-link-interrupted","ipv4-router-transit-link-interrupted"]:
+            self.assertEqual(len(by_id[scenario_id]["hints"]), 3)
+            self.assertIn("repairPolicy", by_id[scenario_id])
         for scenario_id in ["switch-vlan-ingress-filter","switch-trunk-egress-filter","ipv4-router-missing-return-route","ipv4-router-default-route-missing","ipv4-static-routing-loop"]:
             self.assertEqual(len(by_id[scenario_id]["hints"]), 3)
             self.assertIn("repairPolicy", by_id[scenario_id])
