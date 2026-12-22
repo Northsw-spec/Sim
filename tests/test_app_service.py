@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 19206)
-Total output lines: 1427
-
 from __future__ import annotations
 
 import base64
@@ -400,7 +397,682 @@ class AppServiceTests(unittest.TestCase):
 
     def test_project_save_size_boundary_matches_restart_load_contract(self):
         original_document = self.project_fixture_v3()
-        with tempfile.TemporaryDirectory() …9206 tokens truncated…ey",
+        with tempfile.TemporaryDirectory() as temporary:
+            data_root = Path(temporary) / "data"
+            state = AppState(Path("/workspace/Sim-engine"), data_root, "test-key", "test-csrf")
+            first = state.save_project({"name": "Durable", "document": original_document, "viewLayout": {"positions": {}, "zoom": 1}})
+            path = state.projects_root / f"{first['id']}.json"
+            timestamp = "2026-12-05T00:00:00+00:00"
+
+            def payload_for_size(target_size, next_revision):
+                document = json.loads(json.dumps(original_document))
+                document["revision"] = next_revision
+                document["provenance"] = {"bulk": ""}
+                record = {
+                    "schemaVersion": 1,
+                    "id": first["id"],
+                    "name": "Boundary",
+                    "document": document,
+                    "viewLayout": {"positions": {}, "zoom": 1.0},
+                    "updatedAt": timestamp,
+                }
+                empty_size = len((json.dumps(record, indent=2, ensure_ascii=False, sort_keys=True, allow_nan=False) + "\n").encode("utf-8"))
+                document["provenance"]["bulk"] = "x" * (target_size - empty_size)
+                actual_size = len((json.dumps(record, indent=2, ensure_ascii=False, sort_keys=True, allow_nan=False) + "\n").encode("utf-8"))
+                self.assertEqual(actual_size, target_size)
+                return {"projectId": first["id"], "baseRevision": next_revision - 1, "name": "Boundary", "document": document, "viewLayout": {"positions": {}, "zoom": 1}}
+
+            with mock.patch("sim.projects.now_utc", return_value=timestamp):
+                below = state.save_project(payload_for_size(MAX_PROJECT_BYTES - 1, 2))
+                self.assertEqual(path.stat().st_size, MAX_PROJECT_BYTES - 1)
+                exact = state.save_project(payload_for_size(MAX_PROJECT_BYTES, 3))
+                self.assertEqual(path.stat().st_size, MAX_PROJECT_BYTES)
+                original_bytes = path.read_bytes()
+                with self.assertRaisesRegex(ValueError, "serialized project exceeds the 4 MiB persistence limit"):
+                    state.save_project(payload_for_size(MAX_PROJECT_BYTES + 1, 4))
+
+            self.assertEqual(path.read_bytes(), original_bytes)
+            restarted = AppState(Path("/workspace/Sim-engine"), data_root, "test-key", "test-csrf")
+            loaded = restarted.load_project(first["id"])
+            self.assertEqual(loaded["document"]["revision"], exact["revision"])
+            self.assertEqual(exact["revision"], below["revision"] + 1)
+
+    def test_concurrent_process_saves_with_same_revision_have_one_winner(self):
+        document = self.project_fixture_v3()
+        context = multiprocessing.get_context("fork")
+        with tempfile.TemporaryDirectory() as temporary:
+            data_root = Path(temporary) / "data"
+            state = AppState(Path("/workspace/Sim-engine"), data_root, "test-key", "test-csrf")
+            first = state.save_project({"name": "Concurrent", "document": document, "viewLayout": {"positions": {}, "zoom": 1}})
+            barrier = context.Barrier(2)
+            results = context.Queue()
+            payload = {"projectId": first["id"], "baseRevision": 1, "document": document, "viewLayout": {"positions": {}, "zoom": 1}}
+            processes = [context.Process(target=_save_same_revision, args=(str(data_root), {**payload, "name": f"writer-{i}"}, barrier, results)) for i in range(2)]
+            for process in processes:
+                process.start()
+            for process in processes:
+                process.join(10)
+            self.assertTrue(all(process.exitcode == 0 for process in processes))
+            outcomes = sorted(results.get(timeout=1) for _ in processes)
+            self.assertEqual(outcomes, ["conflict", "saved"])
+            loaded = state.load_project(first["id"])
+            self.assertEqual(loaded["document"]["revision"], 2)
+
+    def test_project_save_rejects_symlinked_project_file(self):
+        document = self.project_fixture_v3()
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
+            project = state.save_project({"name": "Safe", "document": document, "viewLayout": {"positions": {}, "zoom": 1}})
+            target = Path(temporary) / "outside.json"
+            target.write_text("outside data\n", encoding="utf-8")
+            project_path = state.projects_root / f"{project['id']}.json"
+            project_path.unlink()
+            project_path.symlink_to(target)
+            with self.assertRaises((OSError, KeyError)):
+                state.save_project({"projectId": project["id"], "baseRevision": 1, "name": "Overwrite", "document": document, "viewLayout": {"positions": {}, "zoom": 1}})
+            self.assertEqual(target.read_text(encoding="utf-8"), "outside data\n")
+
+    def test_project_save_rolls_back_if_directory_commit_fsync_fails(self):
+        document = self.project_fixture_v3()
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
+            project = state.save_project({"name": "Stable", "document": document, "viewLayout": {}})
+            path = state.projects_root / f"{project['id']}.json"
+            original_bytes = path.read_bytes()
+            real_fsync, real_replace = os.fsync, os.replace
+            published = False
+            fsync_failed = False
+
+            def track_replace(source, destination, *args, **kwargs):
+                nonlocal published
+                result = real_replace(source, destination, *args, **kwargs)
+                if source.endswith(".tmp") and destination == f"{project['id']}.json":
+                    published = True
+                return result
+
+            def fail_after_replace(descriptor):
+                nonlocal fsync_failed
+                if published and not fsync_failed and stat.S_ISDIR(os.fstat(descriptor).st_mode):
+                    fsync_failed = True
+                    raise OSError("injected directory fsync failure")
+                return real_fsync(descriptor)
+
+            with mock.patch("sim.projects.os.fsync", side_effect=fail_after_replace), \
+                    mock.patch("sim.projects.os.replace", side_effect=track_replace):
+                with self.assertRaisesRegex(OSError, "injected directory fsync failure"):
+                    state.save_project({
+                        "projectId": project["id"],
+                        "baseRevision": project["revision"],
+                        "name": "Must roll back",
+                        "document": document,
+                        "viewLayout": {},
+                    })
+
+            self.assertEqual(path.read_bytes(), original_bytes)
+            self.assertEqual(state.load_project(project["id"])["name"], "Stable")
+
+    def test_project_save_rolls_back_if_published_file_fails_load_validation(self):
+        document = self.project_fixture_v3()
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
+            project = state.save_project({"name": "Stable", "document": document, "viewLayout": {}})
+            path = state.projects_root / f"{project['id']}.json"
+            original_bytes = path.read_bytes()
+
+            with mock.patch.object(state, "_read_project_at", side_effect=ValueError("injected Load rejection")):
+                with self.assertRaisesRegex(ValueError, "injected Load rejection"):
+                    state.save_project({
+                        "projectId": project["id"],
+                        "baseRevision": project["revision"],
+                        "name": "Must roll back",
+                        "document": document,
+                        "viewLayout": {},
+                    })
+
+            self.assertEqual(path.read_bytes(), original_bytes)
+            self.assertEqual(state.load_project(project["id"])["name"], "Stable")
+
+    def test_project_listing_skips_corrupt_records_and_symlinks(self):
+        document = self.project_fixture_v3()
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
+            valid = state.save_project({"name": "Keep", "document": document, "viewLayout": {}})
+            bad_rows = {
+                "1" * 32: "null\n",
+                "2" * 32: "[]\n",
+                "3" * 32: "{broken\n",
+                "4" * 32: json.dumps({"schemaVersion": 99, "id": "4" * 32}),
+                "7" * 32: json.dumps({"schemaVersion": 1, "id": "7" * 32, "name": "Bad", "document": []}),
+            }
+            valid_record = json.loads((state.projects_root / f"{valid['id']}.json").read_text(encoding="utf-8"))
+            bad_boolean_version = {**valid_record, "schemaVersion": True, "id": "8" * 32}
+            missing_required_field = {**valid_record, "id": "9" * 32}
+            missing_required_field.pop("updatedAt")
+            bad_rows["8" * 32] = json.dumps(bad_boolean_version)
+            bad_rows["9" * 32] = json.dumps(missing_required_field)
+            for project_id, body in bad_rows.items():
+                (state.projects_root / f"{project_id}.json").write_text(body, encoding="utf-8")
+            (state.projects_root / f"{'6' * 32}.json").write_bytes(b" " * (MAX_PROJECT_BYTES + 1))
+            outside = Path(temporary) / "outside.json"
+            outside.write_text((state.projects_root / f"{valid['id']}.json").read_text(encoding="utf-8"), encoding="utf-8")
+            (state.projects_root / f"{'5' * 32}.json").symlink_to(outside)
+
+            restarted = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
+            listed = restarted.list_projects()
+            self.assertEqual([item["id"] for item in listed], [valid["id"]])
+            self.assertEqual(restarted.load_project(valid["id"])["name"], "Keep")
+
+    def test_project_save_rejects_bad_reference_before_replacing_existing_project(self):
+        document = self.project_fixture_v3()
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
+            project = state.save_project({"name": "Valid", "document": document, "viewLayout": {}})
+            path = state.projects_root / f"{project['id']}.json"
+            original_bytes = path.read_bytes()
+            invalid = json.loads(json.dumps(document))
+            invalid["relations"][0]["targetId"] = "missing-device"
+
+            with self.assertRaisesRegex(ValueError, "MISSING_REFERENCE"):
+                state.save_project({
+                    "projectId": project["id"],
+                    "baseRevision": project["revision"],
+                    "name": "Invalid reference",
+                    "document": invalid,
+                    "viewLayout": {},
+                })
+
+            self.assertEqual(path.read_bytes(), original_bytes)
+            self.assertEqual(state.load_project(project["id"])["name"], "Valid")
+
+    def test_evidence_export_does_not_hold_global_run_lock_during_compression(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
+            run_id = "9" * 32
+            run_root = state.runs_root / run_id
+            run_root.mkdir()
+            (run_root / "raw.txt").write_text("immutable raw evidence", encoding="utf-8")
+            state.runs[run_id] = {"id": run_id, "status": "ENGINE_ERROR", "runDirectory": str(run_root), "createdAt": "test"}
+            state._persist_run(state.runs[run_id])
+            entered = threading.Event()
+            release = threading.Event()
+            listed = threading.Event()
+            export_results = []
+            real_open = tarfile.open
+
+            def slow_archive_open(*args, **kwargs):
+                entered.set()
+                release.wait(timeout=3)
+                return real_open(*args, **kwargs)
+
+            def export():
+                with state.archive_run_evidence(run_id) as archive:
+                    export_results.append(archive.read())
+
+            def list_status():
+                state.list_runs()
+                listed.set()
+
+            deleted = threading.Event()
+            cancelled = threading.Event()
+
+            def delete_run():
+                state.delete_completed_run(run_id)
+                deleted.set()
+
+            def cancel_run():
+                state.cancel_run(run_id)
+                cancelled.set()
+
+            with mock.patch("sim.run_evidence_store.tarfile.open", side_effect=slow_archive_open):
+                exporter = threading.Thread(target=export)
+                exporter.start()
+                self.assertTrue(entered.wait(timeout=2))
+                poller = threading.Thread(target=list_status)
+                deleter = threading.Thread(target=delete_run)
+                canceller = threading.Thread(target=cancel_run)
+                poller.start()
+                deleter.start()
+                canceller.start()
+                try:
+                    self.assertTrue(listed.wait(timeout=0.25), "export compression blocked unrelated run polling")
+                    self.assertTrue(cancelled.wait(timeout=0.25), "export compression blocked run cancellation/status access")
+                    self.assertFalse(deleted.wait(timeout=0.05), "deletion raced the in-progress evidence snapshot")
+                finally:
+                    release.set()
+                    exporter.join(timeout=3)
+                    poller.join(timeout=3)
+                    deleter.join(timeout=3)
+                    canceller.join(timeout=3)
+                self.assertFalse(exporter.is_alive())
+                self.assertFalse(poller.is_alive())
+                self.assertFalse(deleter.is_alive())
+                self.assertFalse(canceller.is_alive())
+                self.assertTrue(export_results)
+                self.assertTrue(deleted.is_set())
+                self.assertFalse(run_root.exists())
+                with tarfile.open(fileobj=io.BytesIO(export_results[0]), mode="r:gz") as archive:
+                    self.assertEqual(archive.extractfile(f"sim-evidence/{run_id}/raw.txt").read(), b"immutable raw evidence")
+
+    def test_cancel_during_preparing_terminates_the_process_group(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
+            run_id = "f" * 32
+            run_root = state.runs_root / run_id
+            run_root.mkdir()
+            process = subprocess.Popen(["bash", "-lc", "sleep 30"], start_new_session=True)
+            state.runs[run_id] = {"id": run_id, "status": "PREPARING", "runDirectory": str(run_root), "process": process}
+            try:
+                state.cancel_run(run_id)
+                process.wait(timeout=3)
+                live_members = []
+                for entry in Path("/proc").iterdir():
+                    if not entry.name.isdigit():
+                        continue
+                    try:
+                        fields = (entry / "stat").read_text(encoding="ascii")
+                        state_fields = fields[fields.rfind(")") + 1:].split()
+                        if int(state_fields[2]) == process.pid and state_fields[0] != "Z":
+                            live_members.append(entry.name)
+                    except (OSError, ValueError, IndexError):
+                        continue
+                self.assertEqual(live_members, [])
+            finally:
+                if process.poll() is None:
+                    os.killpg(process.pid, 9)
+                    process.wait(timeout=2)
+
+    def test_timeout_terminates_active_process_group(self):
+        process = subprocess.Popen(["sleep", "30"], start_new_session=True)
+        AppState._terminate_process_group(process, grace=0.1)
+        process.wait(timeout=2)
+        self.assertIsNotNone(process.returncode)
+
+    def test_preparation_child_inherits_resource_limits_before_exec(self):
+        code = "import json,resource; print(json.dumps({name: resource.getrlimit(getattr(resource, name)) for name in ('RLIMIT_CPU','RLIMIT_AS','RLIMIT_FSIZE')}))"
+        output = subprocess.check_output(
+            [sys.executable, "-m", "sim.processes", "--profile", "preparation",
+             "--", sys.executable, "-c", code],
+            cwd=ROOT,
+            text=True,
+        )
+        limits = json.loads(output)
+        self.assertEqual(limits["RLIMIT_CPU"], [185, 186])
+        self.assertEqual(limits["RLIMIT_AS"], [4 * 1024**3, 4 * 1024**3])
+        self.assertEqual(limits["RLIMIT_FSIZE"], [256 * 1024**2, 256 * 1024**2])
+
+    def test_process_group_kill_escalates_when_children_ignore_term(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            child_pid_file = Path(temporary) / "child.pid"
+            code = (
+                "import pathlib,signal,subprocess,sys,time; "
+                "child=subprocess.Popen([sys.executable,'-c',"
+                "'import signal,time; signal.signal(signal.SIGTERM,signal.SIG_IGN); time.sleep(60)']); "
+                f"pathlib.Path({str(child_pid_file)!r}).write_text(str(child.pid)); "
+                "signal.signal(signal.SIGTERM,signal.SIG_IGN); time.sleep(60)"
+            )
+            process = subprocess.Popen([sys.executable, "-c", code], start_new_session=True)
+            try:
+                deadline = time.monotonic() + 2
+                while not child_pid_file.exists() and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertTrue(child_pid_file.exists())
+                child_pid = int(child_pid_file.read_text(encoding="ascii"))
+                AppState._terminate_process_group(process, grace=0.1)
+                self.assertIsNotNone(process.poll())
+                deadline = time.monotonic() + 2
+                child_state = "live"
+                while time.monotonic() < deadline:
+                    try:
+                        child_stat = (Path("/proc") / str(child_pid) / "stat").read_text(encoding="ascii")
+                        child_state = child_stat[child_stat.rfind(")") + 1:].split()[0]
+                        if child_state in {"Z", "X", "x"}:
+                            break
+                    except (FileNotFoundError, ProcessLookupError):
+                        # A successfully killed child can be reaped between
+                        # opening and reading /proc/<pid>/stat (ESRCH).
+                        child_state = "gone"
+                        break
+                    time.sleep(0.02)
+                self.assertIn(child_state, {"Z", "X", "x", "gone"})
+            finally:
+                if process.poll() is None:
+                    os.killpg(process.pid, 9)
+                    process.wait(timeout=2)
+
+    def test_http_server_close_terminates_active_process_groups(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path("/workspace/Sim-engine"), Path(temporary) / "data", "test-key", "test-csrf")
+            run_id = "e" * 32
+            run_root = state.runs_root / run_id
+            run_root.mkdir()
+            process = subprocess.Popen(["sleep", "30"], start_new_session=True)
+            state.runs[run_id] = {"id": run_id, "status": "RUNNING", "runDirectory": str(run_root), "process": process, "processKind": "runner", "processGroupId": process.pid}
+            server = SimHTTPServer(("127.0.0.1", 0), state)
+            server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+            server_thread.start()
+            try:
+                server.shutdown()
+                server.server_close()
+                server_thread.join(timeout=3)
+                process.wait(timeout=3)
+                self.assertEqual(state.get_run(run_id)["status"], "INTERRUPTED")
+                self.assertFalse(server_thread.is_alive())
+            finally:
+                if process.poll() is None:
+                    os.killpg(process.pid, 9)
+                    process.wait(timeout=2)
+                if server_thread.is_alive():
+                    server.shutdown()
+                    server.server_close()
+                    server_thread.join(timeout=2)
+
+    def test_runner_preserves_first_stop_reason(self):
+        for cause, status, message in (
+            ("storage", "RESOURCE_LIMIT", "storage quota exceeded"),
+            ("stdout", "RESOURCE_LIMIT", "runner output limit exceeded"),
+            ("deadline", "TIMEOUT", "run exceeded its total time limit"),
+            ("user", "CANCELLED", None),
+            ("fast_user", "CANCELLED", None),
+            ("fast_deadline", "TIMEOUT", "run exceeded its total time limit"),
+        ):
+            with self.subTest(cause=cause), tempfile.TemporaryDirectory() as temporary:
+                state = AppState(Path(temporary) / "engine", Path(temporary) / "data",
+                                 "test-key", "test-csrf")
+                run_id = "9" * 32
+                root = state.runs_root / run_id
+                root.mkdir()
+                state.runs[run_id] = {"id": run_id, "status": "QUEUED",
+                                      "runDirectory": str(root), "createdAt": "test"}
+                runner = mock.Mock(pid=800001, returncode=1)
+                runner.poll.side_effect = ([1] * 5 if cause.startswith("fast_") else [None, None, 1, 1, 1])
+                runner.wait.return_value = 1
+
+                def launch(*args, stdout, **kwargs):
+                    if cause == "stdout":
+                        stdout.write(b"!" * (MAX_CONTROL_BYTES + 1))
+                        stdout.flush()
+                    if cause in {"user", "fast_user"}:
+                        (root / "cancel.request").touch()
+                    return runner
+
+                with (
+                    mock.patch("sim.engine_run_worker.compile_document"),
+                    mock.patch.object(state, "_extension_manifest_for", return_value=None),
+                    mock.patch("sim.engine_run_worker.subprocess.Popen", side_effect=launch),
+                    mock.patch.object(state, "_run_storage_bytes",
+                                      return_value=state.MAX_RUN_BYTES + (cause == "storage")),
+                    mock.patch("sim.engine_run_worker.time.sleep"),
+                    mock.patch("sim.engine_run_worker.time.monotonic",
+                               side_effect=[0, 211, 211, 211, 211, 211]),
+                    mock.patch("sim.engine_run_worker.read_runner_control_file") as control_reader,
+                ):
+                    state._run_worker(run_id, {"scenarioId": "direct-hosts"}, root)
+                    control_reader.assert_not_called()
+                result = state.get_run(run_id)
+                self.assertEqual(result["status"], status)
+                self.assertEqual(result["error"], message)
+                self.assertEqual(result["exitCode"], 1)
+
+    def test_fast_exiting_runner_cannot_bypass_control_output_limit(self):
+        """A child can finish before the supervisor polls even once."""
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path(temporary) / "engine", Path(temporary) / "data",
+                             "test-key", "test-csrf")
+            run_id = "9" * 32
+            run_root = state.runs_root / run_id
+            run_root.mkdir()
+            state.runs[run_id] = {
+                "id": run_id, "status": "QUEUED",
+                "runDirectory": str(run_root), "createdAt": "test",
+            }
+            state._persist_run(state.runs[run_id])
+
+            fake_process = mock.Mock(pid=800001, returncode=0)
+            fake_process.poll.return_value = 0
+            fake_process.wait.return_value = 0
+
+            def write_and_exit(*args, stdout, **kwargs):
+                stdout.write(b"!" * (MAX_CONTROL_BYTES + 1))
+                stdout.flush()
+                return fake_process
+
+            with (
+                mock.patch("sim.engine_run_worker.compile_document"),
+                mock.patch.object(state, "_extension_manifest_for", return_value=None),
+                mock.patch("sim.engine_run_worker.subprocess.Popen", side_effect=write_and_exit),
+                mock.patch("sim.engine_run_worker.read_runner_control_file") as control_reader,
+            ):
+                state._run_worker(run_id, {"scenarioId": "direct-hosts"}, run_root)
+                control_reader.assert_not_called()
+            result = state.get_run(run_id)
+            self.assertEqual(result["status"], "RESOURCE_LIMIT")
+            self.assertIn("runner output limit exceeded", result["error"])
+            self.assertEqual(result["exitCode"], 0)
+
+    def test_dns_document_dispatches_one_native_build_and_respects_cancellation(self):
+        from tools.typed_v3_dns_fixture import dns_document
+
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path(temporary) / "engine", Path(temporary) / "data",
+                             "test-key", "test-csrf")
+            run_id = "8" * 32
+            folder = state.runs_root / run_id
+            folder.mkdir()
+            state.runs[run_id] = {"id": run_id, "status": "PREPARING",
+                                  "runDirectory": str(folder), "createdAt": "test"}
+            cancel = folder / "cancel.request"
+            manifest = state.extensions_root / "build" / "extensions.json"
+
+            def build(command, *, stdout, **kwargs):
+                self.assertEqual(command[command.index("--extension") + 1], "SimDns")
+                manifest.parent.mkdir(parents=True)
+                manifest.write_text("{}")
+                stdout.write(json.dumps({"manifest": str(manifest)}).encode())
+                stdout.flush()
+                return mock.Mock(pid=800002, returncode=0, **{"poll.return_value": 0})
+
+            with mock.patch("sim.engine_run_setup.subprocess.Popen", side_effect=build) as launch:
+                for positive in (True, False):
+                    self.assertEqual(state._extension_manifest_for(
+                        dns_document(positive=positive), run_id, cancel), manifest)
+                cancel.touch()
+                with self.assertRaises(InterruptedError):
+                    state._extension_manifest_for(dns_document(), run_id, cancel)
+                launch.assert_called_once()
+
+    def test_fast_exit_extension_builder_rejects_malformed_and_oversized_stdout(self):
+        """Builder output failures are execution faults, not invalid source."""
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path(temporary) / "engine", Path(temporary) / "data",
+                             "test-key", "test-csrf")
+            run_id = "8" * 32
+            folder = state.runs_root / run_id
+            folder.mkdir()
+            state.runs[run_id] = {
+                "id": run_id, "status": "PREPARING",
+                "runDirectory": str(folder), "createdAt": "test",
+            }
+            state._persist_run(state.runs[run_id])
+            fake = mock.Mock(pid=800002, returncode=0)
+            fake.poll.return_value = 0
+            failures = (
+                (bytes([255]), "valid manifest"),
+                (b"x" * (MAX_CONTROL_BYTES + 1), "output exceeded its limit"),
+            )
+            for payload, message in failures:
+                with self.subTest(message=message):
+                    def exit_fast(*args, stdout, stderr, **kwargs):
+                        stdout.write(payload)
+                        stdout.flush()
+                        return fake
+                    with mock.patch("sim.engine_run_setup.subprocess.Popen", side_effect=exit_fast):
+                        with self.assertRaisesRegex(RuntimeError, message):
+                            state._ensure_extension(
+                                "SimStpObserver", run_id, folder / "cancel.request"
+                            )
+                    self.assertIsNone(state.runs[run_id]["process"])
+                    self.assertNotIn("SimStpObserver", state.extensions)
+
+            with (
+                mock.patch("sim.engine_run_setup.subprocess.Popen", return_value=fake),
+                mock.patch.object(state, "_run_storage_bytes", side_effect=[1, state.MAX_RUN_BYTES]),
+                self.assertRaisesRegex(RuntimeError, "storage quota exceeded"),
+            ):
+                state._ensure_extension("SimStpObserver", run_id, folder / "cancel.request")
+            self.assertNotIn("SimStpObserver", state.extensions)
+
+    def test_extension_builder_is_reaped_on_failed_initial_journal(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path(temporary) / "engine", Path(temporary) / "data",
+                             "test-key", "test-csrf")
+            run_id = "7" * 32
+            folder = state.runs_root / run_id
+            folder.mkdir()
+            state.runs[run_id] = {
+                "id": run_id, "status": "PREPARING",
+                "runDirectory": str(folder), "createdAt": "test",
+            }
+            fake = mock.Mock(pid=800003)
+            fake.poll.return_value = None
+            with (
+                mock.patch("sim.engine_run_setup.subprocess.Popen", return_value=fake),
+                mock.patch.object(state, "_persist_run",
+                                  side_effect=OSError("injected full disk")),
+                mock.patch.object(state, "_terminate_process_group") as terminate,
+            ):
+                with self.assertRaisesRegex(OSError, "injected full disk"):
+                    state._ensure_extension(
+                        "SimStpObserver", run_id, folder / "cancel.request"
+                    )
+            terminate.assert_called_once_with(fake, grace=1.0)
+            self.assertIsNone(state.runs[run_id]["process"])
+            self.assertIsNone(state.runs[run_id]["processKind"])
+            self.assertFalse(state.extension_lock.locked())
+
+    def test_engine_runner_is_reaped_and_io_failure_is_not_invalid_model(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path(temporary) / "engine", Path(temporary) / "data",
+                             "test-key", "test-csrf")
+            run_id = "6" * 32
+            folder = state.runs_root / run_id
+            folder.mkdir()
+            state.runs[run_id] = {
+                "id": run_id, "status": "QUEUED",
+                "runDirectory": str(folder), "createdAt": "test",
+            }
+            state._persist_run(state.runs[run_id])
+            fake = mock.Mock(pid=800004)
+            fake.poll.return_value = None
+            real_update = state._update_run
+
+            def storage_failure(identifier, **updates):
+                if updates.get("status") == "RUNNING":
+                    raise OSError("injected runner journal failure")
+                return real_update(identifier, **updates)
+
+            with (
+                mock.patch("sim.engine_run_worker.compile_document"),
+                mock.patch.object(state, "_extension_manifest_for", return_value=None),
+                mock.patch("sim.engine_run_worker.subprocess.Popen", return_value=fake),
+                mock.patch.object(state, "_update_run", side_effect=storage_failure),
+                mock.patch.object(state, "_terminate_process_group") as terminate,
+            ):
+                state._run_worker(run_id, {"scenarioId": "direct-hosts"}, folder)
+            terminate.assert_called_once_with(fake, grace=1.0)
+            result = state.get_run(run_id)
+            self.assertEqual(result["status"], "ENGINE_ERROR")
+            self.assertIn("injected runner journal failure", result["error"])
+
+    def test_runner_early_exit_invokes_owned_native_orphan_cleanup(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path(temporary) / "engine", Path(temporary) / "data",
+                             "test-key", "test-csrf")
+            run_id = "5" * 32
+            folder = state.runs_root / run_id
+            folder.mkdir()
+            state.runs[run_id] = {
+                "id": run_id, "status": "QUEUED",
+                "runDirectory": str(folder), "createdAt": "test",
+            }
+            state._persist_run(state.runs[run_id])
+            runner = mock.Mock(pid=800005, returncode=1)
+            runner.poll.return_value = 1
+            runner.wait.return_value = 1
+            state.workers[run_id] = threading.current_thread()
+
+            def check_finalizing(run_root, *, grace):
+                self.assertEqual(state.get_run(run_id)["status"], "RUNNING")
+                with self.assertRaisesRegex(RuntimeError, "finalizing"):
+                    state.archive_run_evidence(run_id)
+
+            with (
+                mock.patch("sim.engine_run_worker.compile_document"),
+                mock.patch.object(state, "_extension_manifest_for", return_value=None),
+                mock.patch("sim.engine_run_worker.subprocess.Popen", return_value=runner),
+                mock.patch.object(state, "_terminate_recorded_engine_group",
+                                  side_effect=check_finalizing) as cleanup,
+            ):
+                state._run_worker(run_id, {"scenarioId": "direct-hosts"}, folder)
+            cleanup.assert_called_once_with(folder, grace=1.0)
+            self.assertEqual(state.get_run(run_id)["status"], "NOT_OBSERVABLE")
+            with state.archive_run_evidence(run_id) as archive:
+                self.assertTrue(archive.read(2))
+
+    def test_terminal_journal_failure_releases_capacity_and_recovers_run(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            engine = Path(temporary) / "engine"
+            data = Path(temporary) / "data"
+            state = AppState(engine, data, "test-key", "test-csrf")
+            run_id = "4" * 32
+            folder = state.runs_root / run_id
+            folder.mkdir()
+            state.runs[run_id] = {"id": run_id, "status": "QUEUED",
+                                  "runDirectory": str(folder), "createdAt": "test"}
+            state.workers[run_id] = threading.current_thread()
+            persist = state._persist_run
+
+            def write_journal(record):
+                if record["status"] in state.TERMINAL_RUN_STATUSES:
+                    raise OSError("injected final journal failure")
+                persist(record)
+
+            with (
+                mock.patch.object(state, "_persist_run", side_effect=write_journal),
+                mock.patch.object(state, "_materialize_run_inputs",
+                                  side_effect=OSError("injected input write failure")),
+            ):
+                state._run_worker(run_id, {"scenarioId": "direct-hosts"}, folder)
+
+            self.assertEqual(state.workers, {})
+            self.assertEqual(state.get_run(run_id)["status"], "ENGINE_ERROR")
+            self.assertIn("run journal could not be finalized", state.get_run(run_id)["error"])
+            restarted = AppState(engine, data, "test-key", "test-csrf")
+            self.assertEqual(restarted.get_run(run_id)["status"], "INTERRUPTED")
+
+    def test_http_disk_failure_returns_explicit_503_not_broken_connection(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path(temporary) / "engine", Path(temporary) / "data",
+                             "test-key", "test-csrf")
+            server = SimHTTPServer(("127.0.0.1", 0), state)
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            connection = http.client.HTTPConnection(
+                "127.0.0.1", server.server_port, timeout=3
+            )
+            try:
+                origin = f"http://127.0.0.1:{server.server_port}"
+                with mock.patch.object(
+                    state, "start_run",
+                    side_effect=OSError("injected full disk at /secret/path"),
+                ):
+                    from tools.typed_v3_fault_fixture import direct_link_document
+                    request = json.dumps({"document": direct_link_document(broken=False)})
+                    connection.request(
+                        "POST", "/api/runs", body=request.encode("utf-8"),
+                        headers={
+                            "Host": f"127.0.0.1:{server.server_port}",
+                            "Origin": origin,
+                            "X-Sim-Access-Key": "test-key",
                             "X-Sim-CSRF": "test-csrf",
                             "Content-Type": "application/json",
                         },
