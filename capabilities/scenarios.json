@@ -26,6 +26,32 @@
       "repairExpectations": "tests/fixtures/g2/switched-hosts.expected.json"
     },
     {
+      "id": "ipv4-physical-link-interrupted",
+      "title": "Fysiskt kabelavbrott stoppar lokal IPv4-trafik",
+      "category": "Fysisk anslutning / IPv4",
+      "difficulty": 2,
+      "incident": "Två direktanslutna värdar kommunicerar först. Efter en kort stund slutar klienten få svar, trots att båda adresserna ligger i samma subnet.",
+      "task": "Jämför skickade ping med mottagna svar före och efter avbrottet. Bekräfta att felet sitter i den fysiska länken och inte i adress, subnet eller gateway. Återställ länken och verifiera att svarstrafiken kommer tillbaka.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-physical-link-interrupted.json",
+      "expectations": "tests/fixtures/g3/ipv4-physical-link-interrupted.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-physical-link-interrupted.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [
+          "cable-down"
+        ],
+        "allowedChangedFacts": [],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-physical-link-interrupted.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-physical-link-interrupted.repaired.json"
+    },
+    {
       "id": "ipv4-wrong-subnet-address",
       "title": "Klienten har en IPv4-adress i fel subnet",
       "category": "IPv4 / adressering och subnet",
@@ -463,7 +489,7 @@
     "schemaVersion": 1,
     "id": "network-foundations",
     "title": "Lärstig för nätverksgrunder",
-    "description": "Rekommenderad ordning genom katalogens arton nuvarande scenarier. Förkunskaper är vägledning, inte spärrar. Sim sparar inte elevens progression.",
+    "description": "Rekommenderad ordning genom katalogens nitton nuvarande scenarier. Förkunskaper är vägledning, inte spärrar. Sim sparar inte elevens progression.",
     "lessons": [
       {
         "order": 1,
@@ -482,16 +508,25 @@
         ]
       },
       {
+        "order": 3,
+        "scenarioId": "ipv4-physical-link-interrupted",
+        "module": "Fysisk länk och felsökning",
+        "objective": "Följ ett lokalt pingflöde när en fysisk länk bryts. Skilj fel i kabel eller port från IPv4-adress, subnet och gateway.",
+        "prerequisiteIds": [
+          "switched-hosts"
+        ]
+      },
+      {
         "scenarioId": "ipv4-wrong-subnet-address",
         "module": "IPv4-adressering och subnet",
         "objective": "Skilj en aktiv Ethernet-länk från klientens IPv4-adress och subnet. Följ on-link-beslut, route, ARP och faktisk svarstrafik.",
         "prerequisiteIds": [
           "direct-hosts"
         ],
-        "order": 3
+        "order": 4
       },
       {
-        "order": 4,
+        "order": 5,
         "scenarioId": "missing-route",
         "module": "IPv4-routing",
         "objective": "Identifiera avsaknad av en fungerande väg till ett annat nät och skilj nätfelet från motorfel.",
@@ -500,7 +535,7 @@
         ]
       },
       {
-        "order": 5,
+        "order": 6,
         "scenarioId": "ipv4-wrong-next-hop",
         "module": "IPv4-routing",
         "objective": "Validera destination, nästa hopp och utgående interface och kontrollera både fram- och returväg.",
@@ -509,7 +544,7 @@
         ]
       },
       {
-        "order": 6,
+        "order": 7,
         "scenarioId": "ipv4-wrong-default-gateway",
         "module": "IPv4-routing",
         "objective": "Skilj klientens standardgateway från routrarnas fjärrnäts- och returvägar. Jämför standardrutt, lokalt next-hop och ARP innan du ändrar gatewayen.",
@@ -518,7 +553,7 @@
         ]
       },
       {
-        "order": 7,
+        "order": 8,
         "scenarioId": "dhcpv4-late-server",
         "module": "DHCPv4 och IPv4-tjänster",
         "objective": "Koppla uteblivet ICMP-svar till verifierad DHCPv4-lease och jämför klientens lease med serverns startfönster.",
@@ -527,7 +562,7 @@
         ]
       },
       {
-        "order": 8,
+        "order": 9,
         "scenarioId": "dhcpv4-scope-exhausted",
         "module": "DHCPv4 och IPv4-tjänster",
         "objective": "Skilj uttömd DHCP-adresspool från server- eller länkbortfall genom att jämföra klienternas lease-status med poolens gränser och verifiera efter utökning.",
@@ -536,7 +571,7 @@
         ]
       },
       {
-        "order": 9,
+        "order": 10,
         "scenarioId": "dns-record-mismatch",
         "module": "DNS och namnuppslagning",
         "objective": "Skilj ett DNS-svar med NXDOMAIN från IP-fel och timeout genom att läsa frågenamn, svarskod och A-post.",
@@ -545,7 +580,7 @@
         ]
       },
       {
-        "order": 10,
+        "order": 11,
         "scenarioId": "vlan-two-switch",
         "module": "VLAN och trunkar",
         "objective": "Verifiera VLAN-medlemskap över två switchar och knyt mottagen TCP-data till den konfigurerade länken.",
@@ -554,7 +589,7 @@
         ]
       },
       {
-        "order": 11,
+        "order": 12,
         "scenarioId": "vlan-two-switch-bad-tag",
         "module": "VLAN och trunkar",
         "objective": "Lokalisera VLAN-filtreringen som stoppar trafiken och pröva den avgränsade policyändringen.",
@@ -563,7 +598,7 @@
         ]
       },
       {
-        "order": 12,
+        "order": 13,
         "scenarioId": "nat-missing-static-map",
         "module": "Edge-routing och NAT",
         "objective": "Skilj routing från en saknad statisk UDP-adressmappning genom att följa samma flöde på båda sidor om routern.",
@@ -580,10 +615,10 @@
           "missing-route",
           "nat-missing-static-map"
         ],
-        "order": 13
+        "order": 14
       },
       {
-        "order": 14,
+        "order": 15,
         "scenarioId": "rstp-ring",
         "module": "Redundans och RSTP",
         "objective": "Läs RSTP-porttillstånd och kontrollera att den aktiva grafen bildar ett sammanhängande träd.",
@@ -592,7 +627,7 @@
         ]
       },
       {
-        "order": 15,
+        "order": 16,
         "scenarioId": "rstp-disabled-loop-control",
         "module": "Redundans och RSTP",
         "objective": "Bedöm vad som kan och inte kan härledas när STP-observationer saknas i en fysisk ring.",
@@ -601,7 +636,7 @@
         ]
       },
       {
-        "order": 16,
+        "order": 17,
         "scenarioId": "rstp-mixed-interface",
         "module": "Redundans och RSTP",
         "objective": "Undersök en ring där STP-stöd varierar mellan interface och undvik att generalisera från ofullständig styrplansdata.",
@@ -610,7 +645,7 @@
         ]
       },
       {
-        "order": 17,
+        "order": 18,
         "scenarioId": "ospfv2-path",
         "module": "Dynamisk IPv4-routing",
         "objective": "Verifiera utbyte av rutter och vidarebefordran med OSPFv2 utan statisk route-injektion.",
@@ -620,7 +655,7 @@
         ]
       },
       {
-        "order": 18,
+        "order": 19,
         "scenarioId": "ospfv2-area-mismatch",
         "module": "Dynamisk IPv4-routing",
         "objective": "Diagnostisera en OSPF-områdeskonflikt och jämför det brutna utfallet med den fungerande referensen.",
