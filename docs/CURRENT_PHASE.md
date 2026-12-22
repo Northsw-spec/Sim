@@ -4,6 +4,25 @@
 **Aktiv produktfas** `P1-INTEGRATED-ACCEPTANCE` — **IN_PROGRESS**  
 **P3:** `NOT_STARTED`
 
+## Verifierad main-checkpoint efter PR #27
+
+På `main@65156716006362f30321acfd23eb248efcadceb1` passerade
+[Static](https://github.com/Northsw-spec/Sim/actions/runs/50937661813),
+[Linux](https://github.com/Northsw-spec/Sim/actions/runs/50937661883) och
+[native](https://github.com/Northsw-spec/Sim/actions/runs/50937661765).
+Browserjobbet kördes. Static:s PR-head-orkestrering var SKIPPED på push.
+Linux-arkivens attestering passerade och native-jobbet körde alla 54 steg.
+Resultaten gäller den angivna revisionen.
+
+## Nästa P1-uppgift
+
+Genomför den appomfattande arkitekturprövningen enligt
+[MASTERPROMPT.md §6.1](../MASTERPROMPT.md). Dokumentera en evidensbunden
+vision→förmåga→arkitektur→bevis-matris och klassificera arkitekturgränser,
+kritiska gap, falsifierande prov och korrigeringsstrategi. P1 förblir
+**IN_PROGRESS** och §6.1 **PARTIAL** tills kraven är belagda. Ny protokoll-
+eller importbreddning föregår inte den prövningen.
+
 ## Verifierad main-checkpoint efter PR #26
 
 På `main@c8fa876d6adab0562474ccb418d3609e9ffb6af2` passerade
