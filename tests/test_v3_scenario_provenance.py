@@ -25,7 +25,7 @@ TESTS = (
     (typed_ospf_document, "ospfv2-path", "typed-v3-ospfv2-path"),
     (typed_stp_document, "rstp-ring", "typed-v3-rstp-ring"),
     (typed_vlan_document, "vlan-two-switch", "typed-v3-vlan-two-switch"),
-    (typed_v3_dhcp_no_offer_document, "dhcpv4-late-server",
+    (typed_v3_dhcp_no_offer_document, "dhcpv4-late-server", "dhcpv4-scope-exhausted",
      "typed-v3-executable-dhcp-no-offer-before-ping"),
     (typed_acl_deny_document, "ipv4-egress-acl-block", "typed-v3-ipv4-acl-deny"),
 )

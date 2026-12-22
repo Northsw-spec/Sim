@@ -21,7 +21,7 @@ const firstLesson = scenarioLearningSummary(learningPath,
 assert.deepEqual(firstLesson, {
   title: "Lärstig för nätverksgrunder",
   order: 1,
-  total: 17,
+  total: 18,
   module: "Ethernet och lokal IPv4",
   objective: "Följ ARP-upplösning och ICMP Echo på samma Ethernet-länk och avgör om en gateway behövs.",
   prerequisites: [],
@@ -44,6 +44,7 @@ const expected = new Set([
   "rstp-disabled-loop-control",
   "rstp-mixed-interface",
   "dhcpv4-late-server",
+  "dhcpv4-scope-exhausted",
   "ipv4-wrong-next-hop",
   "ipv4-wrong-default-gateway",
   "dns-record-mismatch",
@@ -68,4 +69,4 @@ assert.equal(canAssessRepair(unsupported, {id: unsupported.id}, true, false), fa
 const missingOracle = {...repairable[0], repairExpectations: null};
 assert.equal(hasV3RepairPolicy(missingOracle), false);
 assert.equal(canAssessRepair(missingOracle, {id: missingOracle.id}, true, false), false);
-console.log("PASS seventeen-step training path and twelve catalogue v3 repair gates");
+console.log("PASS eighteen-step training path and thirteen catalogue v3 repair gates");

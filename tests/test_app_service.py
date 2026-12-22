@@ -1325,10 +1325,10 @@ class AppServiceTests(unittest.TestCase):
                 finally:
                     release.set()
 
-    def test_all_twelve_v3_repair_cases_pass_app_preflight(self):
+    def test_all_thirteen_v3_repair_cases_pass_app_preflight(self):
         catalogue = json.loads((ROOT / "capabilities/scenarios.json").read_text(encoding="utf-8"))["scenarios"]
         repairable = [item for item in catalogue if item.get("repairPolicy")]
-        self.assertEqual(len(repairable), 12)
+        self.assertEqual(len(repairable), 13)
         with tempfile.TemporaryDirectory() as temporary:
             state = AppState(Path("/missing-engine"), Path(temporary) / "data",
                              "test-key", "test-csrf")
@@ -1347,7 +1347,7 @@ class AppServiceTests(unittest.TestCase):
                     state.workers[run["id"]].join(timeout=3)
             for worker in state.workers.values():
                 worker.join(timeout=3)
-            self.assertEqual(len(set(accepted)), 12)
+            self.assertEqual(len(set(accepted)), 13)
             self.assertTrue(set(accepted).issubset(state.runs))
 
     def test_client_cannot_replace_trusted_catalogue_assertions(self):

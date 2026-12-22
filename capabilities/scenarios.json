@@ -177,6 +177,37 @@
       "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv4-late-server.repaired.json"
     },
     {
+      "id": "dhcpv4-scope-exhausted",
+      "title": "DHCPv4-poolen är slut för nästa klient",
+      "category": "DHCPv4 / adresspool",
+      "difficulty": 3,
+      "incident": "Klient A får en IPv4-lease, men klient B på samma VLAN får ingen adress. Länken är uppe och DHCP-servern finns på segmentet.",
+      "task": "Jämför DHCP-serverns poolStart och poolEnd med klienternas lease-status. Bekräfta att servern fungerar och att klient A får en lease medan klient B saknar en. Utöka endast poolen med en ledig adress och kör om. Verifiera att klient B får lease och kan nå servern med ICMP.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/dhcpv4-scope-exhausted.json",
+      "expectations": "tests/fixtures/g3/dhcpv4-scope-exhausted.expected.json",
+      "repairExpectations": "tests/fixtures/g3/dhcpv4-scope-exhausted.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "dhcp-server",
+            "paths": [
+              "/data/poolEnd"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv4-scope-exhausted.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv4-scope-exhausted.repaired.json"
+    },
+    {
       "id": "dns-record-mismatch",
       "title": "IP fungerar men DNS-namnet slår fel",
       "category": "DNS / IPv4-tjänster",
@@ -432,7 +463,7 @@
     "schemaVersion": 1,
     "id": "network-foundations",
     "title": "Lärstig för nätverksgrunder",
-    "description": "Rekommenderad ordning genom katalogens sexton nuvarande scenarier. Förkunskaper är vägledning, inte spärrar. Sim sparar inte elevens progression.",
+    "description": "Rekommenderad ordning genom katalogens arton nuvarande scenarier. Förkunskaper är vägledning, inte spärrar. Sim sparar inte elevens progression.",
     "lessons": [
       {
         "order": 1,
@@ -497,6 +528,15 @@
       },
       {
         "order": 8,
+        "scenarioId": "dhcpv4-scope-exhausted",
+        "module": "DHCPv4 och IPv4-tjänster",
+        "objective": "Skilj uttömd DHCP-adresspool från server- eller länkbortfall genom att jämföra klienternas lease-status med poolens gränser och verifiera efter utökning.",
+        "prerequisiteIds": [
+          "dhcpv4-late-server"
+        ]
+      },
+      {
+        "order": 9,
         "scenarioId": "dns-record-mismatch",
         "module": "DNS och namnuppslagning",
         "objective": "Skilj ett DNS-svar med NXDOMAIN från IP-fel och timeout genom att läsa frågenamn, svarskod och A-post.",
@@ -505,7 +545,7 @@
         ]
       },
       {
-        "order": 9,
+        "order": 10,
         "scenarioId": "vlan-two-switch",
         "module": "VLAN och trunkar",
         "objective": "Verifiera VLAN-medlemskap över två switchar och knyt mottagen TCP-data till den konfigurerade länken.",
@@ -514,7 +554,7 @@
         ]
       },
       {
-        "order": 10,
+        "order": 11,
         "scenarioId": "vlan-two-switch-bad-tag",
         "module": "VLAN och trunkar",
         "objective": "Lokalisera VLAN-filtreringen som stoppar trafiken och pröva den avgränsade policyändringen.",
@@ -523,7 +563,7 @@
         ]
       },
       {
-        "order": 11,
+        "order": 12,
         "scenarioId": "nat-missing-static-map",
         "module": "Edge-routing och NAT",
         "objective": "Skilj routing från en saknad statisk UDP-adressmappning genom att följa samma flöde på båda sidor om routern.",
@@ -540,10 +580,10 @@
           "missing-route",
           "nat-missing-static-map"
         ],
-        "order": 12
+        "order": 13
       },
       {
-        "order": 13,
+        "order": 14,
         "scenarioId": "rstp-ring",
         "module": "Redundans och RSTP",
         "objective": "Läs RSTP-porttillstånd och kontrollera att den aktiva grafen bildar ett sammanhängande träd.",
@@ -552,7 +592,7 @@
         ]
       },
       {
-        "order": 14,
+        "order": 15,
         "scenarioId": "rstp-disabled-loop-control",
         "module": "Redundans och RSTP",
         "objective": "Bedöm vad som kan och inte kan härledas när STP-observationer saknas i en fysisk ring.",
@@ -561,7 +601,7 @@
         ]
       },
       {
-        "order": 15,
+        "order": 16,
         "scenarioId": "rstp-mixed-interface",
         "module": "Redundans och RSTP",
         "objective": "Undersök en ring där STP-stöd varierar mellan interface och undvik att generalisera från ofullständig styrplansdata.",
@@ -570,7 +610,7 @@
         ]
       },
       {
-        "order": 16,
+        "order": 17,
         "scenarioId": "ospfv2-path",
         "module": "Dynamisk IPv4-routing",
         "objective": "Verifiera utbyte av rutter och vidarebefordran med OSPFv2 utan statisk route-injektion.",
@@ -580,7 +620,7 @@
         ]
       },
       {
-        "order": 17,
+        "order": 18,
         "scenarioId": "ospfv2-area-mismatch",
         "module": "Dynamisk IPv4-routing",
         "objective": "Diagnostisera en OSPF-områdeskonflikt och jämför det brutna utfallet med den fungerande referensen.",

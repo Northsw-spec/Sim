@@ -1,0 +1,277 @@
+{
+  "schemaVersion": 3,
+  "id": "dhcpv4-scope-exhausted",
+  "revision": 0,
+  "elements": [
+    {
+      "id": "server",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "server",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "client-a",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "clientA",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "client-b",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "clientB",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "switch",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.ethernet.EthernetSwitch",
+          "nedName": "switch",
+          "gateSizes": {
+            "ethg": 3
+          },
+          "parameters": {
+            "numEthInterfaces": 3
+          }
+        }
+      }
+    },
+    {
+      "id": "configurator",
+      "kind": "network.module",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator",
+          "nedName": "configurator",
+          "gateSizes": {},
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "server-eth0",
+      "kind": "network.interface",
+      "parentId": "server",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "client-a-eth0",
+      "kind": "network.interface",
+      "parentId": "client-a",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "client-b-eth0",
+      "kind": "network.interface",
+      "parentId": "client-b",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "switch-eth0",
+      "kind": "network.interface",
+      "parentId": "switch",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "switch-eth1",
+      "kind": "network.interface",
+      "parentId": "switch",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "switch-eth2",
+      "kind": "network.interface",
+      "parentId": "switch",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 2
+        }
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "link-server",
+      "kind": "network.physical-link",
+      "sourceId": "switch-eth0",
+      "targetId": "server-eth0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "link-client-a",
+      "kind": "network.physical-link",
+      "sourceId": "switch-eth1",
+      "targetId": "client-a-eth0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "link-client-b",
+      "kind": "network.physical-link",
+      "sourceId": "switch-eth2",
+      "targetId": "client-b-eth0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    }
+  ],
+  "facts": [
+    {
+      "id": "static-server",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "server-eth0",
+      "data": {
+        "address": "192.0.2.1",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "dhcp-server",
+      "kind": "network.service.dhcp-server",
+      "kindVersion": 3,
+      "ownerId": "server",
+      "references": [
+        {
+          "role": "interface",
+          "targetId": "server-eth0"
+        }
+      ],
+      "data": {
+        "subnet": "192.0.2.0/24",
+        "poolStart": "192.0.2.100",
+        "poolEnd": "192.0.2.100",
+        "leaseTime": "60s",
+        "router": "192.0.2.1"
+      }
+    },
+    {
+      "id": "dhcp-client-a",
+      "kind": "network.service.dhcp-client",
+      "kindVersion": 3,
+      "ownerId": "client-a",
+      "references": [
+        {
+          "role": "interface",
+          "targetId": "client-a-eth0"
+        }
+      ],
+      "data": {}
+    },
+    {
+      "id": "dhcp-client-b",
+      "kind": "network.service.dhcp-client",
+      "kindVersion": 3,
+      "ownerId": "client-b",
+      "references": [
+        {
+          "role": "interface",
+          "targetId": "client-b-eth0"
+        }
+      ],
+      "data": {
+        "startTime": "2s"
+      }
+    },
+    {
+      "id": "ping-server",
+      "kind": "network.traffic.icmp",
+      "kindVersion": 2,
+      "ownerId": "client-b",
+      "data": {
+        "destinationAddress": "192.0.2.1",
+        "startTime": "5s",
+        "stopTime": "11s"
+      },
+      "references": [
+        {
+          "role": "destination",
+          "targetId": "server"
+        }
+      ]
+    }
+  ],
+  "simulation": {
+    "simTimeLimit": "12s",
+    "seed": 43
+  },
+  "inetOverrides": {
+    "status": "NO_OVERRIDES",
+    "settings": []
+  }
+}

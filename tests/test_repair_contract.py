@@ -31,7 +31,7 @@ def check(case: str, candidate):
 class RepairConstraintsTests(unittest.TestCase):
     def test_all_repairable_catalogue_cases_use_exact_v3_allowlists(self):
         repairable = [case for case in CATALOG.values() if case.get("repairDocument")]
-        self.assertEqual(len(repairable), 12)
+        self.assertEqual(len(repairable), 13)
         for case in repairable:
             with self.subTest(case=case["id"]):
                 candidate = repaired(case["id"])
@@ -109,6 +109,18 @@ class RepairConstraintsTests(unittest.TestCase):
             "data"]["destination"] = "192.168.3.0/24"
         with self.assertRaisesRegex(DocumentError, "REPAIR_UNRELATED_CHANGE"):
             check("ipv4-wrong-next-hop", unauthorized)
+
+    def test_dhcp_pool_repair_changes_only_the_pool_end(self):
+        candidate = repaired("dhcpv4-scope-exhausted")
+        report = check("dhcpv4-scope-exhausted", candidate)
+        self.assertEqual(report["changed"], [
+            "update-fact:dhcp-server:/data/poolEnd",
+        ])
+        unauthorized = copy.deepcopy(candidate)
+        next(fact for fact in unauthorized["facts"] if fact["id"] == "dhcp-server")[
+            "data"]["leaseTime"] = "120s"
+        with self.assertRaisesRegex(DocumentError, "REPAIR_UNRELATED_CHANGE"):
+            check("dhcpv4-scope-exhausted", unauthorized)
 
     def test_default_gateway_repair_changes_only_the_client_next_hop(self):
         candidate = repaired("ipv4-wrong-default-gateway")
