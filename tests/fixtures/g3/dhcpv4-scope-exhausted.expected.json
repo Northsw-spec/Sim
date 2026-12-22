@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "assertions": [
+    {
+      "moduleId": "client-a",
+      "moduleSuffix": "app[0]",
+      "scalar": "dhcpLastBoundIpv4U32",
+      "operator": ">",
+      "value": 0
+    },
+    {
+      "moduleId": "client-b",
+      "moduleSuffix": "app[1]",
+      "scalar": "Pings sent",
+      "operator": ">=",
+      "value": 4
+    },
+    {
+      "moduleId": "client-b",
+      "moduleSuffix": "app[1]",
+      "scalar": "pingRxSeq:count",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "client-b",
+      "moduleSuffix": "app[0]",
+      "scalar": "dhcpLastBoundIpv4U32",
+      "operator": "=",
+      "value": 0
+    }
+  ]
+}

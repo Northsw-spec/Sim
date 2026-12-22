@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "assertions": [
+    {
+      "moduleId": "host-b",
+      "moduleSuffix": "app[0]",
+      "scalar": "Pings sent",
+      "operator": "=",
+      "value": 9
+    },
+    {
+      "moduleId": "host-b",
+      "moduleSuffix": "app[0]",
+      "scalar": "pingRxSeq:count",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "host-b",
+      "moduleSuffix": "app[0]",
+      "scalar": "ping loss rate (%)",
+      "operator": "=",
+      "value": 100
+    },
+    {
+      "moduleId": "host-a",
+      "moduleSuffix": "wlan[0].agent",
+      "scalar": "acceptConfirm:count",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "host-a",
+      "moduleSuffix": "wlan[0].agent",
+      "scalar": "dropConfirm:count",
+      "operator": ">",
+      "value": 0
+    }
+  ]
+}

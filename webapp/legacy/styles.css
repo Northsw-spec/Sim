@@ -175,3 +175,9 @@
 #protocol-lessons label{font-size:12px}
 #protocol-lessons dd{margin:0 0 6px 10px}
 #protocol-lessons [data-lesson-result]:not(:empty){border-top:1px solid var(--line);margin-top:10px;padding-top:2px}
+
+.training-hints{border:1px solid #2f4358;border-radius:7px;background:#102132;color:#c5d6e4;padding:10px 12px;font-size:11px;line-height:1.6}
+.training-hints summary{cursor:pointer;color:#a8e8d9;font-weight:650}
+.training-hints summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.training-hints-list{margin:8px 0 0;padding-left:22px}
+.training-hints-list li+li{margin-top:5px}

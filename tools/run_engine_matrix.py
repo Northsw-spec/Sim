@@ -25,6 +25,7 @@ if str(ROOT) not in sys.path:
 from tools.verify_evidence import verify_evidence, EvidenceVerificationError  # noqa: E402
 from sim.runner_protocol import parse_runner_control, read_published_manifest  # noqa: E402
 from sim.model_binding import executable_ned_types_for_document  # noqa: E402
+from sim.evidence_io import read_bounded_regular_bytes  # noqa: E402
 
 SCENARIOS = json.loads((ROOT / "capabilities/scenarios.json").read_text(encoding="utf-8"))["scenarios"]
 
@@ -147,6 +148,20 @@ def _behavior_delta(before: list[dict[str, Any]], after: list[dict[str, Any]]) -
     return changes
 
 
+def _failure_log_excerpt(log_text: str) -> str:
+    lines = [line.strip() for line in log_text.splitlines()]
+    markers = ("error", "fatal", "exception", "assert", "failed", "aborted", "not found", "cannot")
+    diagnostics = [
+        line for line in lines
+        if any(marker in line.lower() for marker in markers)
+        and "calling fini:" not in line.lower()
+        and "calling init:" not in line.lower()
+    ]
+    if diagnostics:
+        return "\n".join(diagnostics[-20:])[-2500:]
+    return "\n".join((*lines[:10], "…", *lines[-10:]))[-2500:]
+
+
 def _run_document(
     *, document: Path, expectations: Path, engine: Path,
     inventory: Path, output: Path, commit: str, timeout: int,
@@ -183,8 +198,19 @@ def _run_document(
             "manifestPath": str(run_dir.resolve() / "manifest.json"),
         }
         if completed.returncode:
+            reason = completed.stderr[-2500:]
+            if not reason:
+                try:
+                    log_text = read_bounded_regular_bytes(
+                        run_dir / "run.log", 16 * 1024 * 1024,
+                    ).decode("utf-8", errors="replace")
+                    reason = _failure_log_excerpt(log_text)
+                except (OSError, ValueError, RuntimeError) as error:
+                    reason = f"native run log unavailable ({type(error).__name__}: {error})"
+                if not reason:
+                    reason = "native run log is empty"
             result.update(status="RUNNER_FAILED", runnerClaim=control["status"],
-                          reason=completed.stderr[-2500:] or "scenario runner rejected the run")
+                          reason=reason or "scenario runner rejected the run")
             return result
         manifest_path, manifest = read_published_manifest(
             output, control["runDirectory"], control["manifestSha256"]
@@ -276,8 +302,22 @@ def run_matrix(engine: Path, inventory: Path, output: Path, chosen: list[str], t
                                  "reason": "baseline scenario did not pass its native assertions"}
         records.append(record)
         print(f"{case}: {record['status']}", flush=True)
+        if not record.get("verified"):
+            details = {key: record[key] for key in ("runnerClaim", "reason") if key in record}
+            if details:
+                print(f"{case} details: {json.dumps(details, ensure_ascii=False)}", flush=True)
         if "repair" in record:
             print(f"{case} repair: {record['repair']['status']}", flush=True)
+            if not record["repair"].get("verified"):
+                details = {
+                    key: record["repair"][key]
+                    for key in ("runnerClaim", "reason") if key in record["repair"]
+                }
+                if details:
+                    print(
+                        f"{case} repair details: {json.dumps(details, ensure_ascii=False)}",
+                        flush=True,
+                    )
     repairs_requested = sum(bool(by_id[case].get("repairDocument")) for case in chosen)
     repairs_verified = sum(bool(item.get("repair", {}).get("verified")) for item in records)
     return {

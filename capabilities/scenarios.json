@@ -11,7 +11,12 @@
       "status": "REFERENCE_SCENARIO",
       "document": "tests/fixtures/v3/scenarios/g2/direct-hosts.json",
       "expectations": "tests/fixtures/g2/direct-hosts.expected.json",
-      "repairExpectations": "tests/fixtures/g2/direct-hosts.expected.json"
+      "repairExpectations": "tests/fixtures/g2/direct-hosts.expected.json",
+      "hints": [
+        "Kontrollera först att båda värdarna har en aktiv Ethernet-länk.",
+        "Jämför adresserna och prefixen för att avgöra om målet är lokalt.",
+        "Följ ARP-upplösningen och jämför den med ICMP Echo-svaren."
+      ]
     },
     {
       "id": "switched-hosts",
@@ -23,7 +28,157 @@
       "status": "REFERENCE_SCENARIO",
       "document": "tests/fixtures/v3/scenarios/g2/switched-hosts.json",
       "expectations": "tests/fixtures/g2/switched-hosts.expected.json",
-      "repairExpectations": "tests/fixtures/g2/switched-hosts.expected.json"
+      "repairExpectations": "tests/fixtures/g2/switched-hosts.expected.json",
+      "hints": [
+        "Följ varje värds kabel till switchen.",
+        "Kontrollera att adresser och prefix placerar värdarna i samma nät.",
+        "Bekräfta att switchad ICMP-trafik faktiskt får svar."
+      ]
+    },
+    {
+      "id": "ipv4-physical-link-interrupted",
+      "title": "Fysiskt kabelavbrott stoppar lokal IPv4-trafik",
+      "category": "Fysisk anslutning / IPv4",
+      "difficulty": 2,
+      "incident": "Två direktanslutna värdar kommunicerar först. Efter en kort stund slutar klienten få svar, trots att båda adresserna ligger i samma subnet.",
+      "task": "Jämför skickade ping med mottagna svar före och efter avbrottet. Bekräfta att felet sitter i den fysiska länken och inte i adress, subnet eller gateway. Återställ länken och verifiera att svarstrafiken kommer tillbaka.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-physical-link-interrupted.json",
+      "expectations": "tests/fixtures/g3/ipv4-physical-link-interrupted.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-physical-link-interrupted.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [
+          "cable-down"
+        ],
+        "allowedChangedFacts": [],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-physical-link-interrupted.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-physical-link-interrupted.repaired.json",
+      "hints": [
+        "Jämför länkstatus med adresser och subnet innan du felsöker routing.",
+        "Jämför pingräknare före och efter länkhändelsen.",
+        "Återställ länken och kontrollera att svaren kommer tillbaka."
+      ]
+    },
+    {
+      "id": "wireless-client-wrong-channel",
+      "title": "Fel Wi-Fi-kanal på klienten",
+      "category": "Wi-Fi / WLAN",
+      "difficulty": 2,
+      "incident": "En trådbunden dator kan skicka trafik mot en Wi-Fi-klient på samma subnet, men får inga svar. Accesspunkten och klienten verkar använda samma SSID och band.",
+      "task": "Jämför klientens och accesspunktens SSID, band och kanal. Knyt kanalvärdena till accesspunktsräknarna och det faktiska pingutfallet. Korrigera endast klientens kanal och verifiera association och svarstrafik.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/wireless-client-wrong-channel.json",
+      "expectations": "tests/fixtures/g3/wireless-client-wrong-channel.expected.json",
+      "repairExpectations": "tests/fixtures/g3/wireless-client-wrong-channel.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "wifi-host-a",
+            "paths": [
+              "/data/channelIndex"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/wireless-client-wrong-channel.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/wireless-client-wrong-channel.repaired.json",
+      "hints": [
+        "Jämför klientens och accesspunktens SSID, band och kanal.",
+        "Om SSID och band stämmer, följ kanal och WLAN-associationsräknare.",
+        "Ändra bara klientens kanal och kontrollera associationen igen."
+      ]
+    },
+    {
+      "id": "ipv4-wrong-subnet-address",
+      "title": "Klienten har en IPv4-adress i fel subnet",
+      "category": "IPv4 / adressering och subnet",
+      "difficulty": 2,
+      "incident": "Klienten 10.0.1.1 kan inte nå servern 10.0.0.200 på samma aktiva Ethernet-länk. Den godkända nätplanen anger 10.0.0.0/24 för båda värdarna.",
+      "task": "Verifiera att länken är uppe. Jämför varje värds IPv4-adress och prefixlängd med nätplanen och följ klientens on-link-beslut, route- och ARP-observationer. Korrigera endast klientens IPv4-adress och kör om. Bekräfta faktisk ICMP Echo-retur.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-subnet-address.json",
+      "expectations": "tests/fixtures/g3/ipv4-wrong-subnet-address.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-wrong-subnet-address.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "ip-host-a-eth0",
+            "paths": [
+              "/data/address"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-subnet-address.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-subnet-address.repaired.json",
+      "hints": [
+        "Kontrollera länkstatus och IPv4-inställningar var för sig.",
+        "Räkna ut vilket subnet klientadressen tillhör och jämför med nätplanen.",
+        "Följ klientens on-link-beslut och ARP innan du ändrar adressen."
+      ]
+    },
+    {
+      "id": "ipv4-wrong-prefix-length",
+      "title": "Felaktiga subnetmasker skiljer värdar på samma LAN",
+      "category": "IPv4 / subnetmask",
+      "difficulty": 2,
+      "incident": "Två värdar kan inte utbyta ICMP på samma aktiva Ethernet-länk. Nätplanen anger att 10.0.0.1 och 10.0.0.200 tillhör 10.0.0.0/24.",
+      "task": "Jämför IPv4-adresser och prefixlängder på båda värdarna med nätplanen. Följ routval och ARP-observationer för att avgöra om värdarna tror att målet är lokalt. Korrigera endast prefixlängderna som avviker från planen och verifiera faktisk ICMP Echo efter omkörning.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-prefix-length.json",
+      "expectations": "tests/fixtures/g3/ipv4-wrong-prefix-length.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-wrong-prefix-length.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "ip-host-a-eth0",
+            "paths": [
+              "/data/prefixLength"
+            ]
+          },
+          {
+            "id": "ip-host-b-eth0",
+            "paths": [
+              "/data/prefixLength"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-prefix-length.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-prefix-length.repaired.json",
+      "hints": [
+        "Beräkna nätverksadressen för varje värd med dess prefixlängd.",
+        "Med /25 hamnar 10.0.0.1 och 10.0.0.200 i olika nät.",
+        "Jämför båda prefixen med nätplanen /24 och följ ARP och routeval."
+      ]
     },
     {
       "id": "missing-route",
@@ -50,7 +205,43 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g2/missing-route.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g2/missing-route.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g2/missing-route.repaired.json",
+      "hints": [
+        "Avgör först om målet ligger i klientens lokala subnet.",
+        "Kontrollera om det finns en väg till målet i routeinformationen.",
+        "Jämför routefelet med ARP och ICMP innan du drar slutsatser."
+      ]
+    },
+    {
+      "id": "ipv4-missing-return-route",
+      "title": "Paketet går fram men returvägen saknas",
+      "category": "IPv4-routing / returväg",
+      "difficulty": 2,
+      "incident": "Klientens ICMP Echo når fjärrvärden, men klienten får inget Echo Reply. Länken är uppe och klienten har en väg till målet.",
+      "task": "Jämför framväg och returväg i båda värdarnas routetabeller. Bekräfta om Echo Request når fram och lokalisera var Echo Reply saknar route. Lägg endast till den saknade returvägen och verifiera svarstrafik.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-missing-return-route.json",
+      "expectations": "tests/fixtures/g3/ipv4-missing-return-route.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-missing-return-route.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [
+          "route-destination-source"
+        ],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-missing-return-route.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-missing-return-route.repaired.json",
+      "hints": [
+        "Kontrollera om Echo Request lämnar klienten och når målvärden.",
+        "Jämför målvärdens route tillbaka till klientens adress.",
+        "Echo Reply behöver en egen returväg; lokalisera felräknaren på målvärden."
+      ]
     },
     {
       "id": "ipv4-wrong-next-hop",
@@ -81,7 +272,187 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-next-hop.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-next-hop.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-next-hop.repaired.json",
+      "hints": [
+        "Kontrollera att route-prefixet omfattar måladressen.",
+        "Jämför nästa hopp med routerns lokala grannar och utgående interface.",
+        "Destinationen kan vara rätt även när nästa hopp är fel."
+      ]
+    },
+    {
+      "id": "ipv4-route-prefix-too-specific",
+      "title": "Ruttprefixet täcker inte måladressen",
+      "category": "IPv4-routing / routingtabell",
+      "difficulty": 2,
+      "incident": "Routern har en statisk route mot 192.168.2.3/32, men användaren försöker nå värden 192.168.2.2. Pingen misslyckas trots att next-hop på kärnlänken är rätt.",
+      "task": "Jämför destinationen i route-tabellen med adressen som testas. Bekräfta om prefixet faktiskt omfattar målet. Ändra bara destination/prefix och verifiera svarstrafik.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-route-prefix-too-specific.json",
+      "expectations": "tests/fixtures/g3/ipv4-route-prefix-too-specific.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-route-prefix-too-specific.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "router-a-right-net",
+            "paths": [
+              "/data/destination"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-route-prefix-too-specific.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-route-prefix-too-specific.repaired.json",
+      "hints": [
+        "Läs hela routen, både destination/prefix och next-hop.",
+        "Kontrollera om 192.168.2.2 ingår i prefixet 192.168.2.3/32.",
+        "Jämför med nätplanen för fjärr-LAN:et, som är 192.168.2.0/24."
+      ]
+    },
+    {
+      "id": "ipv4-route-wrong-egress-interface",
+      "title": "Statisk route använder fel utgående interface",
+      "category": "IPv4-routing / routingtabell",
+      "difficulty": 3,
+      "incident": "Routerns route till fjärr-LAN:et visar rätt next-hop 192.168.60.2, men pekar ut interface eth0 som leder tillbaka mot källklienten. Trafiken får inga svar.",
+      "task": "Kontrollera destination, next-hop och utgående interface som tre separata route-fält. Följ vilket interface som faktiskt når next-hop. Korrigera endast utgående interface och verifiera ping åt båda håll.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-route-wrong-egress-interface.json",
+      "expectations": "tests/fixtures/g3/ipv4-route-wrong-egress-interface.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-route-wrong-egress-interface.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "router-a-right-net",
+            "paths": [
+              "/references"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-route-wrong-egress-interface.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-route-wrong-egress-interface.repaired.json",
+      "hints": [
+        "Kontrollera att next-hop finns på den länk som routen använder.",
+        "Jämför route-tabellens interface med topologin för routerlänken.",
+        "Next-hop 192.168.60.2 nås via router A:s eth1, inte eth0."
+      ]
+    },
+    {
+      "id": "ipv4-more-specific-route-blackhole",
+      "title": "En mer specifik host-route leder trafiken fel",
+      "category": "IPv4-routing / längsta prefixmatchning",
+      "difficulty": 3,
+      "incident": "Route-tabellen innehåller en fungerande route till 192.168.2.0/24 och en host-route 192.168.2.2/32 via fel next-hop. Trafiken till just 192.168.2.2 försvinner.",
+      "task": "Jämför alla route-tabellposter som matchar måladressen. Avgör vilken route som vinner enligt längsta prefixmatchning. Ta bort den felaktiga host-routen och verifiera att trafiken använder /24-routen.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-more-specific-route-blackhole.json",
+      "expectations": "tests/fixtures/g3/ipv4-more-specific-route-blackhole.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-more-specific-route-blackhole.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [
+          "router-a-host-blackhole"
+        ],
+        "allowedChangedFacts": [],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-more-specific-route-blackhole.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-more-specific-route-blackhole.repaired.json",
+      "hints": [
+        "Sök efter både nätverksrutter och enskilda /32 host-rutter till målet.",
+        "En /32-route är mer specifik än en /24-route och väljs först.",
+        "Jämför next-hop på host-routen med den fungerande /24-routen."
+      ]
+    },
+    {
+      "id": "ipv4-wrong-default-gateway",
+      "title": "Felaktig standardgateway på klienten",
+      "category": "IPv4-routing / standardgateway",
+      "difficulty": 3,
+      "incident": "Klienten i 192.168.1.0/24 kan inte nå servern i 192.168.2.0/24. Alla länkar är uppe och routrarnas väg till fjärrnätet och serverns returväg är korrekta.",
+      "task": "Följ klientens routval för serveradressen. Kontrollera att standardrutten pekar på routerns faktiska interface i det lokala subnätet och jämför med ARP- och ICMP-utfallet. Verifiera även routrarnas fram- och returvägar. Ändra endast klientens nextHop och bekräfta sedan faktisk svarstrafik.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-default-gateway.json",
+      "expectations": "tests/fixtures/g3/ipv4-wrong-default-gateway.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-wrong-default-gateway.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "host-a-default",
+            "paths": [
+              "/data/nextHop"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-default-gateway.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-default-gateway.repaired.json",
+      "hints": [
+        "Standardrutten används för mål utanför klientens subnet.",
+        "Kontrollera att gateway-adressen ligger lokalt och kan nås via ARP.",
+        "Kontrollera även routrarnas väg framåt och returväg."
+      ]
+    },
+    {
+      "id": "ipv4-router-gateway-address-mismatch",
+      "title": "Routerns LAN-adress matchar inte klientens gateway",
+      "category": "IPv4-routing / routerinterface",
+      "difficulty": 2,
+      "incident": "Klienten har en standardrutt via 192.168.1.2 men når inte fjärrnätet. Routerns LAN-interface använder i stället adressen 192.168.1.3.",
+      "task": "Jämför klientens gatewayadress med IPv4-adressen på routerns interface mot klientens LAN. Korrigera endast routerns interfaceadress och verifiera trafik till det andra LAN:et.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-router-gateway-address-mismatch.json",
+      "expectations": "tests/fixtures/g3/ipv4-router-gateway-address-mismatch.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-router-gateway-address-mismatch.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "ip-router-a-eth0",
+            "paths": [
+              "/data/address"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-router-gateway-address-mismatch.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-router-gateway-address-mismatch.repaired.json",
+      "hints": [
+        "Kontrollera att klienten och routerinterfacet har adresser i samma subnet.",
+        "Jämför klientens next-hop med routerns faktiska LAN-adress.",
+        "Kontrollera ARP mot 192.168.1.2 och rätta routerns interfaceadress om den inte matchar."
+      ]
     },
     {
       "id": "dhcpv4-late-server",
@@ -112,7 +483,48 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv4-late-server.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv4-late-server.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv4-late-server.repaired.json",
+      "hints": [
+        "Skilj länkproblem från att klienten saknar lease.",
+        "Jämför DHCP Discover, Offer och serverns starttid.",
+        "Kontrollera om ett giltigt svar kommer efter klientens väntetid."
+      ]
+    },
+    {
+      "id": "dhcpv4-scope-exhausted",
+      "title": "DHCPv4-poolen är slut för nästa klient",
+      "category": "DHCPv4 / adresspool",
+      "difficulty": 3,
+      "incident": "Klient A får en IPv4-lease, men klient B på samma VLAN får ingen adress. Länken är uppe och DHCP-servern finns på segmentet.",
+      "task": "Jämför DHCP-serverns poolStart och poolEnd med klienternas lease-status. Bekräfta att servern fungerar och att klient A får en lease medan klient B saknar en. Utöka endast poolen med en ledig adress och kör om. Verifiera att klient B får lease och kan nå servern med ICMP.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/dhcpv4-scope-exhausted.json",
+      "expectations": "tests/fixtures/g3/dhcpv4-scope-exhausted.expected.json",
+      "repairExpectations": "tests/fixtures/g3/dhcpv4-scope-exhausted.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "dhcp-server",
+            "paths": [
+              "/data/poolEnd"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv4-scope-exhausted.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv4-scope-exhausted.repaired.json",
+      "hints": [
+        "Bekräfta att DHCP-servern svarar innan du bedömer poolen.",
+        "Jämför poolens gränser med de adresser som redan är använda.",
+        "Ändra poolstorleken och kontrollera att nästa klient får lease."
+      ]
     },
     {
       "id": "dns-record-mismatch",
@@ -143,7 +555,84 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/dns-record-mismatch.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/dns-record-mismatch.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/dns-record-mismatch.repaired.json",
+      "hints": [
+        "Kontrollera att klienten når DNS-servern och får ett svar.",
+        "NXDOMAIN betyder att servern svarade men saknar det efterfrågade namnet.",
+        "Jämför frågans namn med serverns A-post."
+      ]
+    },
+    {
+      "id": "dns-wrong-a-record",
+      "title": "DNS svarar med fel IPv4-adress",
+      "category": "DNS / IPv4-tjänster",
+      "difficulty": 2,
+      "incident": "DNS-servern svarar på www.example.test, men A-svaret innehåller en adress som inte stämmer med tjänstens dokumenterade adress.",
+      "task": "Jämför frågenamn, svarskod och de fyra A-adressoktetten med den dokumenterade mål-IP:n. Skilj ett giltigt DNS-svar med fel adress från NXDOMAIN och uteblivet svar. Ändra endast serverns felaktiga A-post och verifiera rätt adress i ett nytt svar.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/dns-wrong-a-record.json",
+      "expectations": "tests/fixtures/g3/dns-wrong-a-record.expected.json",
+      "repairExpectations": "tests/fixtures/g3/dns-wrong-a-record.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "dns-server-record",
+            "paths": [
+              "/data/recordAddress"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/dns-wrong-a-record.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/dns-wrong-a-record.repaired.json",
+      "hints": [
+        "Ett DNS-svar kan lyckas och ändå innehålla fel adress.",
+        "Jämför svarkod och samtliga A-adressoktetter med tjänstens nätplan.",
+        "Kontrollera serverns A-post och lämna frågenamn och nätverk oförändrade."
+      ]
+    },
+    {
+      "id": "dns-query-name-mismatch",
+      "title": "DNS-frågan innehåller ett felstavat namn",
+      "category": "DNS / namnuppslagning",
+      "difficulty": 2,
+      "incident": "Klienten når DNS-servern och får svar, men uppslaget för www.exmaple.test returnerar NXDOMAIN trots att servern har en A-post för www.example.test.",
+      "task": "Kontrollera att klientens DNS-fråga faktiskt får svar. Jämför det efterfrågade namnet med serverns A-post. Korrigera endast klientens namn och bekräfta att svaret innehåller den förväntade IPv4-adressen.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/dns-query-name-mismatch.json",
+      "expectations": "tests/fixtures/g3/dns-query-name-mismatch.expected.json",
+      "repairExpectations": "tests/fixtures/g3/dns-query-name-mismatch.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "dns-client-query",
+            "paths": [
+              "/data/queryName"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/dns-query-name-mismatch.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/dns-query-name-mismatch.repaired.json",
+      "hints": [
+        "Börja med att avgöra om klienten får ett DNS-svar.",
+        "NXDOMAIN betyder att servern svarade men inte hittade exakt det efterfrågade namnet.",
+        "Jämför frågans namn tecken för tecken med serverns A-post."
+      ]
     },
     {
       "id": "vlan-two-switch",
@@ -155,7 +644,12 @@
       "status": "REFERENCE_SCENARIO",
       "document": "tests/fixtures/v3/scenarios/g3/vlan-two-switch.json",
       "expectations": "tests/fixtures/g3/vlan-two-switch.expected.json",
-      "repairExpectations": "tests/fixtures/g3/vlan-two-switch.expected.json"
+      "repairExpectations": "tests/fixtures/g3/vlan-two-switch.expected.json",
+      "hints": [
+        "Identifiera källans och målets VLAN först.",
+        "Följ länken mellan switcharna och kontrollera VLAN-medlemskap.",
+        "Jämför TCP-mottagning med den VLAN-tagg som faktiskt skickas."
+      ]
     },
     {
       "id": "vlan-two-switch-bad-tag",
@@ -187,7 +681,48 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/vlan-two-switch-bad-tag.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/vlan-two-switch-bad-tag.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/vlan-two-switch-bad-tag.repaired.json",
+      "hints": [
+        "Kontrollera vilken VLAN-tagg värden skickar ut.",
+        "Jämför den med VLAN som länken och mottagaren tillåter.",
+        "Ändra bara den felaktiga taggpolicyn och följ TCP-mottagningen."
+      ]
+    },
+    {
+      "id": "vlan-trunk-allowed-list-mismatch",
+      "title": "Trunken tillåter inte VLAN 42",
+      "category": "VLAN / trunk",
+      "difficulty": 2,
+      "incident": "Två datorer i VLAN 42 har fungerande länkar och ligger i samma IPv4-subnet, men TCP-trafik mellan dem når inte fram. Den mottagande switchens ingressräknare visar att ramar släpps.",
+      "task": "Följ VLAN-taggen från sändaren över trunklänken. Jämför VLAN 42 med mottagande switchens tillåtna ingresslista. Lägg till endast VLAN 42 i den listan och verifiera att hela TCP-överföringen kommer fram.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/vlan-trunk-allowed-list-mismatch.json",
+      "expectations": "tests/fixtures/g3/vlan-trunk-allowed-list-mismatch.expected.json",
+      "repairExpectations": "tests/fixtures/g3/vlan-trunk-allowed-list-mismatch.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "vlan-policy-switch-b",
+            "paths": [
+              "/data/inboundFilter/*"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/vlan-trunk-allowed-list-mismatch.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/vlan-trunk-allowed-list-mismatch.repaired.json",
+      "hints": [
+        "Kontrollera först att båda värdarnas länkar är uppe och att deras adresser ligger i samma subnet.",
+        "Jämför VLAN-taggen på trunklänken med mottagande switchens ingresslista.",
+        "Leta efter ökande räknare för släppta ramar på switch B och tillåt VLAN 42 där."
+      ]
     },
     {
       "id": "nat-missing-static-map",
@@ -213,7 +748,43 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/nat-missing-static-map.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/nat-missing-static-map.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/nat-missing-static-map.repaired.json",
+      "hints": [
+        "Jämför samma UDP-flöde på insidan och utsidan av routern.",
+        "Kontrollera om adressen översätts och om en NAT-träff registreras.",
+        "Routing och NAT-mappning är separata kontroller."
+      ]
+    },
+    {
+      "id": "ipv4-egress-acl-block",
+      "title": "Felaktig egress-ACL stoppar godkänd UDP-trafik",
+      "category": "Säkerhet / IPv4-egress-ACL",
+      "difficulty": 3,
+      "incident": "Ändringsärende CHG-104 anger att klientens UDP-trafik till serverns port 1234 ska tillåtas. Efter en policyändring skickar klienten en begäran men får inget svar. Routerns egress-discard-räknare ökar.",
+      "task": "Jämför källadress, destinationsadress, UDP-protokoll och destinationsport med den godkända ändringen och den typade ACL-faktan. Bekräfta orsaken med routerns discard-räknare samt klientens och serverns trafikräknare. Gör endast den godkända ACL-ändringen och verifiera både begäran och svar. Behåll övrig routing och tjänstekonfiguration oförändrad.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-egress-acl-block.json",
+      "expectations": "tests/fixtures/g3/ipv4-egress-acl-block.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-egress-acl-block.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [
+          "egress-discard"
+        ],
+        "allowedChangedFacts": [],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-egress-acl-block.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-egress-acl-block.repaired.json",
+      "hints": [
+        "Notera trafikens riktning, protokoll och destinationsport.",
+        "Jämför ACL-discard med klientens och serverns räknare.",
+        "Regeln måste tillåta det flöde som uppgiften beskriver."
+      ]
     },
     {
       "id": "rstp-ring",
@@ -225,7 +796,12 @@
       "status": "REFERENCE_SCENARIO",
       "document": "tests/fixtures/v3/scenarios/g3/rstp-ring.json",
       "expectations": "tests/fixtures/g3/rstp-ring.expected.json",
-      "repairExpectations": "tests/fixtures/g3/rstp-ring.expected.json"
+      "repairExpectations": "tests/fixtures/g3/rstp-ring.expected.json",
+      "hints": [
+        "Rita upp switcharna och de fysiska länkarna.",
+        "Kontrollera vilka portar som vidarebefordrar och vilka som blockeras.",
+        "RSTP ska hålla den aktiva vägen sammanhängande utan en lager-2-loop."
+      ]
     },
     {
       "id": "rstp-disabled-loop-control",
@@ -253,7 +829,12 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/rstp-disabled-loop-control.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/rstp-disabled-loop-control.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/rstp-disabled-loop-control.repaired.json",
+      "hints": [
+        "Börja med att avgöra om nödvändig STP-data finns.",
+        "Skilj observerbar konfiguration från ett bevisat porttillstånd.",
+        "Utan STP-observation går det inte att bekräfta loopskydd."
+      ]
     },
     {
       "id": "rstp-mixed-interface",
@@ -284,7 +865,12 @@
           "host-edge"
         ],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/rstp-mixed-interface.repaired.json"
-      }
+      },
+      "hints": [
+        "Kontrollera STP-status per interface, inte bara per switch.",
+        "Jämför portarna där skyddet är aktiverat med länkarna i ringen.",
+        "Var försiktig med slutsatser när kontrollplansdata saknas."
+      ]
     },
     {
       "id": "ospfv2-path",
@@ -296,7 +882,12 @@
       "status": "REFERENCE_SCENARIO",
       "document": "tests/fixtures/v3/scenarios/g3/ospfv2-path.json",
       "expectations": "tests/fixtures/g3/ospfv2-path.expected.json",
-      "repairExpectations": "tests/fixtures/g3/ospfv2-path.expected.json"
+      "repairExpectations": "tests/fixtures/g3/ospfv2-path.expected.json",
+      "hints": [
+        "Kontrollera OSPF-grannar innan du granskar applikationstrafik.",
+        "Jämför annonserade rutter med installerade routes.",
+        "Verifiera både framväg och returväg med faktisk ICMP-trafik."
+      ]
     },
     {
       "id": "ospfv2-area-mismatch",
@@ -336,15 +927,222 @@
         "allowedRemovedRelations": [],
         "repairDocument": "tests/fixtures/v3/scenarios/g3/ospfv2-area-mismatch.repaired.json"
       },
-      "repairDocument": "tests/fixtures/v3/scenarios/g3/ospfv2-area-mismatch.repaired.json"
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ospfv2-area-mismatch.repaired.json",
+      "hints": [
+        "Jämför områdes-ID på de routrar som ska bli grannar.",
+        "Kontrollera grannskapet innan du bedömer route-tabellen.",
+        "Bekräfta att route och ICMP återkommer efter korrigeringen."
+      ]
+    },
+    {
+      "id": "ospfv2-network-type-mismatch",
+      "title": "OSPF-länken använder olika nätverkstyper",
+      "category": "Dynamisk routing / OSPFv2",
+      "difficulty": 3,
+      "incident": "Två routrar har en aktiv direktlänk och adresser i samma subnet, men OSPF-grannskapet bildas inte och nätet bakom den andra routern saknas.",
+      "task": "Verifiera först länk och IPv4-subnet. Jämför sedan OSPF-nätverkstypen i båda ändar av routerlänken. Gör typerna konsekventa och kontrollera att grannskap, route och UDP-svar återkommer.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ospfv2-network-type-mismatch.json",
+      "expectations": "tests/fixtures/g3/ospfv2-network-type-mismatch.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ospfv2-network-type-mismatch.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "ospf-router-b-eth0",
+            "paths": [
+              "/data/networkType",
+              "/data/priority"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ospfv2-network-type-mismatch.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ospfv2-network-type-mismatch.repaired.json",
+      "hints": [
+        "Börja med att kontrollera att länken är uppe och att routergränssnitten delar subnet.",
+        "Jämför OSPF-nätverkstypen på båda ändar av router-till-router-länken.",
+        "Sätt router B:s kärninterface till point-to-point och kontrollera grannskap och trafik igen."
+      ]
+    },
+    {
+      "id": "switch-vlan-ingress-filter",
+      "title": "Klientporten släpper in fel VLAN",
+      "category": "Switching / VLAN-filter",
+      "difficulty": 2,
+      "incident": "Klienterna har adresser i samma nät och länkarna är uppe. Trafiken från klient A stoppas vid switch A:s klientport trots att båda klienterna använder VLAN 42.",
+      "task": "Följ trafiken till switch A. Jämför VLAN-taggen med ingressfiltret på klientporten. Rätta bara den portens tillåtna VLAN och verifiera TCP-trafiken.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/switch-vlan-ingress-filter.json",
+      "expectations": "tests/fixtures/g3/switch-vlan-ingress-filter.expected.json",
+      "repairExpectations": "tests/fixtures/g3/switch-vlan-ingress-filter.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "vlan-policy-switch-a",
+            "paths": [
+              "/data/inboundFilter/eth0"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/switch-vlan-ingress-filter.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/switch-vlan-ingress-filter.repaired.json",
+      "hints": [
+        "Kontrollera länkar och IP-adresser innan du går vidare till VLAN.",
+        "Jämför ingressfiltret på switch A:s port mot klient A med VLAN 42.",
+        "Trunken kan vara korrekt även när klientportens ingressfilter släpper ramar."
+      ]
+    },
+    {
+      "id": "switch-trunk-egress-filter",
+      "title": "Trunkens utgående filter blockerar VLAN",
+      "category": "Switching / VLAN-filter",
+      "difficulty": 2,
+      "incident": "Klienterna i VLAN 42 har länkkontakt. Switch A tar emot trafiken från klient A, men VLAN 42 släpps inte ut på trunken mot switch B.",
+      "task": "Följ ramarna genom switch A och jämför ingress och egress på trunkporten. Rätta det utgående filtret för VLAN 42 och verifiera hela TCP-överföringen.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/switch-trunk-egress-filter.json",
+      "expectations": "tests/fixtures/g3/switch-trunk-egress-filter.expected.json",
+      "repairExpectations": "tests/fixtures/g3/switch-trunk-egress-filter.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "vlan-policy-switch-a",
+            "paths": [
+              "/data/outboundFilter/eth1"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/switch-trunk-egress-filter.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/switch-trunk-egress-filter.repaired.json",
+      "hints": [
+        "Kontrollera att klientens trafik når den första switchen.",
+        "Jämför VLAN-listorna i båda riktningarna på trunkportarna.",
+        "Leta efter släppta ramar i switch A:s utgående VLAN-filter."
+      ]
+    },
+    {
+      "id": "ipv4-router-missing-return-route",
+      "title": "Returrouten saknas på fjärrroutern",
+      "category": "IPv4-routing / returväg",
+      "difficulty": 3,
+      "incident": "Klient A skickar ping till klient B genom två routrar. Förfrågan når fram, men svaret kommer inte tillbaka. Alla länkar är uppe.",
+      "task": "Kontrollera vägen i båda riktningarna. Jämför fjärrrouterns routingtabell med klient A:s nät. Lägg till den saknade returvägen och verifiera ping.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-router-missing-return-route.json",
+      "expectations": "tests/fixtures/g3/ipv4-router-missing-return-route.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-router-missing-return-route.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [
+          "router-b-left-net"
+        ],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-router-missing-return-route.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-router-missing-return-route.repaired.json",
+      "hints": [
+        "Kontrollera om Echo Request når klient B.",
+        "Följ Echo Reply till routern närmast klient B.",
+        "Fjärrroutern behöver en route till 192.168.1.0/24 via transitlänken."
+      ]
+    },
+    {
+      "id": "ipv4-router-default-route-missing",
+      "title": "Standardrouten saknas på kantroutern",
+      "category": "IPv4-routing / standardroute",
+      "difficulty": 2,
+      "incident": "Klient A når sin lokala router men kommer inte vidare till nätet bakom router B. Transitlänken fungerar och fjärrroutern har en returväg.",
+      "task": "Läs router A:s routingtabell och slå upp måladressen. Kontrollera om en mer specifik route eller standardroute finns. Återställ endast standardrouten via transitgrannen och verifiera ping.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-router-default-route-missing.json",
+      "expectations": "tests/fixtures/g3/ipv4-router-default-route-missing.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-router-default-route-missing.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [
+          "router-a-default"
+        ],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-router-default-route-missing.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-router-default-route-missing.repaired.json",
+      "hints": [
+        "Börja med att kontrollera klientens gateway och transitlänken.",
+        "Sök efter en matchande route för 192.168.2.2 i router A:s tabell.",
+        "En IPv4-standardroute skrivs 0.0.0.0/0 och behöver ett nåbart nästa hopp."
+      ]
+    },
+    {
+      "id": "ipv4-static-routing-loop",
+      "title": "En värdspecifik route skapar en routingslinga",
+      "category": "IPv4-routing / längsta prefix",
+      "difficulty": 3,
+      "incident": "Ping till servern misslyckas trots att båda routrarna har rutter. En felaktig värdspecifik route på router B skickar trafiken tillbaka mot router A.",
+      "task": "Jämför route-uppslagningen för 192.168.2.2 på båda routrarna. Identifiera den mer specifika /32-routen som pekar tillbaka. Ta bort endast den felaktiga routen och verifiera ping.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipv4-static-routing-loop.json",
+      "expectations": "tests/fixtures/g3/ipv4-static-routing-loop.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipv4-static-routing-loop.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [
+          "router-b-loop-host-route"
+        ],
+        "allowedChangedFacts": [],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-static-routing-loop.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipv4-static-routing-loop.repaired.json",
+      "hints": [
+        "Kontrollera vilken route som faktiskt matchar måladressen på varje router.",
+        "En /32 vinner över ett anslutet /24-nät när båda matchar.",
+        "Jämför nästa hopp på båda routrarna för samma måladress."
+      ]
     }
   ],
-  "statusNote": "Fjorton versionlåsta referensfixturer har definierade assertions. Historiska körresultat dokumenteras separat. REFERENCE_SCENARIO beskriver katalogposten, inte körstatus eller en motorvarning. Native CI-bevis är separat och bundet till exakt källrevision. Aktuellt utfall visas efter en verklig INET-körning.",
+  "statusNote": "Samtliga trettiofem versionlåsta referensscenarier har definierade assertions. Historiska körresultat dokumenteras separat. REFERENCE_SCENARIO beskriver katalogposten, inte körstatus eller en motorvarning. Native CI-bevis är separat och bundet till exakt källrevision. Aktuellt utfall visas efter en verklig INET-körning.",
   "learningPath": {
     "schemaVersion": 1,
     "id": "network-foundations",
     "title": "Lärstig för nätverksgrunder",
-    "description": "Rekommenderad ordning genom katalogens fjorton nuvarande scenarier. Förkunskaper är vägledning, inte spärrar. Sim sparar inte elevens progression.",
+    "description": "Rekommenderad ordning genom katalogens trettiofem nuvarande scenarier. Förkunskaper är vägledning, inte spärrar. Sim sparar inte elevens progression.",
     "lessons": [
       {
         "order": 1,
@@ -364,6 +1162,42 @@
       },
       {
         "order": 3,
+        "scenarioId": "ipv4-physical-link-interrupted",
+        "module": "Fysisk länk och felsökning",
+        "objective": "Följ ett lokalt pingflöde när en fysisk länk bryts. Skilj fel i kabel eller port från IPv4-adress, subnet och gateway.",
+        "prerequisiteIds": [
+          "switched-hosts"
+        ]
+      },
+      {
+        "order": 4,
+        "scenarioId": "wireless-client-wrong-channel",
+        "module": "Wi-Fi och klientanslutning",
+        "objective": "Jämför SSID, band och kanal mellan klient och accesspunkt och bekräfta orsaken med WLAN-räknare och faktisk pingtrafik.",
+        "prerequisiteIds": [
+          "ipv4-physical-link-interrupted"
+        ]
+      },
+      {
+        "scenarioId": "ipv4-wrong-subnet-address",
+        "module": "IPv4-adressering och subnet",
+        "objective": "Skilj en aktiv Ethernet-länk från klientens IPv4-adress och subnet. Följ on-link-beslut, route, ARP och faktisk svarstrafik.",
+        "prerequisiteIds": [
+          "direct-hosts"
+        ],
+        "order": 5
+      },
+      {
+        "order": 6,
+        "scenarioId": "ipv4-wrong-prefix-length",
+        "module": "IPv4-adressering och subnet",
+        "objective": "Skilj felaktig prefixlängd från fel IPv4-adress och länkbortfall. Jämför båda värdarnas prefix med nätplanen och följ routval, ARP och faktisk pingtrafik före och efter minsta ändring.",
+        "prerequisiteIds": [
+          "ipv4-wrong-subnet-address"
+        ]
+      },
+      {
+        "order": 7,
         "scenarioId": "missing-route",
         "module": "IPv4-routing",
         "objective": "Identifiera avsaknad av en fungerande väg till ett annat nät och skilj nätfelet från motorfel.",
@@ -372,7 +1206,16 @@
         ]
       },
       {
-        "order": 4,
+        "order": 8,
+        "scenarioId": "ipv4-missing-return-route",
+        "module": "IPv4-routing / returväg",
+        "objective": "Bekräfta att trafik når fram och hitta den saknade vägen för Echo Reply tillbaka till källan.",
+        "prerequisiteIds": [
+          "missing-route"
+        ]
+      },
+      {
+        "order": 9,
         "scenarioId": "ipv4-wrong-next-hop",
         "module": "IPv4-routing",
         "objective": "Validera destination, nästa hopp och utgående interface och kontrollera både fram- och returväg.",
@@ -381,7 +1224,52 @@
         ]
       },
       {
-        "order": 5,
+        "scenarioId": "ipv4-route-prefix-too-specific",
+        "module": "Routingtabell och prefix",
+        "objective": "Kontrollera om route-tabellens destination/prefix faktiskt omfattar måladressen.",
+        "prerequisiteIds": [
+          "ipv4-wrong-next-hop"
+        ],
+        "order": 10
+      },
+      {
+        "scenarioId": "ipv4-route-wrong-egress-interface",
+        "module": "Routingtabell och interface",
+        "objective": "Verifiera destination, next-hop och utgående interface var för sig och jämför routen med topologin.",
+        "prerequisiteIds": [
+          "ipv4-route-prefix-too-specific"
+        ],
+        "order": 11
+      },
+      {
+        "scenarioId": "ipv4-more-specific-route-blackhole",
+        "module": "Routingtabell och prefixval",
+        "objective": "Identifiera hur en felaktig /32-route vinner över en fungerande /24-route enligt längsta prefixmatchning.",
+        "prerequisiteIds": [
+          "ipv4-route-wrong-egress-interface"
+        ],
+        "order": 12
+      },
+      {
+        "order": 13,
+        "scenarioId": "ipv4-wrong-default-gateway",
+        "module": "IPv4-routing",
+        "objective": "Skilj klientens standardgateway från routrarnas fjärrnäts- och returvägar. Jämför standardrutt, lokalt next-hop och ARP innan du ändrar gatewayen.",
+        "prerequisiteIds": [
+          "ipv4-wrong-next-hop"
+        ]
+      },
+      {
+        "scenarioId": "ipv4-router-gateway-address-mismatch",
+        "module": "Routerinterface och gateway",
+        "objective": "Jämför klientens standardgateway med routerinterfacets faktiska IPv4-adress och följ ARP innan du ändrar routningen.",
+        "prerequisiteIds": [
+          "ipv4-wrong-default-gateway"
+        ],
+        "order": 14
+      },
+      {
+        "order": 15,
         "scenarioId": "dhcpv4-late-server",
         "module": "DHCPv4 och IPv4-tjänster",
         "objective": "Koppla uteblivet ICMP-svar till verifierad DHCPv4-lease och jämför klientens lease med serverns startfönster.",
@@ -390,7 +1278,16 @@
         ]
       },
       {
-        "order": 6,
+        "order": 16,
+        "scenarioId": "dhcpv4-scope-exhausted",
+        "module": "DHCPv4 och IPv4-tjänster",
+        "objective": "Skilj uttömd DHCP-adresspool från server- eller länkbortfall genom att jämföra klienternas lease-status med poolens gränser och verifiera efter utökning.",
+        "prerequisiteIds": [
+          "dhcpv4-late-server"
+        ]
+      },
+      {
+        "order": 17,
         "scenarioId": "dns-record-mismatch",
         "module": "DNS och namnuppslagning",
         "objective": "Skilj ett DNS-svar med NXDOMAIN från IP-fel och timeout genom att läsa frågenamn, svarskod och A-post.",
@@ -399,7 +1296,26 @@
         ]
       },
       {
-        "order": 7,
+        "order": 18,
+        "scenarioId": "dns-wrong-a-record",
+        "module": "DNS och namnuppslagning",
+        "objective": "Skilj ett giltigt DNS-svar med fel A-adress från NXDOMAIN och kontrollera det mot nätplanen.",
+        "prerequisiteIds": [
+          "dns-record-mismatch"
+        ]
+      },
+      {
+        "scenarioId": "dns-query-name-mismatch",
+        "module": "DNS och namnuppslagning",
+        "objective": "Skilj klientens felstavade DNS-fråga från fel i serverns A-post, nätverk eller timeout. Bekräfta NXDOMAIN och rätta queryName.",
+        "prerequisiteIds": [
+          "dns-record-mismatch",
+          "dns-wrong-a-record"
+        ],
+        "order": 19
+      },
+      {
+        "order": 20,
         "scenarioId": "vlan-two-switch",
         "module": "VLAN och trunkar",
         "objective": "Verifiera VLAN-medlemskap över två switchar och knyt mottagen TCP-data till den konfigurerade länken.",
@@ -408,7 +1324,7 @@
         ]
       },
       {
-        "order": 8,
+        "order": 21,
         "scenarioId": "vlan-two-switch-bad-tag",
         "module": "VLAN och trunkar",
         "objective": "Lokalisera VLAN-filtreringen som stoppar trafiken och pröva den avgränsade policyändringen.",
@@ -417,7 +1333,17 @@
         ]
       },
       {
-        "order": 9,
+        "scenarioId": "vlan-trunk-allowed-list-mismatch",
+        "module": "VLAN och trunklänkar",
+        "objective": "Följ VLAN-taggen över trunklänken och jämför den med mottagande switchens tillåtna ingresslista och droppräknare.",
+        "prerequisiteIds": [
+          "vlan-two-switch",
+          "vlan-two-switch-bad-tag"
+        ],
+        "order": 22
+      },
+      {
+        "order": 23,
         "scenarioId": "nat-missing-static-map",
         "module": "Edge-routing och NAT",
         "objective": "Skilj routing från en saknad statisk UDP-adressmappning genom att följa samma flöde på båda sidor om routern.",
@@ -427,7 +1353,17 @@
         ]
       },
       {
-        "order": 10,
+        "scenarioId": "ipv4-egress-acl-block",
+        "module": "Säkerhet och trafikpolicy",
+        "objective": "Jämför UDP-protokoll och destinationsport med egress-regeln och korrelera discard-räknaren med klientens och serverns trafikräknare.",
+        "prerequisiteIds": [
+          "missing-route",
+          "nat-missing-static-map"
+        ],
+        "order": 24
+      },
+      {
+        "order": 25,
         "scenarioId": "rstp-ring",
         "module": "Redundans och RSTP",
         "objective": "Läs RSTP-porttillstånd och kontrollera att den aktiva grafen bildar ett sammanhängande träd.",
@@ -436,7 +1372,7 @@
         ]
       },
       {
-        "order": 11,
+        "order": 26,
         "scenarioId": "rstp-disabled-loop-control",
         "module": "Redundans och RSTP",
         "objective": "Bedöm vad som kan och inte kan härledas när STP-observationer saknas i en fysisk ring.",
@@ -445,7 +1381,7 @@
         ]
       },
       {
-        "order": 12,
+        "order": 27,
         "scenarioId": "rstp-mixed-interface",
         "module": "Redundans och RSTP",
         "objective": "Undersök en ring där STP-stöd varierar mellan interface och undvik att generalisera från ofullständig styrplansdata.",
@@ -454,7 +1390,7 @@
         ]
       },
       {
-        "order": 13,
+        "order": 28,
         "scenarioId": "ospfv2-path",
         "module": "Dynamisk IPv4-routing",
         "objective": "Verifiera utbyte av rutter och vidarebefordran med OSPFv2 utan statisk route-injektion.",
@@ -464,12 +1400,72 @@
         ]
       },
       {
-        "order": 14,
+        "order": 29,
         "scenarioId": "ospfv2-area-mismatch",
         "module": "Dynamisk IPv4-routing",
         "objective": "Diagnostisera en OSPF-områdeskonflikt och jämför det brutna utfallet med den fungerande referensen.",
         "prerequisiteIds": [
           "ospfv2-path"
+        ]
+      },
+      {
+        "scenarioId": "ospfv2-network-type-mismatch",
+        "module": "OSPFv2-grannskap",
+        "objective": "Jämför OSPF-nätverkstyper på båda ändar av en fungerande routerlänk och verifiera grannskap, route och applikationstrafik efter rättning.",
+        "prerequisiteIds": [
+          "ospfv2-path",
+          "ospfv2-area-mismatch"
+        ],
+        "order": 30
+      },
+      {
+        "order": 31,
+        "scenarioId": "switch-vlan-ingress-filter",
+        "module": "Switchportar och VLAN",
+        "objective": "Lokalisera ett felaktigt ingressfilter på en klientnära switchport och verifiera rättningen.",
+        "prerequisiteIds": [
+          "vlan-two-switch",
+          "vlan-two-switch-bad-tag"
+        ]
+      },
+      {
+        "order": 32,
+        "scenarioId": "switch-trunk-egress-filter",
+        "module": "Switchportar och VLAN",
+        "objective": "Skilj ett utgående trunkfilter från ett ingressfel genom att följa trafiken port för port.",
+        "prerequisiteIds": [
+          "vlan-trunk-allowed-list-mismatch",
+          "switch-vlan-ingress-filter"
+        ]
+      },
+      {
+        "order": 33,
+        "scenarioId": "ipv4-router-missing-return-route",
+        "module": "Routingtabeller och returvägar",
+        "objective": "Skilj en fungerande framväg från en saknad returroute i en routad topologi.",
+        "prerequisiteIds": [
+          "ipv4-missing-return-route",
+          "ipv4-wrong-next-hop"
+        ]
+      },
+      {
+        "order": 34,
+        "scenarioId": "ipv4-router-default-route-missing",
+        "module": "Routingtabeller och returvägar",
+        "objective": "Hitta en saknad standardroute i en routers tabell och verifiera trafik till fjärrnätet.",
+        "prerequisiteIds": [
+          "missing-route",
+          "ipv4-wrong-next-hop"
+        ]
+      },
+      {
+        "order": 35,
+        "scenarioId": "ipv4-static-routing-loop",
+        "module": "Routingtabeller och returvägar",
+        "objective": "Förklara en routingslinga med längsta prefix och ta bort en felaktig värdspecifik route.",
+        "prerequisiteIds": [
+          "ipv4-more-specific-route-blackhole",
+          "ipv4-router-missing-return-route"
         ]
       }
     ]

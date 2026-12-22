@@ -18,14 +18,15 @@ def runner_control(directory: str, *, status: str = "SCENARIO_VERIFIED", exit_co
 class EngineMatrixTests(unittest.TestCase):
     def test_scenario_matrix_contains_all_original_and_fail_closed_stp_cases(self):
         names = [entry["id"] for entry in SCENARIOS]
-        self.assertEqual(len(names), 14)
+        self.assertEqual(len(names), 35)
         self.assertEqual(len(set(names)), len(names))
         self.assertTrue({"direct-hosts", "switched-hosts", "missing-route", "vlan-two-switch",
-                         "vlan-two-switch-bad-tag", "dhcpv4-late-server", "ospfv2-path", "ospfv2-area-mismatch",
+                         "vlan-two-switch-bad-tag", "dhcpv4-late-server", "dhcpv4-scope-exhausted", "ospfv2-path", "ospfv2-area-mismatch",
                          "rstp-ring", "rstp-disabled-loop-control", "rstp-mixed-interface",
-                         "ipv4-wrong-next-hop", "dns-record-mismatch",
-                         "nat-missing-static-map"}.issubset(names))
-        self.assertEqual(sum(bool(entry.get("repairDocument")) for entry in SCENARIOS), 9)
+                         "ipv4-wrong-next-hop", "ipv4-route-prefix-too-specific", "ipv4-route-wrong-egress-interface", "ipv4-more-specific-route-blackhole", "ipv4-wrong-default-gateway", "ipv4-router-gateway-address-mismatch", "dns-record-mismatch", "ipv4-missing-return-route", "dns-wrong-a-record", "dns-query-name-mismatch", "vlan-trunk-allowed-list-mismatch", "ospfv2-network-type-mismatch",
+                         "nat-missing-static-map", "ipv4-wrong-subnet-address", "ipv4-wrong-prefix-length",
+                         "ipv4-egress-acl-block", "ipv4-physical-link-interrupted", "wireless-client-wrong-channel", "switch-vlan-ingress-filter", "switch-trunk-egress-filter", "ipv4-router-missing-return-route", "ipv4-router-default-route-missing", "ipv4-static-routing-loop"}.issubset(names))
+        self.assertEqual(sum(bool(entry.get("repairDocument")) for entry in SCENARIOS), 30)
 
     def test_catalogue_selects_registered_native_product_extensions(self):
         inventory = json.loads(
@@ -43,6 +44,13 @@ class EngineMatrixTests(unittest.TestCase):
         self.assertEqual(
             _required_extension_names(catalogue["dns-record-mismatch"], inventory),
             {"SimDns"},
+        )
+        self.assertEqual(
+            _required_extension_names(catalogue["dns-wrong-a-record"], inventory),
+            {"SimDns"},
+        )
+        self.assertEqual(
+            _required_extension_names(catalogue["ipv4-egress-acl-block"], inventory), set(),
         )
         self.assertEqual(
             _required_extension_names(catalogue["direct-hosts"], inventory), set(),
@@ -72,6 +80,8 @@ class EngineMatrixTests(unittest.TestCase):
             self.assertFalse(path.with_suffix(".tmp").exists())
 
     def test_failed_runner_cannot_smuggle_verified_status_to_suite(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
         import json
         from subprocess import CompletedProcess
         with tempfile.TemporaryDirectory() as temporary:
@@ -85,19 +95,38 @@ class EngineMatrixTests(unittest.TestCase):
             output = Path(temporary) / "out"
 
             def failed_runner(argv, **kwargs):
-                (output / run_name).mkdir()
+                run_dir = output / run_name
+                run_dir.mkdir()
+                (run_dir / "run.log").write_text(
+                    "x" * (70 * 1024)
+                    + "\nSimulation ERROR: incompatible IPv4 prefixes on a shared link\n"
+                    + "17223: calling fini: /lib/example.so [0]\n"
+                    + "ERROR The run operation stopped with error: Child process exit code 1\n",
+                    encoding="utf-8",
+                )
                 return CompletedProcess(args=argv, returncode=1,
-                                        stdout=runner_control(run_name, exit_code=1), stderr="runner terminated")
+                                        stdout=runner_control(
+                                            run_name, status="ENGINE_ERROR", exit_code=1,
+                                        ), stderr="")
 
             with mock.patch("tools.run_engine_matrix._git_commit", return_value="a" * 40), \
                  mock.patch("tools.run_engine_matrix.subprocess.run", side_effect=failed_runner), \
                  mock.patch("tools.run_engine_matrix.verify_evidence") as verifier:
-                result = run_matrix(engine, inventory, output,
-                                    ["direct-hosts"], 5, False, 60)
+                transcript = StringIO()
+                with redirect_stdout(transcript):
+                    result = run_matrix(engine, inventory, output,
+                                        ["direct-hosts"], 5, False, 60)
             self.assertEqual(result["status"], "FAIL")
             self.assertEqual(result["verified"], 0)
             self.assertEqual(result["cases"][0]["status"], "RUNNER_FAILED")
-            self.assertEqual(result["cases"][0]["runnerClaim"], "SCENARIO_VERIFIED")
+            self.assertEqual(result["cases"][0]["runnerClaim"], "ENGINE_ERROR")
+            self.assertIn('"runnerClaim": "ENGINE_ERROR"', transcript.getvalue())
+            self.assertIn(
+                "Simulation ERROR: incompatible IPv4 prefixes on a shared link",
+                transcript.getvalue(),
+            )
+            self.assertNotIn("calling fini:", transcript.getvalue())
+            self.assertIn("Child process exit code 1", transcript.getvalue())
             verifier.assert_not_called()
 
     def test_invalid_engine_result_commit_never_produces_suite_pass(self):

@@ -995,11 +995,24 @@ class HttpApiTests(unittest.TestCase):
     def test_scenario_catalog_never_claims_unexecuted_current_commit_verification(self):
         status, catalog = self.call("GET", "/api/scenarios")
         self.assertEqual(status, 200)
-        self.assertEqual(len(catalog["items"]), 14)
+        self.assertEqual(len(catalog["items"]), 35)
         self.assertEqual({item["status"] for item in catalog["items"]}, {"REFERENCE_SCENARIO"})
         self.assertIn("historiska", catalog["statusNote"].lower())
         self.assertEqual(catalog["learningPath"]["schemaVersion"], 1)
-        self.assertEqual(len(catalog["learningPath"]["lessons"]), 14)
+        self.assertEqual(len(catalog["learningPath"]["lessons"]), 35)
+        by_id = {item["id"]: item for item in catalog["items"]}
+        for scenario_id in ["switch-vlan-ingress-filter","switch-trunk-egress-filter","ipv4-router-missing-return-route","ipv4-router-default-route-missing","ipv4-static-routing-loop"]:
+            self.assertEqual(len(by_id[scenario_id]["hints"]), 3)
+            self.assertIn("repairPolicy", by_id[scenario_id])
+        self.assertEqual(len(by_id["dns-wrong-a-record"]["hints"]), 3)
+        self.assertEqual(len(by_id["ipv4-missing-return-route"]["hints"]), 3)
+        self.assertEqual(len(by_id["dns-query-name-mismatch"]["hints"]), 3)
+        self.assertEqual(len(by_id["vlan-trunk-allowed-list-mismatch"]["hints"]), 3)
+        self.assertEqual(len(by_id["ospfv2-network-type-mismatch"]["hints"]), 3)
+        self.assertEqual(len(by_id["ipv4-router-gateway-address-mismatch"]["hints"]), 3)
+        self.assertEqual(len(by_id["ipv4-route-prefix-too-specific"]["hints"]), 3)
+        self.assertEqual(len(by_id["ipv4-route-wrong-egress-interface"]["hints"]), 3)
+        self.assertEqual(len(by_id["ipv4-more-specific-route-blackhole"]["hints"]), 3)
 
 
     def test_custom_rubric_with_nonexistent_module_refuses_before_enqueue(self):
