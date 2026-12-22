@@ -1,0 +1,390 @@
+{
+  "schemaVersion": 3,
+  "id": "nat-missing-static-map",
+  "revision": 1,
+  "simulation": {
+    "simTimeLimit": "8s",
+    "seed": 1704
+  },
+  "elements": [
+    {
+      "id": "inside-client",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "HInsideclient",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "nat-router",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.Router",
+          "nedName": "RNatrouter",
+          "gateSizes": {
+            "ethg": 2
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "upstream-router",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.Router",
+          "nedName": "RUpstreamrouter",
+          "gateSizes": {
+            "ethg": 2
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "echo-server",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "HEchoserver",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "configurator",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator",
+          "nedName": "cfgConfigurator",
+          "gateSizes": {},
+          "parameters": {
+            "addDefaultRoutes": false,
+            "addDirectRoutes": false,
+            "addRemoteRoutes": false,
+            "addStaticRoutes": false,
+            "addSubnetRoutes": false,
+            "dumpAddresses": true,
+            "dumpLinks": true,
+            "dumpRoutes": true,
+            "dumpTopology": true
+          }
+        }
+      }
+    },
+    {
+      "id": "if-inside-client-eth0",
+      "kind": "network.interface",
+      "parentId": "inside-client",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "if-nat-router-eth0",
+      "kind": "network.interface",
+      "parentId": "nat-router",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "if-nat-router-eth1",
+      "kind": "network.interface",
+      "parentId": "nat-router",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "if-upstream-router-eth0",
+      "kind": "network.interface",
+      "parentId": "upstream-router",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "if-upstream-router-eth1",
+      "kind": "network.interface",
+      "parentId": "upstream-router",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "if-echo-server-eth0",
+      "kind": "network.interface",
+      "parentId": "echo-server",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "inside-access-link",
+      "kind": "network.physical-link",
+      "sourceId": "if-inside-client-eth0",
+      "targetId": "if-nat-router-eth0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "nat-upstream-link",
+      "kind": "network.physical-link",
+      "sourceId": "if-nat-router-eth1",
+      "targetId": "if-upstream-router-eth0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    },
+    {
+      "id": "upstream-server-link",
+      "kind": "network.physical-link",
+      "sourceId": "if-upstream-router-eth1",
+      "targetId": "if-echo-server-eth0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    }
+  ],
+  "facts": [
+    {
+      "id": "ip-inside-client-eth0",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "if-inside-client-eth0",
+      "data": {
+        "address": "10.40.0.2",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ip-nat-router-eth0",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "if-nat-router-eth0",
+      "data": {
+        "address": "10.40.0.1",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ip-nat-router-eth1",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "if-nat-router-eth1",
+      "data": {
+        "address": "203.0.113.1",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ip-upstream-router-eth0",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "if-upstream-router-eth0",
+      "data": {
+        "address": "203.0.113.254",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ip-upstream-router-eth1",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "if-upstream-router-eth1",
+      "data": {
+        "address": "198.51.100.1",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "ip-echo-server-eth0",
+      "kind": "network.ipv4.address",
+      "kindVersion": 1,
+      "ownerId": "if-echo-server-eth0",
+      "data": {
+        "address": "198.51.100.2",
+        "prefixLength": 24
+      },
+      "references": []
+    },
+    {
+      "id": "inside-default-route",
+      "kind": "network.ipv4.static-route",
+      "kindVersion": 1,
+      "ownerId": "inside-client",
+      "data": {
+        "destination": "0.0.0.0/0",
+        "nextHop": "10.40.0.1"
+      },
+      "references": [
+        {
+          "role": "outgoing-interface",
+          "targetId": "if-inside-client-eth0"
+        }
+      ]
+    },
+    {
+      "id": "nat-server-route",
+      "kind": "network.ipv4.static-route",
+      "kindVersion": 1,
+      "ownerId": "nat-router",
+      "data": {
+        "destination": "198.51.100.0/24",
+        "nextHop": "203.0.113.254"
+      },
+      "references": [
+        {
+          "role": "outgoing-interface",
+          "targetId": "if-nat-router-eth1"
+        }
+      ]
+    },
+    {
+      "id": "server-default-route",
+      "kind": "network.ipv4.static-route",
+      "kindVersion": 1,
+      "ownerId": "echo-server",
+      "data": {
+        "destination": "0.0.0.0/0",
+        "nextHop": "198.51.100.1"
+      },
+      "references": [
+        {
+          "role": "outgoing-interface",
+          "targetId": "if-echo-server-eth0"
+        }
+      ]
+    },
+    {
+      "id": "nat-static-udp-address-map",
+      "kind": "network.nat.ipv4.static-map",
+      "kindVersion": 1,
+      "ownerId": "nat-router",
+      "data": {
+        "protocol": "udp"
+      },
+      "references": [
+        {
+          "role": "inside-host",
+          "targetId": "inside-client"
+        },
+        {
+          "role": "inside-interface",
+          "targetId": "if-nat-router-eth0"
+        },
+        {
+          "role": "outside-interface",
+          "targetId": "if-nat-router-eth1"
+        }
+      ]
+    },
+    {
+      "id": "nat-udp-echo-service",
+      "kind": "network.service.udp-echo",
+      "kindVersion": 1,
+      "ownerId": "echo-server",
+      "data": {
+        "listenPort": 1234
+      },
+      "references": []
+    },
+    {
+      "id": "nat-udp-echo-traffic",
+      "kind": "network.traffic.udp-echo",
+      "kindVersion": 1,
+      "ownerId": "inside-client",
+      "data": {
+        "destinationAddress": "198.51.100.2",
+        "destinationPort": 1234,
+        "messageBytes": 32,
+        "sendInterval": "1s",
+        "startTime": "2s",
+        "stopTime": "3s"
+      },
+      "references": [
+        {
+          "role": "destination",
+          "targetId": "echo-server"
+        }
+      ]
+    }
+  ],
+  "inetOverrides": {
+    "status": "NOT_SEMANTICALLY_BOUND",
+    "settings": [
+      {
+        "scope": "module",
+        "moduleId": "configurator",
+        "path": "dumpConfig",
+        "value": "actual-config.xml"
+      },
+      {
+        "scope": "module",
+        "moduleId": "configurator",
+        "path": "dumpRoutes",
+        "value": true
+      }
+    ]
+  }
+}
