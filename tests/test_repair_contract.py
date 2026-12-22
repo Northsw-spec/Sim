@@ -207,6 +207,7 @@ class RepairConstraintsTests(unittest.TestCase):
         report = check("ospfv2-network-type-mismatch", candidate)
         self.assertEqual(report["changed"], [
             "update-fact:ospf-router-b-eth0:/data/networkType",
+            "update-fact:ospf-router-b-eth0:/data/priority",
         ])
         unauthorized = copy.deepcopy(candidate)
         next(fact for fact in unauthorized["facts"] if fact["id"] == "ospf-router-b-eth0")[
