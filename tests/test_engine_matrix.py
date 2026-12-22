@@ -26,7 +26,7 @@ class EngineMatrixTests(unittest.TestCase):
                          "ipv4-wrong-next-hop", "ipv4-wrong-default-gateway", "dns-record-mismatch",
                          "nat-missing-static-map", "ipv4-wrong-subnet-address",
                          "ipv4-egress-acl-block"}.issubset(names))
-        self.assertEqual(sum(bool(entry.get("repairDocument")) for entry in SCENARIOS), 11)
+        self.assertEqual(sum(bool(entry.get("repairDocument")) for entry in SCENARIOS), 12)
 
     def test_catalogue_selects_registered_native_product_extensions(self):
         inventory = json.loads(

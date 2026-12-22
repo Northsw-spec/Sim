@@ -999,7 +999,7 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual({item["status"] for item in catalog["items"]}, {"REFERENCE_SCENARIO"})
         self.assertIn("historiska", catalog["statusNote"].lower())
         self.assertEqual(catalog["learningPath"]["schemaVersion"], 1)
-        self.assertEqual(len(catalog["learningPath"]["lessons"]), 16)
+        self.assertEqual(len(catalog["learningPath"]["lessons"]), 17)
 
 
     def test_custom_rubric_with_nonexistent_module_refuses_before_enqueue(self):
