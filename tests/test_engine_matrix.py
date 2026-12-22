@@ -76,6 +76,8 @@ class EngineMatrixTests(unittest.TestCase):
             self.assertFalse(path.with_suffix(".tmp").exists())
 
     def test_failed_runner_cannot_smuggle_verified_status_to_suite(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
         import json
         from subprocess import CompletedProcess
         with tempfile.TemporaryDirectory() as temporary:
@@ -96,12 +98,18 @@ class EngineMatrixTests(unittest.TestCase):
             with mock.patch("tools.run_engine_matrix._git_commit", return_value="a" * 40), \
                  mock.patch("tools.run_engine_matrix.subprocess.run", side_effect=failed_runner), \
                  mock.patch("tools.run_engine_matrix.verify_evidence") as verifier:
-                result = run_matrix(engine, inventory, output,
-                                    ["direct-hosts"], 5, False, 60)
+                transcript = StringIO()
+                with redirect_stdout(transcript):
+                    result = run_matrix(engine, inventory, output,
+                                        ["direct-hosts"], 5, False, 60)
             self.assertEqual(result["status"], "FAIL")
             self.assertEqual(result["verified"], 0)
             self.assertEqual(result["cases"][0]["status"], "RUNNER_FAILED")
             self.assertEqual(result["cases"][0]["runnerClaim"], "SCENARIO_VERIFIED")
+            self.assertIn(
+                'direct-hosts details: {"runnerClaim": "SCENARIO_VERIFIED", '
+                '"reason": "runner terminated"}', transcript.getvalue(),
+            )
             verifier.assert_not_called()
 
     def test_invalid_engine_result_commit_never_produces_suite_pass(self):

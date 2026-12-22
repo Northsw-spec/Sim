@@ -276,8 +276,22 @@ def run_matrix(engine: Path, inventory: Path, output: Path, chosen: list[str], t
                                  "reason": "baseline scenario did not pass its native assertions"}
         records.append(record)
         print(f"{case}: {record['status']}", flush=True)
+        if not record.get("verified"):
+            details = {key: record[key] for key in ("runnerClaim", "reason") if key in record}
+            if details:
+                print(f"{case} details: {json.dumps(details, ensure_ascii=False)}", flush=True)
         if "repair" in record:
             print(f"{case} repair: {record['repair']['status']}", flush=True)
+            if not record["repair"].get("verified"):
+                details = {
+                    key: record["repair"][key]
+                    for key in ("runnerClaim", "reason") if key in record["repair"]
+                }
+                if details:
+                    print(
+                        f"{case} repair details: {json.dumps(details, ensure_ascii=False)}",
+                        flush=True,
+                    )
     repairs_requested = sum(bool(by_id[case].get("repairDocument")) for case in chosen)
     repairs_verified = sum(bool(item.get("repair", {}).get("verified")) for item in records)
     return {
