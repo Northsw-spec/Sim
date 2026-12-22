@@ -61,19 +61,24 @@ intyg för varje fil eller en extern penetrationstestning.
    dokument- och layoutvalidering. `sim/project_transactions.py` äger lås,
    atomisk publicering, journal och återhämtning. Save och Load använder samma
    validerade persistenskontrakt.
-4. **Körning och livscykel.** `sim/engine_run_api.py` tar emot och förbereder
+4. **Scenarier, fel och prober.** `capabilities/scenarios.json` definierar
+   referensövningar och deras betygskontrakt. `sim/assess.py` och `sim/repair.py`
+   kontrollerar utfall och reparationskandidater. `sim/link_fault_probes.py`
+   och de typade trafikproberna går genom samma körningsväg som övriga
+   produktdokument.
+5. **Körning och livscykel.** `sim/engine_run_api.py` tar emot och förbereder
    körningar. `sim/engine_run_setup.py` verifierar motorn och skapar
    produktutökningar. `sim/engine_run_worker.py`, `sim/run_lifecycle.py` och
    `sim/processes.py` äger arbetare, journalskrivning, avbrott och processgrupper.
    Det finns två platser för samtidiga aktiva körningar och explicita byte-,
    CPU-, minnes- och tidsgränser för barnprocesser.
-5. **Observation och replay.** `sim/compile_manifest.py` binder kompileringens
+6. **Observation och replay.** `sim/compile_manifest.py` binder kompileringens
    plan. `tools/run_scenario.py` publicerar run-evidens och
    `tools/verify_evidence.py` kontrollerar råfiler och räknar om centrala
    bindningar. `sim/run_observations.py`, `sim/evidence_io.py` och
    `sim/pcap*.py` exponerar separata, källbundna observationer. En
    compile-manifestpost räknas inte som paket- eller routingobservation.
-6. **Körkontroll från UI.** Den avskilda livekanalen använder en nyckel per
+7. **Körkontroll från UI.** Den avskilda livekanalen använder en nyckel per
    körning och körningsbundna, versionskontrollerade snapshots. Nativeprovet
    verifierar pause, step, resume, inspect och felhantering vid eventgränser.
 
