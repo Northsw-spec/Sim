@@ -118,7 +118,7 @@
       "ownerId": "if-host-b-eth0",
       "data": {
         "address": "10.0.0.200",
-        "prefixLength": 24
+        "prefixLength": 25
       },
       "references": []
     },

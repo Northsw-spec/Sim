@@ -170,13 +170,20 @@ class RepairConstraintsTests(unittest.TestCase):
         with self.assertRaisesRegex(DocumentError, "REPAIR_UNRELATED_CHANGE"):
             check("ipv4-wrong-subnet-address", unauthorized)
 
-    def test_prefix_length_repair_changes_only_the_client_prefix_length(self):
+    def test_prefix_length_repair_changes_only_both_endpoint_prefixes(self):
         candidate = repaired("ipv4-wrong-prefix-length")
         report = check("ipv4-wrong-prefix-length", candidate)
         self.assertEqual(report["changed"], [
             "update-fact:ip-host-a-eth0:/data/prefixLength",
+            "update-fact:ip-host-b-eth0:/data/prefixLength",
         ])
         self.assertTrue(report["constraintsChecked"])
+        for identity in ("ip-host-a-eth0", "ip-host-b-eth0"):
+            original = next(fact for fact in baseline("ipv4-wrong-prefix-length")["facts"]
+                            if fact["id"] == identity)
+            fixed = next(fact for fact in candidate["facts"] if fact["id"] == identity)
+            self.assertEqual(original["data"]["prefixLength"], 25)
+            self.assertEqual(fixed["data"]["prefixLength"], 24)
         unauthorized = copy.deepcopy(candidate)
         next(fact for fact in unauthorized["facts"] if fact["id"] == "ip-host-a-eth0")[
             "data"]["address"] = "10.0.0.2"

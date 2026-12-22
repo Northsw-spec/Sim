@@ -38,8 +38,8 @@ inspection use `./Sim --editor-only`.
 
 The scenario catalogue includes a versioned suggested learning path through its
 current twenty-one scenarios, with a learning objective and recommended prerequisites
-for each step. Recent exercises practice wrong client IPv4 addressing and prefix
-length, physical-link troubleshooting, an incorrect default gateway, DHCPv4 pool
+for each step. Recent exercises practice wrong IPv4 addressing and subnet-mask
+configuration, physical-link troubleshooting, an incorrect default gateway, DHCPv4 pool
 exhaustion, Wi-Fi channel selection and a bounded UDP egress-ACL fault. Other
 scenarios cover static-route next hops, DNS A records, static UDP translation,
 VLAN policy, RSTP and OSPF area mismatches. The ACL case is limited to one UDP

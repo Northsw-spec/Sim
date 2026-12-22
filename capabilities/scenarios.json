@@ -115,11 +115,11 @@
     },
     {
       "id": "ipv4-wrong-prefix-length",
-      "title": "Felaktig subnetmask gör servern onåbar",
+      "title": "Felaktiga subnetmasker skiljer värdar på samma LAN",
       "category": "IPv4 / subnetmask",
       "difficulty": 2,
-      "incident": "Klienten 10.0.0.1 når inte servern 10.0.0.200. Den fysiska länken är uppe och den godkända nätplanen anger 10.0.0.0/24 för båda värdarna.",
-      "task": "Jämför både IPv4-adress och prefixlängd med nätplanen. Följ klientens routval och kontrollera om serveradressen bedöms som lokal. Korrigera endast prefixlängden och verifiera att ARP och ICMP Echo fungerar efter omkörning.",
+      "incident": "Två värdar kan inte utbyta ICMP på samma aktiva Ethernet-länk. Nätplanen anger att 10.0.0.1 och 10.0.0.200 tillhör 10.0.0.0/24.",
+      "task": "Jämför IPv4-adresser och prefixlängder på båda värdarna med nätplanen. Följ routval och ARP-observationer för att avgöra om värdarna tror att målet är lokalt. Korrigera endast prefixlängderna som avviker från planen och verifiera faktisk ICMP Echo efter omkörning.",
       "status": "REFERENCE_SCENARIO",
       "document": "tests/fixtures/v3/scenarios/g3/ipv4-wrong-prefix-length.json",
       "expectations": "tests/fixtures/g3/ipv4-wrong-prefix-length.expected.json",
@@ -131,6 +131,12 @@
         "allowedChangedFacts": [
           {
             "id": "ip-host-a-eth0",
+            "paths": [
+              "/data/prefixLength"
+            ]
+          },
+          {
+            "id": "ip-host-b-eth0",
             "paths": [
               "/data/prefixLength"
             ]
@@ -600,7 +606,7 @@
         "order": 6,
         "scenarioId": "ipv4-wrong-prefix-length",
         "module": "IPv4-adressering och subnet",
-        "objective": "Skilj felaktig prefixlängd från fel IPv4-adress och länkbortfall. Jämför prefixet med nätplanen och följ routval, ARP och faktisk pingtrafik före och efter minsta ändring.",
+        "objective": "Skilj felaktig prefixlängd från fel IPv4-adress och länkbortfall. Jämför båda värdarnas prefix med nätplanen och följ routval, ARP och faktisk pingtrafik före och efter minsta ändring.",
         "prerequisiteIds": [
           "ipv4-wrong-subnet-address"
         ]
