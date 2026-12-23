@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "assertions": [
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "iaNaSolicits",
+      "operator": "=",
+      "value": 1
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "iaNaSolicits",
+      "operator": "=",
+      "value": 1
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "iaNaBound",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "iaNaAdverts",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "iaNaRequests",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "iaNaReplies",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "iaNaAddressWord0",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "iaNaAddressWord1",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "iaNaAddressWord2",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "iaNaAddressWord3",
+      "operator": "=",
+      "value": 0
+    }
+  ]
+}

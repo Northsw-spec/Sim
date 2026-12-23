@@ -1568,14 +1568,194 @@
         "En /24 går före en /0 när båda matchar.",
         "Kontrollera nästa hopp på den specifika routen."
       ]
+    },
+    {
+      "id": "ripv2-peer-interface-disabled",
+      "title": "RIPv2 annonserar inte via transitgränssnittet",
+      "category": "Dynamisk routing / RIPv2",
+      "difficulty": 3,
+      "incident": "Två lokala nät har fungerande länkar och värdarnas gateway-inställningar är korrekta. En värd på det ena LAN:et får ändå inga svar från värden bakom den andra routern.",
+      "task": "Jämför routrarnas RIPv2-gränssnittslägen och installerade rutter. Kontrollera om router A faktiskt annonserar via transitgränssnittet. Ändra bara det avstängda RIPv2-läget och verifiera att ICMP-svar återkommer.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ripv2-peer-interface-disabled.json",
+      "expectations": "tests/fixtures/g3/ripv2-peer-interface-disabled.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ripv2-peer-interface-disabled.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "ripv2-interface-if-router-a-ethg-1",
+            "paths": [
+              "/data/mode"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ripv2-peer-interface-disabled.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ripv2-peer-interface-disabled.repaired.json",
+      "hints": [
+        "Bekräfta först att båda värdarnas lokala länkar och standardvägar fungerar.",
+        "Jämför RIPv2-gränssnittslägen och routningstabeller på båda routrarna.",
+        "Router A:s transitgränssnitt står i NoRIP. Aktivera bara RIPv2 där och kör om."
+      ]
+    },
+    {
+      "id": "dhcpv6-ia-na-no-advertise",
+      "title": "DHCPv6-klienten får inget Advertise-svar",
+      "category": "IPv6 / DHCPv6 IA_NA",
+      "difficulty": 3,
+      "incident": "En IPv6-klient skickar en DHCPv6 Solicit över en aktiv direktlänk men får ingen Advertise och binder därför ingen IA_NA-adress.",
+      "task": "Följ Solicit, Advertise, Request och Reply i ordning. Jämför klientens och serverns räknare och kontrollera om servern svarar. Återställ svaret och verifiera att klienten blir bunden till den uttryckligen konfigurerade adressen.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/dhcpv6-ia-na-no-advertise.json",
+      "expectations": "tests/fixtures/g3/dhcpv6-ia-na-no-advertise.expected.json",
+      "repairExpectations": "tests/fixtures/g3/dhcpv6-ia-na-no-advertise.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "server-na",
+            "paths": [
+              "/data/respond"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv6-ia-na-no-advertise.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv6-ia-na-no-advertise.repaired.json",
+      "hints": [
+        "Kontrollera först att klienten faktiskt skickar Solicit och att länken är aktiv.",
+        "Sök efter Advertise, Request och Reply i rätt ordning. Skilj uteblivet svar från en klient som aldrig skickade.",
+        "Servern svarar inte på Solicit. Återställ dess svarsfunktion och verifiera IA_NA-bindning och DAD."
+      ]
+    },
+    {
+      "id": "dhcpv6-lease-renewal-fails",
+      "title": "DHCPv6-adressen går ut efter misslyckad Renew och Rebind",
+      "category": "IPv6 / DHCPv6 lease-livscykel",
+      "difficulty": 4,
+      "incident": "Klienten får först en DHCPv6-adress, men förlorar den när lease-tiden löper ut. Servern tar emot en Renew-begäran men klienten får inget användbart svar vid Renew eller Rebind.",
+      "task": "Jämför lease-tiderna T1, T2 och validLifetime med paketens tidpunkter. Skilj den första lyckade lease-utdelningen från senare Renew och Rebind. Återställ serverns Rebind-svar och verifiera att klienten behåller adressen.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/dhcpv6-lease-renewal-fails.json",
+      "expectations": "tests/fixtures/g3/dhcpv6-lease-renewal-fails.expected.json",
+      "repairExpectations": "tests/fixtures/g3/dhcpv6-lease-renewal-fails.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "server-na",
+            "paths": [
+              "/data/answerRebind"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv6-lease-renewal-fails.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv6-lease-renewal-fails.repaired.json",
+      "hints": [
+        "Verifiera att klienten blev bunden till en adress innan du felsöker förnyelsen.",
+        "Läs T1, T2 och giltighetstiden. Jämför Renew och Rebind med serverns mottagna och skickade meddelanden.",
+        "Servern saknar svar på Rebind. Ändra bara det svaret och kontrollera att lease inte går ut."
+      ]
+    },
+    {
+      "id": "dhcpv6-dns-information-not-requested",
+      "title": "DHCPv6-klienten begär inte DNS-information",
+      "category": "IPv6 / DHCPv6 DNS-information",
+      "difficulty": 3,
+      "incident": "DHCPv6-servern svarar på klientens Information-request, men klienten får ingen DNS-adress trots att servern har en uttrycklig DNS-adress konfigurerad.",
+      "task": "Jämför om klienten begär DNS-information med vad servern skickar tillbaka. Aktivera bara DNS-begäran på klienten och verifiera adressen i DHCPv6-svaret och de mottagna värdena.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/dhcpv6-dns-information-not-requested.json",
+      "expectations": "tests/fixtures/g3/dhcpv6-dns-information-not-requested.expected.json",
+      "repairExpectations": "tests/fixtures/g3/dhcpv6-dns-information-not-requested.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "client-info",
+            "paths": [
+              "/data/requestDns"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv6-dns-information-not-requested.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/dhcpv6-dns-information-not-requested.repaired.json",
+      "hints": [
+        "Bekräfta att Information-request och Information-reply båda förekommer.",
+        "Jämför DNS-begäran i klientens DHCPv6-konfiguration med DNS-informationen i svaret.",
+        "Klienten begär inte DNS-information. Slå bara på den begäran och verifiera exakt DNS-adress."
+      ]
+    },
+    {
+      "id": "ntp-server-silent",
+      "title": "NTP-servern tar emot frågor men svarar inte",
+      "category": "Nätverkstjänster / NTPv4",
+      "difficulty": 3,
+      "incident": "NTP-klienten skickar två unicast-frågor. Serverns mottagningsräknare ökar, men klienten får inga NTP-svar.",
+      "task": "Korrelatera klientens skickade frågor med serverns mottagna och skickade svarsräknare. Återställ serverns svarsfunktion och verifiera två mottagna svar och en mätbar rundturstid.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ntp-server-silent.json",
+      "expectations": "tests/fixtures/g3/ntp-server-silent.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ntp-server-silent.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "ntp-server",
+            "paths": [
+              "/data/respond"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ntp-server-silent.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ntp-server-silent.repaired.json",
+      "hints": [
+        "Kontrollera först att klienten sänder frågorna och om servern tar emot dem.",
+        "Jämför NTP-serverns mottagna frågorna med dess skickade svar.",
+        "Servern tar emot men svarar inte. Återställ svarsfunktionen och kontrollera svar och rundturstid."
+      ]
     }
   ],
-  "statusNote": "Samtliga fyrtioen versionlåsta referensscenarier har definierade assertions. Historiska körresultat dokumenteras separat. REFERENCE_SCENARIO beskriver katalogposten, inte körstatus eller en motorvarning. Native CI-bevis är separat och bundet till exakt källrevision. Aktuellt utfall visas efter en verklig INET-körning.",
+  "statusNote": "Katalogens samtliga femtiotre referensscenarier har definierade assertions. Historiska körresultat dokumenteras separat. REFERENCE_SCENARIO beskriver katalogposten, inte körstatus eller en motorvarning. Native CI-bevis är separat och bundet till exakt källrevision. Aktuellt utfall visas efter en verklig INET-körning.",
   "learningPath": {
     "schemaVersion": 1,
     "id": "network-foundations",
     "title": "Lärstig för nätverksgrunder",
-    "description": "Rekommenderad ordning genom katalogens fyrtioen nuvarande scenarier. Förkunskaper är vägledning, inte spärrar. Sim sparar inte elevens progression.",
+    "description": "Rekommenderad ordning genom katalogens femtiotre nuvarande scenarier. Förkunskaper är vägledning, inte spärrar. Sim sparar inte elevens progression.",
     "lessons": [
       {
         "order": 1,
@@ -2029,6 +2209,55 @@
         "prerequisiteIds": [
           "ipv4-static-routing-loop",
           "ipv4-router-default-next-hop-wrong"
+        ]
+      },
+      {
+        "order": 49,
+        "scenarioId": "ripv2-peer-interface-disabled",
+        "module": "Dynamisk IPv4-routing / RIPv2",
+        "objective": "Följ en saknad RIPv2-annons till det gränssnitt där routningsuppdateringen har stängts av.",
+        "prerequisiteIds": [
+          "ospfv2-path",
+          "ipv4-router-missing-return-route"
+        ]
+      },
+      {
+        "order": 50,
+        "scenarioId": "dhcpv6-ia-na-no-advertise",
+        "module": "IPv6-adressering och DHCPv6",
+        "objective": "Skilj en klient som inte sänder från en DHCPv6-server som inte annonserar en IA_NA-adress.",
+        "prerequisiteIds": [
+          "dhcpv4-late-server",
+          "ipv6-routed-forward-route-missing"
+        ]
+      },
+      {
+        "order": 51,
+        "scenarioId": "dhcpv6-lease-renewal-fails",
+        "module": "IPv6-adressering och DHCPv6",
+        "objective": "Följ T1, T2 och lease-utgång för att felsöka misslyckad Renew och Rebind.",
+        "prerequisiteIds": [
+          "dhcpv6-ia-na-no-advertise"
+        ]
+      },
+      {
+        "order": 52,
+        "scenarioId": "dhcpv6-dns-information-not-requested",
+        "module": "IPv6-adressering och DHCPv6",
+        "objective": "Knyt klientens DNS-begäran till DHCPv6-informationen som faktiskt tas emot.",
+        "prerequisiteIds": [
+          "dhcpv6-ia-na-no-advertise",
+          "dns-query-name-mismatch"
+        ]
+      },
+      {
+        "order": 53,
+        "scenarioId": "ntp-server-silent",
+        "module": "Nätverkstjänster och tidsynkronisering",
+        "objective": "Skilj nådda NTP-frågor från ett serverläge som inte skickar svar.",
+        "prerequisiteIds": [
+          "dhcpv4-late-server",
+          "ipv4-physical-link-interrupted"
         ]
       }
     ]

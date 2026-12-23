@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "assertions": [
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "ntpRequestsSent",
+      "operator": "=",
+      "value": 2
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "ntpRepliesReceived",
+      "operator": "=",
+      "value": 2
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "ntpRequestsReceived",
+      "operator": "=",
+      "value": 2
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "ntpRepliesSent",
+      "operator": "=",
+      "value": 2
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "ntpLastOffsetMs",
+      "operator": ">",
+      "value": 245
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "ntpLastOffsetMs",
+      "operator": "<",
+      "value": 255
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "ntpLastRoundTripMs",
+      "operator": ">=",
+      "value": 0
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "ntpLastRoundTripMs",
+      "operator": "<",
+      "value": 5
+    }
+  ]
+}
