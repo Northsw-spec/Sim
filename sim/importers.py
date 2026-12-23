@@ -401,12 +401,18 @@ def _inspect_csv(data: bytes, file_name: str, budget: ImportExpansionBudget) -> 
     return [table]
 
 
+def _validate_file_name(file_name: Any) -> str:
+    if (not isinstance(file_name, str) or not file_name or len(file_name) > 255
+            or any(char in file_name for char in ("/", "\\", "\x00"))):
+        raise ImportError("INVALID_FILENAME", "provide a plain file name without path components")
+    return file_name
+
+
 def inspect_document(
     file_name: str, data: bytes,
     budget: ImportExpansionBudget | None = None,
 ) -> dict[str, Any]:
-    if not isinstance(file_name, str) or not file_name or len(file_name) > 255 or any(char in file_name for char in ("/", "\\", "\x00")):
-        raise ImportError("INVALID_FILENAME", "provide a plain file name without path components")
+    file_name = _validate_file_name(file_name)
     if not data or len(data) > MAX_UPLOAD_BYTES:
         raise ImportError("UPLOAD_SIZE_LIMIT", f"file must be between 1 byte and {MAX_UPLOAD_BYTES} bytes")
     if budget is None:
@@ -428,7 +434,7 @@ def inspect_document(
 def decode_upload(item: Any) -> tuple[str, bytes]:
     if not isinstance(item, dict) or set(item) != {"fileName", "contentBase64"}:
         raise ImportError("INVALID_UPLOAD", "each file must contain only fileName and contentBase64")
-    name = item["fileName"]
+    name = _validate_file_name(item["fileName"])
     encoded = item["contentBase64"]
     if not isinstance(encoded, str) or len(encoded) > (MAX_UPLOAD_BYTES * 4 // 3 + 16):
         raise ImportError("UPLOAD_SIZE_LIMIT", "encoded file exceeds the upload limit")

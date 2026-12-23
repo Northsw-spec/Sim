@@ -67,6 +67,25 @@ class LinkFaultProbeTests(unittest.TestCase):
         self.assertIn('src-gate=\\\"ethg[0]\\\"',generated.ini_source)
         self.assertIn('dest-gate=\\\"ethg[0]\\\"',generated.ini_source)
 
+    def test_probe_replay_rejects_type_changed_source_metadata(self):
+        payload = self.request()
+        source = payload["document"]
+        source["provenance"] = {"reviewed": True}
+        candidate, receipt = prepare_link_fault_probe(payload, INV)
+        binding = {
+            "kind": "LINK_FAULT",
+            **{key: receipt[key] for key in (
+                "sourceDocumentId", "sourceRevision", "sourceDocumentSha256",
+                "linkId", "sourcePortId", "targetPortId", "downAt", "restoreAt",
+                "temporaryScenarioManagerAdded", "originalNetworkModified",
+                "physicalTransitionObserved", "packetLossObserved", "recoveryVerified", "claim")},
+            "kernelEventlogRequested": True, "pcapCaptureRequested": False,
+        }
+        validate_probe_source_binding(source, candidate, INV, binding)
+        candidate["provenance"]["reviewed"] = 1
+        with self.assertRaisesRegex(ValueError, "cannot be reproduced"):
+            validate_probe_source_binding(source, candidate, INV, binding)
+
     def test_source_has_no_scenario_manager_then_temporary_manager_is_explicit(self):
         payload=self.request()
         payload["document"]["elements"]=[

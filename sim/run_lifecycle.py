@@ -252,9 +252,13 @@ class RunLifecycleMixin:
     _terminate_group_id = staticmethod(terminate_group_id)
 
     def shutdown(self, grace: float = 4.0) -> None:
-        if self._shutting_down.is_set():
-            return
-        self._shutting_down.set()
+        # Signal immediately even if a run is currently registering a worker.
+        # Only one caller may own cleanup, and the snapshot then waits for
+        # any in-flight registration to release the application lock.
+        with self._shutdown_claim_lock:
+            if self._shutting_down.is_set():
+                return
+            self._shutting_down.set()
         with self.lock:
             active = [dict(run) for run in self.runs.values() if run.get("status") in self.ACTIVE_RUN_STATUSES]
             workers = list(self.workers.values())

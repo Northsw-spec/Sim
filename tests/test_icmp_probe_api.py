@@ -70,6 +70,8 @@ class IcmpProbeApiTests(unittest.TestCase):
                 original, candidate, INV, {**binding, "recoveryVerified": True})
         self.assertEqual(match_probe_bindings(binding, binding), binding)
         with self.assertRaisesRegex(ValueError, "differs from independent evidence"):
+            match_probe_bindings(binding, {**binding, "ttlApplied": int(binding["ttlApplied"])})
+        with self.assertRaisesRegex(ValueError, "differs from independent evidence"):
             match_probe_bindings(binding, {**binding, "sourceDocumentSha256": "0" * 64})
         tampered_binding = {**binding, "sourceDocumentSha256": "0" * 64}
         with self.assertRaisesRegex(ValueError, "source archive"):

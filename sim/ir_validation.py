@@ -366,8 +366,11 @@ def _validate_settings(plan: EngineIR, nodes: Mapping[str, EngineNode]) -> None:
         validate_ini_value(setting.value, f"$.settings[{index}].value")
     # Explicit module INI settings are rendered ahead of every pattern,
     # so a pattern cannot change their effective value on that node.
+    # Malformed targets/paths are diagnosed below before they can be used as
+    # dictionary keys. Do not hash untrusted JSON arrays or objects here.
     direct_bindings = {(s.module_id, s.path) for s in plan.settings
-                       if s.scope == "module"}
+                       if s.scope == "module" and isinstance(s.module_id, str)
+                       and isinstance(s.path, str)}
     qualified_paths: dict[str, str] = {}
     if (any(s.scope == "pattern" for s in plan.settings)
             and (any(node.parameters for node in nodes.values())

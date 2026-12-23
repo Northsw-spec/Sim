@@ -150,7 +150,7 @@ class EngineRunApiMixin:
                                 f"rubric references absent device IDs: {sorted(unknown)}")
         evaluation_mode = "REPAIR" if has_scenario and has_document else "REFERENCE" if has_scenario else "CUSTOM_RUN"
         with self.lock:
-            if self._shutting_down.is_set():
+            if self._shutting_down.is_set() or self._closing_for_last_tab:
                 raise RuntimeError("run manager is shutting down")
             active_count = self._active_run_count()
             if active_count >= self.MAX_ACTIVE_RUNS:

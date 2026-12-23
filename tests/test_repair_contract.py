@@ -29,6 +29,15 @@ def check(case: str, candidate):
 
 
 class RepairConstraintsTests(unittest.TestCase):
+    def test_unrelated_boolean_number_changes_cannot_hide_in_repair(self):
+        case = "wireless-client-wrong-channel"
+        candidate = repaired(case)
+        setting = next(item for item in candidate["inetOverrides"]["settings"]
+                       if type(item.get("value")) is bool)
+        setting["value"] = int(setting["value"])
+        with self.assertRaisesRegex(DocumentError, "REPAIR_STRUCTURE_CHANGED"):
+            check(case, candidate)
+
     def test_all_repairable_catalogue_cases_use_exact_v3_allowlists(self):
         repairable = [case for case in CATALOG.values() if case.get("repairDocument")]
         self.assertEqual(len(repairable), 48)

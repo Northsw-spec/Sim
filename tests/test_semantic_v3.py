@@ -29,6 +29,21 @@ class GraphArchitectureTests(unittest.TestCase):
     def _first_port(self, doc):
         return next(e for e in doc["elements"] if e["kind"] == "network.interface")
 
+    def test_malformed_override_fields_are_domain_errors(self):
+        for invalid in ([], {}):
+            doc = self._graph()
+            doc["inetOverrides"]["status"] = invalid
+            with self.subTest(status=invalid), self.assertRaisesRegex(DocumentError, "INVALID_OVERRIDE"):
+                validate_document(doc, INVENTORY)
+            for field, code in (("moduleId", "MISSING_REFERENCE"),
+                                ("path", "INVALID_PARAMETER_PATH")):
+                doc = self._graph()
+                setting = {"scope": "module", "moduleId": "host-a", "path": "test", "value": 1}
+                setting[field] = invalid
+                doc["inetOverrides"]["settings"].append(setting)
+                with self.subTest(field=field, value=invalid), self.assertRaisesRegex(DocumentError, code):
+                    validate_document(doc, INVENTORY)
+
     def test_validation_precedence_and_per_document_port_state(self):
         valid = self._graph()
         doc = copy.deepcopy(valid)

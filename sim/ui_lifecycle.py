@@ -40,7 +40,7 @@ class BrowserTabLeases:
             self._idle_since = now
 
     def update(self, action: str, tab_id: str, *, now: float | None = None) -> dict:
-        if action not in {"alive", "leave"}:
+        if not isinstance(action, str) or action not in {"alive", "leave"}:
             raise ValueError("unsupported browser tab action")
         if type(tab_id) is not str or not _SESSION_ID.fullmatch(tab_id):
             raise ValueError("browser tab identifier must be a canonical UUID")

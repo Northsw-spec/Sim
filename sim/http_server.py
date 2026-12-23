@@ -30,9 +30,7 @@ class SimHTTPServer(ThreadingHTTPServer):
 
         def run() -> None:
             while not self._ui_watcher_stop.wait(1.0):
-                with self.app_state.lock:
-                    active = self.app_state._active_run_count()
-                if self.ui_tabs.claim_exit_if_idle(active_runs=active):
+                if self._claim_idle_shutdown():
                     print("Last Sim browser tab closed; stopping owned service and runs.",
                           flush=True)
                     # Called from a DIFFERENT thread from serve_forever, as
@@ -43,6 +41,17 @@ class SimHTTPServer(ThreadingHTTPServer):
         self._ui_watcher = threading.Thread(target=run,
             daemon=True, name="sim-last-tab-watch")
         self._ui_watcher.start()
+
+    def _claim_idle_shutdown(self) -> bool:
+        """Close run admission atomically with the last-tab idle decision."""
+        with self.app_state.lock:
+            active = self.app_state._active_run_count()
+            if not self.ui_tabs.claim_exit_if_idle(active_runs=active):
+                return False
+            # A request can finish preflight while the watcher is closing.
+            # Admission checks this flag under the same lock.
+            self.app_state._closing_for_last_tab = True
+            return True
 
     def server_close(self) -> None:
         self._ui_watcher_stop.set()
