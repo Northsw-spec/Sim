@@ -10,6 +10,8 @@ import re
 from decimal import Decimal, InvalidOperation
 from typing import Any, Mapping
 
+from .json_contract import same_json_value
+
 OPERATORS = frozenset({"=", "!=", "<", "<=", ">", ">="})
 SUFFIX_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\[\d+\])?(?:\.[A-Za-z_][A-Za-z0-9_]*(?:\[\d+\])?)*$")
 MAX_ASSERTIONS = 200
@@ -167,7 +169,7 @@ def classify_assertion_result(
                 or item.get("moduleSuffix") != requirement.get("moduleSuffix", "")
                 or item.get("scalar") != requirement["scalar"]
                 or item.get("operator") != requirement["operator"]
-                or item.get("expected") != requirement["value"]):
+                or not same_json_value(item.get("expected"), requirement["value"])):
             return "NOT_OBSERVABLE"
     for requirement, item in zip(required_logs, log_results):
         if not isinstance(item, Mapping) or item.get("contains") != requirement:
