@@ -40,7 +40,8 @@ def validate_expectations(data: Any) -> dict[str, Any]:
             raise ValueError(f"assertion {index} has invalid moduleSuffix")
         if not isinstance(item["scalar"], str) or not (1 <= len(item["scalar"]) <= 256):
             raise ValueError(f"assertion {index} has invalid scalar name")
-        if item["operator"] not in OPERATORS:
+        if (not isinstance(item["operator"], str)
+                or item["operator"] not in OPERATORS):
             raise ValueError(f"assertion {index} has unsupported operator")
         value = item["value"]
         if not isinstance(value, (str, int, float, bool)) or isinstance(value, float) and not math.isfinite(value):

@@ -271,7 +271,13 @@ def _validate_value(kind: str, value: Any, label: str) -> None:
     elif kind == "int":
         valid = type(value) is int
     elif kind == "double":
-        valid = type(value) in (int, float) and math.isfinite(value)
+        if type(value) is int:
+            try:
+                valid = math.isfinite(value)
+            except OverflowError:
+                valid = False
+        else:
+            valid = type(value) is float and math.isfinite(value)
     elif kind == "string":
         valid = type(value) is str
     elif kind == "duration":

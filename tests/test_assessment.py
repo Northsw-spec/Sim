@@ -44,6 +44,8 @@ class AssessmentTests(unittest.TestCase):
                      {**EXPECTED, "schemaVersion": 1.0},
                      {**EXPECTED, "schemaVersion": True},
                      {"schemaVersion": 1, "assertions": [{**EXPECTED["assertions"][0], "operator": "exec"}]},
+                     {"schemaVersion": 1, "assertions": [{**EXPECTED["assertions"][0], "operator": []}]},
+                     {"schemaVersion": 1, "assertions": [{**EXPECTED["assertions"][0], "operator": {}}]},
                      {"schemaVersion": 1, "assertions": [{**EXPECTED["assertions"][0], "moduleSuffix": "../tmp"}]}):
             with self.subTest(data=data), self.assertRaises(ValueError):
                 validate_expectations(data)
