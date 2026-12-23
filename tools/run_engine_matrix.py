@@ -26,6 +26,7 @@ from tools.verify_evidence import verify_evidence, EvidenceVerificationError  # 
 from sim.runner_protocol import parse_runner_control, read_published_manifest  # noqa: E402
 from sim.model_binding import executable_ned_types_for_document  # noqa: E402
 from sim.evidence_io import read_bounded_regular_bytes  # noqa: E402
+from sim.engine_artifacts import PRODUCT_EXTENSION_MANIFEST_SCHEMA_VERSION  # noqa: E402
 
 SCENARIOS = json.loads((ROOT / "capabilities/scenarios.json").read_text(encoding="utf-8"))["scenarios"]
 
@@ -111,7 +112,8 @@ def _build_extensions(
     for name in sorted(names):
         manifest_path = _build_extension(engine, output, timeout, name)
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        if (manifest.get("schemaVersion") != 1
+        if (type(manifest.get("schemaVersion")) is not int
+                or manifest.get("schemaVersion") != PRODUCT_EXTENSION_MANIFEST_SCHEMA_VERSION
                 or not isinstance(manifest.get("extensions"), list)
                 or not isinstance(manifest.get("engine"), dict)):
             raise ValueError(f"{name} extension manifest has an unsupported shape")
@@ -122,7 +124,7 @@ def _build_extensions(
         records.extend(manifest["extensions"])
     combined_path = output / "combined-extensions.json"
     _save_json_atomic(combined_path, {
-        "schemaVersion": 1,
+        "schemaVersion": PRODUCT_EXTENSION_MANIFEST_SCHEMA_VERSION,
         "extensions": records,
         "engine": engine_identity,
     })

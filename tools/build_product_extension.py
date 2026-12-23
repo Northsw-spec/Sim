@@ -22,6 +22,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from sim.app_config import INVENTORY_PATH
+from sim.engine_artifacts import (
+    PRODUCT_EXTENSION_MANIFEST_SCHEMA_VERSION,
+    engine_hash_is_pinned,
+)
 from sim.model_binding import EXTRA_NEDS, PRODUCT_EXTENSION_SOURCES
 from sim.processes import locked_opp_env_launch  # noqa: E402
 
@@ -46,19 +51,36 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--engine-root or SIM_ENGINE_ROOT is required")
 
     engine_root = args.engine_root.resolve()
+    inventory = json.loads(INVENTORY_PATH.read_text(encoding="utf-8"))
+    engine_pin = inventory.get("engineArtifacts", {})
+    inet = inventory.get("inet", {})
     inet_root = engine_root / "inet-4.7.0"
-    opp_env = engine_root / "opp-env-venv" / "bin" / "opp_env"
+    opp_run = engine_root / engine_pin.get("oppRunPath", "omnetpp-6.4.0/bin/opp_run")
+    opp_env = engine_root / engine_pin.get("oppEnvPath", "opp-env-venv/bin/opp_env")
     activate_script = engine_root / "activate.sh"
-    library = inet_root / "src" / "libINET.so"
+    library = inet_root / inet.get("sharedLibrary", {}).get("path", "src/libINET.so")
+    omnetpp_version = engine_pin.get("omnetppVersion")
+    inet_version = inet.get("version")
+    if omnetpp_version != "6.4.0" or inet_version != "4.7.0":
+        parser.error("product extensions require the pinned OMNeT++ 6.4.0 / INET 4.7.0 contract")
     live = args.extension == "SimLiveScheduler"
     source_directory = ROOT / ("sim/native" if live else "sim/observers/cpp")
     sources = tuple(source_directory / (name + ".cc")
                     for name in PRODUCT_EXTENSION_SOURCES[args.extension])
     ned_names = (*PRODUCT_EXTENSION_SOURCES[args.extension], *EXTRA_NEDS.get(args.extension, ()))
     neds = () if live else tuple(ROOT / "sim/observers" / (name + ".ned") for name in ned_names)
-    required = (opp_env, activate_script, library, HEADER, *sources, *neds)
+    required = (opp_run, opp_env, activate_script, library, HEADER, *sources, *neds)
     if not all(path.is_file() and not path.is_symlink() for path in required):
         parser.error("required existing engine or product files are missing")
+    engine_hashes = {
+        "inetLibrarySha256": sha256(library),
+        "oppRunSha256": sha256(opp_run),
+        "oppEnvSha256": sha256(opp_env),
+        "activateScriptSha256": sha256(activate_script),
+    }
+    if any(not engine_hash_is_pinned(engine_pin, key, digest)
+           for key, digest in engine_hashes.items()):
+        parser.error("selected OMNeT++/INET build tools do not match the pinned engine artifacts")
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     suffix = args.extension
@@ -108,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
     binary = matches[0]
     source_sha = {path.name: sha256(path) for path in (*sources, *neds, HEADER)}
     manifest: dict[str, Any] = {
-        "schemaVersion": 1,
+        "schemaVersion": PRODUCT_EXTENSION_MANIFEST_SCHEMA_VERSION,
         "extensions": [{
             "name": args.extension,
             "nedTypes": [
@@ -121,8 +143,10 @@ def main(argv: list[str] | None = None) -> int:
             "sourceSha256": source_sha,
         }],
         "engine": {
-            "omnetpp": "6.4.0", "inet": "4.7.0",
-            "inetLibrarySha256": sha256(library),
+            "omnetpp": omnetpp_version,
+            "omnetppBuild": engine_pin.get("omnetppBuild"),
+            "inet": inet_version,
+            **engine_hashes,
         },
         "buildLog": str((build_root / "build.log").resolve()),
     }
