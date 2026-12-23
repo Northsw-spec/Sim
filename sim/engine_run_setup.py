@@ -14,7 +14,10 @@ from typing import Any
 from .app_config import INVENTORY_PATH, ROOT
 from .assess import validate_expectations
 from .domain import validate_document
-from .engine_artifacts import engine_hash_is_pinned
+from .engine_artifacts import (
+    PRODUCT_EXTENSION_MANIFEST_SCHEMA_VERSION,
+    engine_hash_is_pinned,
+)
 from .evidence_io import read_bounded_regular_bytes
 from .json_contract import loads_strict, same_json_value
 from .model_binding import (
@@ -34,7 +37,7 @@ class EngineRunSetupMixin:
         return digest.hexdigest()
 
     def _find_cached_extension(self, extension_name: str) -> Path | None:
-        """Find a previous build only when its source and installed INET match.
+        """Find a previous build only when source and the pinned engine match.
 
         Product extension builds use timestamped directories so prior run
         evidence can keep its archived copy. Reuse an existing compatible
@@ -60,23 +63,29 @@ class EngineRunSetupMixin:
             }
             inet = self.inventory["inet"]
             engine_pin = self.inventory["engineArtifacts"]
-            engine_library = self.engine_root / "inet-4.7.0" / inet["sharedLibrary"]["path"]
-            if (engine_library.is_symlink() or not engine_library.is_file()
-                    or not isinstance(engine_pin.get("inetLibrarySha256"), str)):
-                return None
-            engine_sha = self._sha256_file(engine_library)
-            if engine_sha != engine_pin["inetLibrarySha256"]:
+            engine_info = self.engine_info()
+            if (not engine_info["available"]
+                    or not engine_info["engineArtifactsMatchInventory"]):
                 return None
         except (KeyError, OSError, TypeError, ValueError):
+            return None
+
+        actual_artifacts = engine_info["engineArtifactHashes"]
+        engine_sha = actual_artifacts["libINET.so"]
+        if not isinstance(engine_sha, str):
             return None
 
         expected_ned_types = ([] if live else [
             "sim.observers." + name for name in ned_names
         ])
         expected_engine = {
-            "omnetpp": "6.4.0",
+            "omnetpp": engine_pin.get("omnetppVersion"),
+            "omnetppBuild": engine_pin.get("omnetppBuild"),
             "inet": inet.get("version"),
             "inetLibrarySha256": engine_sha,
+            "oppRunSha256": actual_artifacts["opp_run"],
+            "oppEnvSha256": actual_artifacts["opp_env"],
+            "activateScriptSha256": actual_artifacts["activate.sh"],
         }
         pattern = f"product-extension-{extension_name}-*/extensions.json"
         for manifest_path in sorted(
@@ -91,7 +100,7 @@ class EngineRunSetupMixin:
                 ))
                 if (not isinstance(data, dict)
                         or type(data.get("schemaVersion")) is not int
-                        or data["schemaVersion"] != 1
+                        or data["schemaVersion"] != PRODUCT_EXTENSION_MANIFEST_SCHEMA_VERSION
                         or not same_json_value(data.get("engine"), expected_engine)):
                     continue
                 built, = data.get("extensions", ())
@@ -182,8 +191,15 @@ class EngineRunSetupMixin:
             raise InterruptedError("run cancelled before preparing the product extension")
         with self.lock:
             existing = self.extensions.get(extension_name)
-        if existing and existing.is_file():
-            return existing
+        if existing:
+            cached = self._find_cached_extension(extension_name)
+            if cached is not None:
+                with self.lock:
+                    self.extensions[extension_name] = cached
+                return cached
+            with self.lock:
+                if self.extensions.get(extension_name) == existing:
+                    self.extensions.pop(extension_name, None)
         cached = self._find_cached_extension(extension_name)
         if cached is not None:
             with self.lock:
@@ -195,8 +211,15 @@ class EngineRunSetupMixin:
         try:
             with self.lock:
                 existing = self.extensions.get(extension_name)
-            if existing and existing.is_file():
-                return existing
+            if existing:
+                cached = self._find_cached_extension(extension_name)
+                if cached is not None:
+                    with self.lock:
+                        self.extensions[extension_name] = cached
+                    return cached
+                with self.lock:
+                    if self.extensions.get(extension_name) == existing:
+                        self.extensions.pop(extension_name, None)
             cached = self._find_cached_extension(extension_name)
             if cached is not None:
                 with self.lock:
@@ -274,6 +297,9 @@ class EngineRunSetupMixin:
                 ) from error
             if not path.is_file() or path.parent.parent.resolve() != self.extensions_root.resolve():
                 raise RuntimeError("product extension manifest is outside the configured application work directory")
+            verified = self._find_cached_extension(extension_name)
+            if verified != path:
+                raise RuntimeError("product extension builder output is not bound to the pinned engine and source")
             with self.lock:
                 self.extensions[extension_name] = path
             return path

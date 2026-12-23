@@ -54,7 +54,11 @@ from sim.json_contract import loads_strict  # noqa: E402
 from sim.verified_isolated_probe import (  # noqa: E402
     MAX_PROBE_SOURCE_BYTES, validate_probe_source_binding,
 )
-from sim.engine_artifacts import engine_hash_is_pinned  # noqa: E402
+from sim.engine_artifacts import (  # noqa: E402
+    PRODUCT_EXTENSION_MANIFEST_SCHEMA_VERSION,
+    engine_hash_is_pinned,
+    product_extension_engine_matches,
+)
 from sim.source_provenance import source_provenance  # noqa: E402
 from sim.sca import expectations_require_packet_activity, inspect_result_set, parse_scalars  # noqa: E402
 from sim.pcap import verify_pcap_capture_set  # noqa: E402
@@ -249,15 +253,22 @@ def main() -> int:
     if args.extensions:
         extension_path = args.extensions.resolve()
         extension_data = json.loads(extension_path.read_text(encoding="utf-8"))
-        if extension_data.get("schemaVersion") != 1 or not isinstance(extension_data.get("extensions"), list):
-            parser.error("extension manifest must use schemaVersion 1 and contain an extensions array")
+        if (type(extension_data.get("schemaVersion")) is not int
+                or extension_data.get("schemaVersion") != PRODUCT_EXTENSION_MANIFEST_SCHEMA_VERSION
+                or not isinstance(extension_data.get("extensions"), list)):
+            parser.error("extension manifest must use the current schema and contain an extensions array")
         build_engine = extension_data.get("engine", {})
-        if (
-            build_engine.get("omnetpp") != "6.4.0"
-            or build_engine.get("inet") != inventory.get("inet", {}).get("version")
-            or build_engine.get("inetLibrarySha256") != sha256(library)
-        ):
-            parser.error("product extension was not built against the selected OMNeT++/INET libraries")
+        expected_build_engine = {
+            "omnetpp": engine_pin.get("omnetppVersion"),
+            "omnetppBuild": engine_pin.get("omnetppBuild"),
+            "inet": inventory.get("inet", {}).get("version"),
+            "inetLibrarySha256": sha256(library),
+            "oppRunSha256": sha256(opp_run),
+            "oppEnvSha256": sha256(opp_env),
+            "activateScriptSha256": sha256(activate_script),
+        }
+        if not product_extension_engine_matches(build_engine, expected_build_engine):
+            parser.error("product extension was not built against the selected pinned OMNeT++/INET toolchain")
         for item in extension_data["extensions"]:
             if not isinstance(item, dict) or not isinstance(item.get("name"), str) or not isinstance(item.get("nedTypes"), list):
                 parser.error("invalid product extension entry")

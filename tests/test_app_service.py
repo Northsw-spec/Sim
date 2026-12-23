@@ -19,6 +19,7 @@ from pathlib import Path
 from unittest import mock
 
 from sim.app import AppState, SimHTTPServer, apply_import
+from sim.engine_artifacts import PRODUCT_EXTENSION_MANIFEST_SCHEMA_VERSION
 from sim.projects import MAX_PROJECT_BYTES
 from sim.runner_protocol import MAX_CONTROL_BYTES
 
@@ -871,7 +872,13 @@ class AppServiceTests(unittest.TestCase):
                 stdout.flush()
                 return mock.Mock(pid=800002, returncode=0, **{"poll.return_value": 0})
 
-            with mock.patch("sim.engine_run_setup.subprocess.Popen", side_effect=build) as launch:
+            with (
+                mock.patch("sim.engine_run_setup.subprocess.Popen", side_effect=build) as launch,
+                mock.patch.object(
+                    state, "_find_cached_extension",
+                    side_effect=[None, None, manifest, manifest],
+                ),
+            ):
                 for positive in (True, False):
                     self.assertEqual(state._extension_manifest_for(
                         dns_document(positive=positive), run_id, cancel), manifest)
@@ -889,10 +896,28 @@ class AppServiceTests(unittest.TestCase):
             engine_library.parent.mkdir(parents=True)
             engine_library.write_bytes(b"pinned test INET library")
             engine_sha = hashlib.sha256(engine_library.read_bytes()).hexdigest()
+            engine_files = {
+                "opp_run": engine_root / "omnetpp-6.4.0/bin/opp_run",
+                "opp_env": engine_root / "opp-env-venv/bin/opp_env",
+                "activate": engine_root / "activate.sh",
+            }
+            for path in engine_files.values():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(path.name.encode("utf-8"))
+            engine_files["opp_run"].chmod(0o700)
 
             data_root = root / "data"
             first = AppState(engine_root, data_root, "test-key", "test-csrf")
-            first.inventory["engineArtifacts"]["inetLibrarySha256"] = engine_sha
+            first.inventory["inet"]["sharedLibrary"]["sha256"] = engine_sha
+            first.inventory["engineArtifacts"] = {
+                "omnetppVersion": "6.4.0", "omnetppBuild": "pinned-test-build",
+                "inetLibrarySha256": engine_sha,
+                "oppRunPath": "omnetpp-6.4.0/bin/opp_run",
+                "oppRunSha256": hashlib.sha256(engine_files["opp_run"].read_bytes()).hexdigest(),
+                "oppEnvPath": "opp-env-venv/bin/opp_env",
+                "oppEnvSha256": hashlib.sha256(engine_files["opp_env"].read_bytes()).hexdigest(),
+                "activateScriptSha256": hashlib.sha256(engine_files["activate"].read_bytes()).hexdigest(),
+            }
             cache_root = (first.extensions_root /
                           "product-extension-SimStpObserver-20261223T160000Z")
             ned_root = cache_root / "ned"
@@ -915,7 +940,7 @@ class AppServiceTests(unittest.TestCase):
             }
             manifest = cache_root / "extensions.json"
             manifest.write_text(json.dumps({
-                "schemaVersion": 1,
+                "schemaVersion": PRODUCT_EXTENSION_MANIFEST_SCHEMA_VERSION,
                 "extensions": [{
                     "name": "SimStpObserver",
                     "nedTypes": ["sim.observers.StpResultRecorder"],
@@ -925,13 +950,18 @@ class AppServiceTests(unittest.TestCase):
                     "sourceSha256": source_hashes,
                 }],
                 "engine": {
-                    "omnetpp": "6.4.0", "inet": "4.7.0",
+                    "omnetpp": "6.4.0", "omnetppBuild": "pinned-test-build",
+                    "inet": "4.7.0",
                     "inetLibrarySha256": engine_sha,
+                    "oppRunSha256": first.inventory["engineArtifacts"]["oppRunSha256"],
+                    "oppEnvSha256": first.inventory["engineArtifacts"]["oppEnvSha256"],
+                    "activateScriptSha256": first.inventory["engineArtifacts"]["activateScriptSha256"],
                 },
             }), encoding="utf-8")
 
             restarted = AppState(engine_root, data_root, "test-key", "test-csrf")
-            restarted.inventory["engineArtifacts"]["inetLibrarySha256"] = engine_sha
+            restarted.inventory["inet"]["sharedLibrary"]["sha256"] = engine_sha
+            restarted.inventory["engineArtifacts"] = dict(first.inventory["engineArtifacts"])
             self.assertEqual(
                 restarted._find_cached_extension("SimStpObserver"), manifest,
             )
@@ -947,6 +977,16 @@ class AppServiceTests(unittest.TestCase):
             self.assertEqual(restarted.extensions["SimStpObserver"], manifest)
 
             data = json.loads(manifest.read_text(encoding="utf-8"))
+            legacy = json.loads(json.dumps(data))
+            legacy["schemaVersion"] = 1
+            for key in (
+                "omnetppBuild", "oppRunSha256", "oppEnvSha256",
+                "activateScriptSha256",
+            ):
+                legacy["engine"].pop(key)
+            manifest.write_text(json.dumps(legacy), encoding="utf-8")
+            self.assertIsNone(restarted._find_cached_extension("SimStpObserver"))
+            manifest.write_text(json.dumps(data), encoding="utf-8")
             data["extensions"][0]["sourceSha256"]["StpResultRecorder.cc"] = "0" * 64
             manifest.write_text(json.dumps(data), encoding="utf-8")
             self.assertIsNone(restarted._find_cached_extension("SimStpObserver"))
@@ -954,6 +994,27 @@ class AppServiceTests(unittest.TestCase):
                 "StpResultRecorder.cc"
             ]
             manifest.write_text(json.dumps(data), encoding="utf-8")
+            engine_files["opp_env"].write_bytes(b"changed opp-env build tool")
+            self.assertIsNone(restarted._find_cached_extension("SimStpObserver"))
+            run_root = restarted.runs_root / ("7" * 32)
+            run_root.mkdir()
+            restarted.runs[run_root.name] = {
+                "id": run_root.name, "status": "PREPARING",
+                "runDirectory": str(run_root), "createdAt": "test",
+            }
+            with mock.patch(
+                "sim.engine_run_setup.subprocess.Popen",
+                side_effect=AssertionError("stale in-memory extension must not be reused"),
+            ) as launch:
+                with self.assertRaisesRegex(AssertionError, "must not be reused"):
+                    restarted._ensure_extension(
+                        "SimStpObserver", "7" * 32, root / "cancel.request",
+                    )
+                launch.assert_called_once()
+            engine_files["opp_env"].write_bytes(b"opp_env")
+            self.assertEqual(
+                restarted._find_cached_extension("SimStpObserver"), manifest,
+            )
             engine_library.write_bytes(b"changed INET library")
             self.assertIsNone(restarted._find_cached_extension("SimStpObserver"))
 
