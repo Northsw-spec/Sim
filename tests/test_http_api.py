@@ -521,6 +521,17 @@ class HttpApiTests(unittest.TestCase):
             time.sleep(0.05)
         self.assertIn(final_status, {"ENGINE_ERROR", "INVALID_MODEL", "NOT_OBSERVABLE"})
 
+    def test_huge_integer_layout_coordinate_returns_a_bounded_client_error(self):
+        payload = {
+            "project": {
+                "document": self.fixture(),
+                "viewLayout": {"positions": {"host-a": {"x": 10 ** 400, "y": 0}}},
+            }
+        }
+        status, response = self.call("POST", "/api/projects/validate", payload)
+        self.assertEqual(status, 400, response)
+        self.assertEqual(response["error"]["code"], "INVALID_REQUEST")
+
     def test_validate_returns_same_source_sha_for_layout_only_changes(self):
         import hashlib
         from tools.typed_v3_fault_fixture import direct_link_document

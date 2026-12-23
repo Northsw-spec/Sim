@@ -33,7 +33,12 @@ def now_utc() -> str:
 
 
 def _finite_number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    # Integers are finite by definition. math.isfinite(int) first converts to
+    # float, which raises OverflowError for a syntactically valid large JSON
+    # integer instead of letting the following coordinate bounds reject it.
+    if type(value) is int:
+        return True
+    return type(value) is float and math.isfinite(value)
 
 
 def _document_device_ids(document: dict[str, Any]) -> set[str]:

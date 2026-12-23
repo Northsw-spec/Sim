@@ -134,6 +134,7 @@ class EffectiveNedContractTests(unittest.TestCase):
         for bad, expected_error in (
             (True, "INVALID_NED_PARAMETER"),
             ("wrong", "INVALID_NED_PARAMETER"),
+            (10 ** 400, "INVALID_NED_PARAMETER"),
             # Non-finite JSON is rejected by the existing independent source
             # oracle before NED-specific parameter typing ever runs.
             (float("inf"), "INVALID_BINDING_SOURCE_CONTRACT"),
