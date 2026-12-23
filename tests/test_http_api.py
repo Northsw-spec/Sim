@@ -707,6 +707,22 @@ class HttpApiTests(unittest.TestCase):
             with mock.patch("sim.run_observations.verify_evidence",
                             return_value={**proof,"manifestSha256":"0"*64}):
                 self.assertEqual(self.call("GET",f"/api/runs/{run_id}/cable-hops")[0],409)
+            original_binding=record["sourceBinding"]
+            boolean_revision_binding={**original_binding,"sourceRevision":True}
+            record["sourceBinding"]=boolean_revision_binding
+            evidence_manifest["probeSourceBinding"]=boolean_revision_binding
+            manifest.write_text(json.dumps(evidence_manifest),encoding="utf-8")
+            self.state._persist_run(record)
+            boolean_revision_proof={
+                **proof,"manifestSha256":hashlib.sha256(manifest.read_bytes()).hexdigest()
+            }
+            with mock.patch("sim.run_observations.verify_evidence",
+                            return_value=boolean_revision_proof):
+                self.assertEqual(self.call("GET",f"/api/runs/{run_id}/cable-hops")[0],409)
+            record["sourceBinding"]=original_binding
+            evidence_manifest["probeSourceBinding"]=original_binding
+            manifest.write_text(json.dumps(evidence_manifest),encoding="utf-8")
+            self.state._persist_run(record)
             raw.write_text(log.replace("td 0.01","td 0.02"),encoding="utf-8")
             self.assertEqual(self.call("GET",f"/api/runs/{run_id}/cable-hops")[0],409)
             raw.write_text(log,encoding="utf-8")

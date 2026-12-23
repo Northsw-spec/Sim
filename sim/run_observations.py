@@ -14,7 +14,7 @@ from typing import Any
 
 from .compiler import compile_document
 from .evidence_io import read_bounded_regular_bytes
-from .json_contract import loads_strict
+from .json_contract import loads_strict, same_json_value
 from .kernel_cable_hops import parse_declared_kernel_hops, MAX_KERNEL_ELOG_BYTES
 from .observed_timeline import observed_packet_vectors, MAX_TIMELINE_VECTOR_BYTES
 from .pcap import (
@@ -117,7 +117,7 @@ class RunObservationsMixin:
                 source = loads_strict(source_bytes)
                 if (source["schemaVersion"] != 3
                         or source["id"] != binding["sourceDocumentId"]
-                        or source["revision"] != binding["sourceRevision"]):
+                        or not same_json_value(source["revision"], binding["sourceRevision"])):
                     raise ValueError("kernel eventlog no longer matches the probe source identity")
                 observations = parse_declared_kernel_hops(eventlog_bytes, source, self.inventory)
             except (EvidenceVerificationError, OSError, ValueError, KeyError, TypeError) as error:
@@ -261,18 +261,19 @@ class RunObservationsMixin:
                 document=loads_strict(document_bytes)
                 if (document["schemaVersion"]!=3
                         or document["id"]!=binding.get("sourceDocumentId")
-                        or document["revision"]!=binding.get("sourceRevision")):
+                        or not same_json_value(document["revision"], binding.get("sourceRevision"))):
                     raise ValueError("PCAP document differs from the original probe binding")
                 # Bind immutable source interface/IP, unique ICMP fact and
                 # destination before attributing any native PCAP observation.
                 validate_isolated_probe_source(document,self.inventory,binding)
                 compiled=compile_document(document,self.inventory,
                                           record_eventlog=True,record_pcap=True)
-                if manifest.get("pcapCaptures")!=list(compiled.pcap_captures):
+                if not same_json_value(manifest.get("pcapCaptures"),
+                                       list(compiled.pcap_captures)):
                     raise ValueError("PCAP capture modules differ from compiled source")
                 observations=verify_pcap_capture_set(
                     manifest_path.parent,compiled.pcap_captures,hashes)
-                if observations!=manifest.get("pcapObservations"):
+                if not same_json_value(observations, manifest.get("pcapObservations")):
                     raise ValueError("PCAP data differ from independently replayed archive")
                 source_capture=select_exact_pcap_probe_source(
                     observations,binding.get("probeSourceId"),
