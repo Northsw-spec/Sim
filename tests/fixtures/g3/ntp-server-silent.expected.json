@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "assertions": [
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "ntpRequestsSent",
+      "operator": "=",
+      "value": 2
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "ntpRepliesReceived",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "ntpRequestsReceived",
+      "operator": "=",
+      "value": 2
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "ntpRepliesSent",
+      "operator": "=",
+      "value": 0
+    }
+  ]
+}

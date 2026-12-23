@@ -31,7 +31,7 @@ def check(case: str, candidate):
 class RepairConstraintsTests(unittest.TestCase):
     def test_all_repairable_catalogue_cases_use_exact_v3_allowlists(self):
         repairable = [case for case in CATALOG.values() if case.get("repairDocument")]
-        self.assertEqual(len(repairable), 43)
+        self.assertEqual(len(repairable), 48)
         for case in repairable:
             with self.subTest(case=case["id"]):
                 candidate = repaired(case["id"])
@@ -82,6 +82,20 @@ class RepairConstraintsTests(unittest.TestCase):
             "switch-trunk-link-interrupted": ["remove-fact:cable-down"],
             "switch-client-link-interrupted": ["remove-fact:cable-down"],
             "ipv4-router-transit-link-interrupted": ["remove-fact:cable-down"],
+        }
+        for case, changes in expected.items():
+            with self.subTest(case=case):
+                self.assertEqual(check(case, repaired(case))["changed"], changes)
+
+    def test_common_service_repairs_change_only_the_diagnosed_setting(self):
+        expected = {
+            "ripv2-peer-interface-disabled": [
+                "update-fact:ripv2-interface-if-router-a-ethg-1:/data/mode"],
+            "dhcpv6-ia-na-no-advertise": ["update-fact:server-na:/data/respond"],
+            "dhcpv6-lease-renewal-fails": ["update-fact:server-na:/data/answerRebind"],
+            "dhcpv6-dns-information-not-requested": [
+                "update-fact:client-info:/data/requestDns"],
+            "ntp-server-silent": ["update-fact:ntp-server:/data/respond"],
         }
         for case, changes in expected.items():
             with self.subTest(case=case):

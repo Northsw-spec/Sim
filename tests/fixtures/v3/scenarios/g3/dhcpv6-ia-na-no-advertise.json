@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 3,
+  "id": "dhcpv6-ia-na-no-advertise",
+  "revision": 1,
+  "simulation": {
+    "simTimeLimit": "12s",
+    "seed": 1701
+  },
+  "elements": [
+    {
+      "id": "server",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "HServer",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "client",
+      "kind": "network.device",
+      "properties": {
+        "binding": {
+          "engine": "inet",
+          "nedType": "inet.node.inet.StandardHost",
+          "nedName": "HClient",
+          "gateSizes": {
+            "ethg": 1
+          },
+          "parameters": {}
+        }
+      }
+    },
+    {
+      "id": "if-server-eth0",
+      "kind": "network.interface",
+      "parentId": "server",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    },
+    {
+      "id": "if-client-eth0",
+      "kind": "network.interface",
+      "parentId": "client",
+      "properties": {
+        "mediaKind": "network.ethernet",
+        "adminState": "up",
+        "binding": {
+          "gate": "ethg",
+          "index": 0
+        }
+      }
+    }
+  ],
+  "relations": [
+    {
+      "id": "link-dhcpv6",
+      "kind": "network.physical-link",
+      "sourceId": "if-server-eth0",
+      "targetId": "if-client-eth0",
+      "properties": {
+        "channelType": "inet.node.ethernet.Eth100M",
+        "channelParameters": {}
+      }
+    }
+  ],
+  "facts": [
+    {
+      "id": "linklocal-server",
+      "kind": "network.ipv6.link-local",
+      "kindVersion": 1,
+      "ownerId": "if-server-eth0",
+      "references": [],
+      "data": {}
+    },
+    {
+      "id": "linklocal-client",
+      "kind": "network.ipv6.link-local",
+      "kindVersion": 1,
+      "ownerId": "if-client-eth0",
+      "references": [],
+      "data": {}
+    },
+    {
+      "id": "server-na",
+      "kind": "network.service.dhcpv6-na-server",
+      "kindVersion": 1,
+      "ownerId": "server",
+      "references": [
+        {
+          "role": "interface",
+          "targetId": "if-server-eth0"
+        }
+      ],
+      "data": {
+        "address": "2001:db8::100",
+        "respond": false,
+        "t1": 30,
+        "t2": 45,
+        "preferredLifetime": 60,
+        "validLifetime": 90
+      }
+    },
+    {
+      "id": "client-na",
+      "kind": "network.service.dhcpv6-na-client",
+      "kindVersion": 1,
+      "ownerId": "client",
+      "references": [
+        {
+          "role": "interface",
+          "targetId": "if-client-eth0"
+        }
+      ],
+      "data": {
+        "iaid": 7,
+        "startTime": "4s"
+      }
+    }
+  ],
+  "inetOverrides": {
+    "status": "NOT_SEMANTICALLY_BOUND",
+    "settings": []
+  }
+}

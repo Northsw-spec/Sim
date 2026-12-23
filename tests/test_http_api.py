@@ -995,11 +995,11 @@ class HttpApiTests(unittest.TestCase):
     def test_scenario_catalog_never_claims_unexecuted_current_commit_verification(self):
         status, catalog = self.call("GET", "/api/scenarios")
         self.assertEqual(status, 200)
-        self.assertEqual(len(catalog["items"]), 48)
+        self.assertEqual(len(catalog["items"]), 53)
         self.assertEqual({item["status"] for item in catalog["items"]}, {"REFERENCE_SCENARIO"})
         self.assertIn("historiska", catalog["statusNote"].lower())
         self.assertEqual(catalog["learningPath"]["schemaVersion"], 1)
-        self.assertEqual(len(catalog["learningPath"]["lessons"]), 48)
+        self.assertEqual(len(catalog["learningPath"]["lessons"]), 53)
         by_id = {item["id"]: item for item in catalog["items"]}
         for scenario_id in ["ipv6-routed-forward-route-missing","ipv6-routed-return-route-missing","ipv6-routed-wrong-destination-prefix","ipv6-routed-wrong-return-prefix","ipv4-host-default-gateway-missing","ipv4-router-default-next-hop-wrong","ipv4-stale-route-overrides-default"]:
             self.assertEqual(len(by_id[scenario_id]["hints"]), 3)
@@ -1019,6 +1019,13 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(len(by_id["ipv4-route-prefix-too-specific"]["hints"]), 3)
         self.assertEqual(len(by_id["ipv4-route-wrong-egress-interface"]["hints"]), 3)
         self.assertEqual(len(by_id["ipv4-more-specific-route-blackhole"]["hints"]), 3)
+        for scenario_id in ["ripv2-peer-interface-disabled",
+                            "dhcpv6-ia-na-no-advertise",
+                            "dhcpv6-lease-renewal-fails",
+                            "dhcpv6-dns-information-not-requested",
+                            "ntp-server-silent"]:
+            self.assertEqual(len(by_id[scenario_id]["hints"]), 3)
+            self.assertIn("repairPolicy", by_id[scenario_id])
 
 
     def test_custom_rubric_with_nonexistent_module_refuses_before_enqueue(self):

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "assertions": [
+    {
+      "moduleId": "host-a",
+      "moduleSuffix": "app[0]",
+      "scalar": "Pings sent",
+      "operator": ">=",
+      "value": 1
+    },
+    {
+      "moduleId": "host-a",
+      "moduleSuffix": "app[0]",
+      "scalar": "pingRxSeq:count",
+      "operator": ">",
+      "value": 0
+    }
+  ]
+}

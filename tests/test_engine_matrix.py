@@ -16,17 +16,20 @@ def runner_control(directory: str, *, status: str = "SCENARIO_VERIFIED", exit_co
 
 
 class EngineMatrixTests(unittest.TestCase):
-    def test_scenario_matrix_contains_all_original_and_fail_closed_stp_cases(self):
+    def test_scenario_matrix_contains_all_catalogue_cases(self):
         names = [entry["id"] for entry in SCENARIOS]
-        self.assertEqual(len(names), 48)
+        self.assertEqual(len(names), 53)
         self.assertEqual(len(set(names)), len(names))
         self.assertTrue({"direct-hosts", "switched-hosts", "missing-route", "vlan-two-switch",
                          "vlan-two-switch-bad-tag", "dhcpv4-late-server", "dhcpv4-scope-exhausted", "ospfv2-path", "ospfv2-area-mismatch",
                          "rstp-ring", "rstp-disabled-loop-control", "rstp-mixed-interface",
                          "ipv4-wrong-next-hop", "ipv4-route-prefix-too-specific", "ipv4-route-wrong-egress-interface", "ipv4-more-specific-route-blackhole", "ipv4-wrong-default-gateway", "ipv4-router-gateway-address-mismatch", "dns-record-mismatch", "ipv4-missing-return-route", "dns-wrong-a-record", "dns-query-name-mismatch", "vlan-trunk-allowed-list-mismatch", "ospfv2-network-type-mismatch",
                          "nat-missing-static-map", "ipv4-wrong-subnet-address", "ipv4-wrong-prefix-length",
-                         "ipv4-egress-acl-block", "ipv4-physical-link-interrupted", "wireless-client-wrong-channel", "switch-vlan-ingress-filter", "switch-trunk-egress-filter", "ipv4-router-missing-return-route", "ipv4-router-default-route-missing", "ipv4-static-routing-loop", "ipv4-router-wrong-destination-network", "ipv4-router-return-wrong-next-hop", "ipv4-router-transit-address-mismatch", "switch-trunk-link-interrupted", "switch-client-link-interrupted", "ipv4-router-transit-link-interrupted", "ipv6-routed-forward-route-missing", "ipv6-routed-return-route-missing", "ipv6-routed-wrong-destination-prefix", "ipv6-routed-wrong-return-prefix", "ipv4-host-default-gateway-missing", "ipv4-router-default-next-hop-wrong", "ipv4-stale-route-overrides-default"}.issubset(names))
-        self.assertEqual(sum(bool(entry.get("repairDocument")) for entry in SCENARIOS), 43)
+                         "ipv4-egress-acl-block", "ipv4-physical-link-interrupted", "wireless-client-wrong-channel", "switch-vlan-ingress-filter", "switch-trunk-egress-filter", "ipv4-router-missing-return-route", "ipv4-router-default-route-missing", "ipv4-static-routing-loop", "ipv4-router-wrong-destination-network", "ipv4-router-return-wrong-next-hop", "ipv4-router-transit-address-mismatch", "switch-trunk-link-interrupted", "switch-client-link-interrupted", "ipv4-router-transit-link-interrupted", "ipv6-routed-forward-route-missing", "ipv6-routed-return-route-missing", "ipv6-routed-wrong-destination-prefix", "ipv6-routed-wrong-return-prefix", "ipv4-host-default-gateway-missing", "ipv4-router-default-next-hop-wrong", "ipv4-stale-route-overrides-default",
+                         "ripv2-peer-interface-disabled", "dhcpv6-ia-na-no-advertise",
+                         "dhcpv6-lease-renewal-fails", "dhcpv6-dns-information-not-requested",
+                         "ntp-server-silent"}.issubset(names))
+        self.assertEqual(sum(bool(entry.get("repairDocument")) for entry in SCENARIOS), 48)
 
     def test_catalogue_selects_registered_native_product_extensions(self):
         inventory = json.loads(
@@ -48,6 +51,16 @@ class EngineMatrixTests(unittest.TestCase):
         self.assertEqual(
             _required_extension_names(catalogue["dns-wrong-a-record"], inventory),
             {"SimDns"},
+        )
+        for scenario_id in ["dhcpv6-ia-na-no-advertise", "dhcpv6-lease-renewal-fails",
+                            "dhcpv6-dns-information-not-requested"]:
+            self.assertEqual(
+                _required_extension_names(catalogue[scenario_id], inventory),
+                {"SimDhcpv6"},
+            )
+        self.assertEqual(
+            _required_extension_names(catalogue["ntp-server-silent"], inventory),
+            {"SimNtp"},
         )
         self.assertEqual(
             _required_extension_names(catalogue["ipv4-egress-acl-block"], inventory), set(),

@@ -37,17 +37,20 @@ inspection use `./Sim --editor-only`.
 ## Training scope
 
 The scenario catalogue includes a versioned learning path through its current
-forty-eight scenarios, with objectives and recommended prerequisites. The exercises
+fifty-three scenarios, with objectives and recommended prerequisites. The exercises
 cover local IPv4, cables, Wi-Fi, DHCP, routing in both directions, DNS errors
 including misspelled queries, VLAN tags and trunk allowlists, ACLs, NAT, RSTP,
 and OSPF neighbor configuration. Each scenario includes three optional hints in
-a collapsed panel so students can choose how much guidance to use. Forty-three
+a collapsed panel so students can choose how much guidance to use. Forty-eight
 scenarios include an explicitly constrained repair task. The routing exercises
 cover router-interface addressing, route prefixes, next-hops, egress interfaces,
 and longest-prefix route selection. Additional exercises isolate client-port ingress,
 trunk egress, missing router return and default routes, and a static routing loop.
 Further labs cover wrong destination networks, return next hops, transit addresses,
-and link failures at the client, switch trunk and router transit link.
+and link failures at the client, switch trunk and router transit link. The catalogue
+also includes bounded RIPv2 interface troubleshooting, DHCPv6 address offers,
+lease renewal and DNS information, plus an NTP server that receives requests but
+does not reply.
 IPv6 labs cover missing forward and return routes and incorrect prefixes.
 Additional IPv4 labs cover a missing client gateway, a wrong default next hop,
 and a stale specific route overriding the default.
