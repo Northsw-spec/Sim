@@ -72,6 +72,16 @@ class AssessmentTests(unittest.TestCase):
         self.assertEqual(classify_assertion_result(
             EXPECTED, [{**scalars[0], "actual": "0", "passed": True}], []), "SCENARIO_REJECTED")
 
+    def test_classifier_rejects_boolean_alias_for_numeric_expected_value(self):
+        expectation = {"schemaVersion": 1, "assertions": [
+            {"moduleId": "host-a", "moduleSuffix": "app[0]",
+             "scalar": "packetReceived:count", "operator": "=", "value": 1}
+        ]}
+        evaluated = evaluate_assertions(expectation, NAMES, [{**SCALAR, "rawValue": "1"}])
+        self.assertEqual(classify_assertion_result(expectation, evaluated, []), "SCENARIO_VERIFIED")
+        forged = [{**evaluated[0], "expected": True}]
+        self.assertEqual(classify_assertion_result(expectation, forged, []), "NOT_OBSERVABLE")
+
     def test_scalar_value_and_line_are_replayable(self):
         result = evaluate_assertions(EXPECTED, NAMES, [SCALAR])[0]
         self.assertEqual((result["actual"], result["sourceLine"], result["matches"]), ("10", 8, 1))

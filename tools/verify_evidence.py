@@ -71,6 +71,40 @@ def verify_scalar_manifest(scalars: list[dict[str, Any]], manifest: dict[str, An
         raise EvidenceVerificationError("legacy scalar observation alias contradicts raw .sca")
 
 
+def verify_source_provenance(manifest: dict[str, Any], actual_source: dict[str, Any]) -> None:
+    """Require exact JSON types for replayed source identity fields."""
+    for field in ("commitSha", "workingTreeClean", "sourceStateVerified",
+                  "provenanceMode", "sourceManifestSha256"):
+        if not same_json_value(manifest.get(field), actual_source.get(field)):
+            raise EvidenceVerificationError("source provenance mismatch: " + field)
+
+
+def verify_input_snapshots(
+    source_document: Any, document: Any,
+    source_expectations: Any, expectations: Any,
+) -> None:
+    """Ensure archived and compiled JSON inputs match without type aliases."""
+    if (not same_json_value(source_document, document)
+            or not same_json_value(source_expectations, expectations)):
+        raise EvidenceVerificationError(
+            "archived input files do not match the compiled document and expectations",
+        )
+
+
+def verify_resource_limits(resource_limits: Any) -> None:
+    """Bind declared resource budgets to their exact integer policy values."""
+    expected = {
+        "outputVectorBufferBytes": OUTPUT_VECTOR_BUFFER_BYTES,
+        "outputVectorsMemoryLimitBytes": OUTPUT_VECTOR_MEMORY_LIMIT_BYTES,
+    }
+    if (not isinstance(resource_limits, dict)
+            or not all(same_json_value(resource_limits.get(key), value)
+                       for key, value in expected.items())):
+        raise EvidenceVerificationError(
+            "output-vector memory policy does not match the compiled runner policy",
+        )
+
+
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -241,10 +275,7 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     actual_source = source_provenance(ROOT)
     if not actual_source["sourceStateVerified"]:
         raise EvidenceVerificationError("source checkout/package cannot be authenticated locally")
-    for field in ("commitSha", "workingTreeClean", "sourceStateVerified",
-                  "provenanceMode", "sourceManifestSha256"):
-        if manifest.get(field) != actual_source.get(field):
-            raise EvidenceVerificationError("source provenance mismatch: " + field)
+    verify_source_provenance(manifest, actual_source)
     source_hashes = manifest.get("sourceSha256")
     if not isinstance(source_hashes, dict) or set(source_hashes) != set(EVIDENCE_SOURCE_FILES):
         raise EvidenceVerificationError("source-file hash provenance is missing")
@@ -254,13 +285,7 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
             raise EvidenceVerificationError(f"source-file hash mismatch: {relative}")
     verify_raw_artifacts(run_root, manifest)
     verify_engine_identity(manifest, inventory, engine_root)
-    resource_limits = manifest.get("resourceLimits")
-    if (
-        not isinstance(resource_limits, dict)
-        or resource_limits.get("outputVectorBufferBytes") != OUTPUT_VECTOR_BUFFER_BYTES
-        or resource_limits.get("outputVectorsMemoryLimitBytes") != OUTPUT_VECTOR_MEMORY_LIMIT_BYTES
-    ):
-        raise EvidenceVerificationError("output-vector memory policy does not match the compiled runner policy")
+    verify_resource_limits(manifest.get("resourceLimits"))
     raw_names = set(manifest["rawFilesSha256"])
     if not any(name.endswith(".vec") for name in raw_names) or not any(name.endswith(".vci") for name in raw_names):
         raise EvidenceVerificationError("raw vector and index files are missing from the evidence package")
@@ -289,8 +314,9 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
     expectations = json.loads(expectations_path.read_text(encoding="utf-8"))
     source_document = json.loads(source_document_path.read_text(encoding="utf-8"))
     source_expectations = json.loads(source_expectations_path.read_text(encoding="utf-8"))
-    if source_document != document or source_expectations != expectations:
-        raise EvidenceVerificationError("archived input files do not match the compiled document and expectations")
+    verify_input_snapshots(
+        source_document, document, source_expectations, expectations,
+    )
     probe_binding = manifest.get("probeSourceBinding")
     probe_source_sha = manifest.get("probeSourceDocumentSha256")
     probe_source_name = "probe-source-document.json"
@@ -464,7 +490,7 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
         expected = {"scheduler": SCHEDULER, "runId": live.get("runId"),
                     "librarySha256": sha256(library),
                     **verify_completed_journal(read_bounded_regular_bytes(journal, MAX_JOURNAL), network)}
-        if (live != expected or not isinstance(live.get("runId"), str)
+        if (not same_json_value(live, expected) or not isinstance(live.get("runId"), str)
                 or not re.fullmatch(r"[a-f0-9]{32}", live["runId"])
                 or "--scheduler-class=" + SCHEDULER not in manifest["command"]
                 or not re.search(r"calling init: [^\n]+/libSimLiveScheduler\.so\s*$",
@@ -482,7 +508,7 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
         checked_file("extension-manifest.json", manifest["extensionManifestSha256"])
     products = {item["type"]: item for item in inventory.get("productModules", [])}
     for extension in manifest.get("productExtensions", []):
-        if not extension.get("loaded"):
+        if extension.get("loaded") is not True:
             raise EvidenceVerificationError(f"product extension was not observed as loaded: {extension.get('name')}")
         library_value = extension.get("library")
         ned_root_value = extension.get("nedRoot")

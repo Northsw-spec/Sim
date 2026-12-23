@@ -10,8 +10,10 @@ from sim.sca import expectations_require_packet_activity, inspect_result_set, in
 from tools.run_scenario import build_engine_command
 from tools.verify_evidence import (
     EvidenceVerificationError, verify_evidence, verify_engine_identity,
-    verify_raw_artifacts, verify_scalar_manifest,
+    verify_input_snapshots, verify_raw_artifacts, verify_resource_limits,
+    verify_scalar_manifest, verify_source_provenance,
 )
+from sim.compiler import OUTPUT_VECTOR_BUFFER_BYTES, OUTPUT_VECTOR_MEMORY_LIMIT_BYTES
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -126,6 +128,47 @@ class RunEvidenceTests(unittest.TestCase):
     def test_replay_comparisons_reject_boolean_integer_aliases(self):
         with self.assertRaisesRegex(EvidenceVerificationError, "scalar observations"):
             verify_scalar_manifest([{"matches": 1}], {"scalars": [{"matches": True}]})
+
+    def test_archived_input_snapshots_reject_boolean_integer_aliases(self):
+        verify_input_snapshots(
+            {"revision": 1}, {"revision": 1},
+            {"assertions": [{"value": 1}]},
+            {"assertions": [{"value": 1}]},
+        )
+        with self.assertRaisesRegex(EvidenceVerificationError, "archived input files"):
+            verify_input_snapshots(
+                {"revision": True}, {"revision": 1},
+                {"assertions": [{"value": 1}]},
+                {"assertions": [{"value": 1}]},
+            )
+        with self.assertRaisesRegex(EvidenceVerificationError, "archived input files"):
+            verify_input_snapshots(
+                {"revision": 1}, {"revision": 1},
+                {"assertions": [{"value": True}]},
+                {"assertions": [{"value": 1}]},
+            )
+
+    def test_source_provenance_rejects_boolean_integer_aliases(self):
+        expected = {
+            "commitSha": "abc", "workingTreeClean": True,
+            "sourceStateVerified": True, "provenanceMode": "source",
+            "sourceManifestSha256": None,
+        }
+        verify_source_provenance(expected, expected)
+        with self.assertRaisesRegex(EvidenceVerificationError, "workingTreeClean"):
+            verify_source_provenance({**expected, "workingTreeClean": 1}, expected)
+
+    def test_resource_limits_require_exact_json_number_types(self):
+        expected = {
+            "outputVectorBufferBytes": OUTPUT_VECTOR_BUFFER_BYTES,
+            "outputVectorsMemoryLimitBytes": OUTPUT_VECTOR_MEMORY_LIMIT_BYTES,
+        }
+        verify_resource_limits(expected)
+        with self.assertRaisesRegex(EvidenceVerificationError, "memory policy"):
+            verify_resource_limits({
+                **expected,
+                "outputVectorBufferBytes": float(OUTPUT_VECTOR_BUFFER_BYTES),
+            })
 
     def test_evidence_exit_code_must_be_an_integer_zero(self):
         with tempfile.TemporaryDirectory() as temp:
