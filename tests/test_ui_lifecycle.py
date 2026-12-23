@@ -27,7 +27,7 @@ B = "00000000-0000-4000-8000-000000000002"
 class BrowserTabLeaseTests(unittest.TestCase):
     def test_tab_leases_require_canonical_id_and_bounded_actions(self):
         lease = BrowserTabLeases(close_grace=3, stale_after=100, max_tabs=2)
-        for action, identifier in (("bad", A), ("alive", "abc"),
+        for action, identifier in (("bad", A), ([], A), ({}, A), ("alive", "abc"),
                                    ("alive", A.upper()), ("leave", None)):
             with self.subTest(action=action, identifier=identifier):
                 with self.assertRaises(ValueError):
@@ -67,6 +67,26 @@ class BrowserTabLeaseTests(unittest.TestCase):
 
 
 class BrowserTabHttpTests(unittest.TestCase):
+    def test_last_tab_shutdown_closes_run_admission_under_the_same_lock(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = AppState(Path("/nonexistent-Sim-engine"), Path(temporary) / "data",
+                             "key", "csrf")
+            server = SimHTTPServer(("127.0.0.1", 0), state)
+            try:
+                server.ui_tabs.update("alive", A, now=1)
+                server.ui_tabs.update("leave", A, now=2)
+                with mock.patch.object(server.ui_tabs, "claim_exit_if_idle", return_value=False):
+                    self.assertFalse(server._claim_idle_shutdown())
+                self.assertFalse(state._closing_for_last_tab)
+                with mock.patch.object(server.ui_tabs, "claim_exit_if_idle", return_value=True):
+                    self.assertTrue(server._claim_idle_shutdown())
+                self.assertTrue(state._closing_for_last_tab)
+                with self.assertRaisesRegex(RuntimeError, "shutting down"):
+                    state.start_run({"scenarioId": "direct-hosts"})
+                self.assertFalse(state.runs)
+            finally:
+                server.server_close()
+
     def test_auto_fallback_binds_next_free_port_without_touching_original_listener(self):
         # A previous Sim instance (or another service) may own the default
         # port. Never terminate it; simply bind the next available loopback.

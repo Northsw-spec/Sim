@@ -6,7 +6,7 @@ import unittest
 import zipfile
 from unittest import mock
 
-from sim.importers import ImportError, ImportExpansionBudget, inspect_document
+from sim.importers import ImportError, ImportExpansionBudget, decode_upload, inspect_document
 
 
 def archive(files: dict[str, bytes], *, compression=zipfile.ZIP_DEFLATED) -> bytes:
@@ -78,6 +78,14 @@ def ods_book(tables: str) -> bytes:
 
 
 class ImportInspectionTests(unittest.TestCase):
+    def test_upload_rejects_invalid_filename_before_using_it_as_a_key(self):
+        for name in ([], {}, 1, None, "", "../input.csv", "a" * 256):
+            with self.subTest(name=name), self.assertRaises(ImportError) as caught:
+                decode_upload({"fileName": name, "contentBase64": "YQ=="})
+            self.assertEqual(caught.exception.code, "INVALID_FILENAME")
+        self.assertEqual(decode_upload({"fileName": "Réseau.csv", "contentBase64": "YQ=="}),
+                         ("Réseau.csv", b"a"))
+
     def test_csv_inspection_preserves_unicode_and_cell_locations(self):
         data = inspect_document("Réseau.csv", "Device,Adresse\nÉtage-02,192.0.2.4\n".encode())
         table = data["tables"][0]

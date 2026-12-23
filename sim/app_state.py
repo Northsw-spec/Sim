@@ -47,5 +47,7 @@ class AppState(ModelCatalogueMixin, RunLifecycleMixin, RunEvidenceStoreMixin,
         self._run_operation_locks: dict[str, dict[str, Any]] = {}
         self.extension_lock = threading.Lock()
         self._shutting_down = threading.Event()
+        self._shutdown_claim_lock = threading.Lock()
+        self._closing_for_last_tab = False
         self._recover_project_transactions()
         self._recover_runs()

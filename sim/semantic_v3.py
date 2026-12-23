@@ -156,7 +156,9 @@ def _validate_simulation(
         _error("INVALID_SEED", "invalid simulation seed")
     overrides = _mapping(doc["inetOverrides"], "$.inetOverrides")
     _shape(overrides, {"settings", "status"}, set(), "$.inetOverrides")
-    if not isinstance(overrides["settings"], list) or overrides["status"] not in {"NO_OVERRIDES", "NOT_SEMANTICALLY_BOUND"}:
+    if (not isinstance(overrides["settings"], list)
+            or not isinstance(overrides["status"], str)
+            or overrides["status"] not in {"NO_OVERRIDES", "NOT_SEMANTICALLY_BOUND"}):
         _error("INVALID_OVERRIDE", "invalid override contract")
     if overrides["status"] == "NO_OVERRIDES" and overrides["settings"]:
         _error("DUPLICATE_SEMANTIC_AUTHORITY", "NO_OVERRIDES cannot contain settings")

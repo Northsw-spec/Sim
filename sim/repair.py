@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from .domain import DocumentError, validate_document
+from .json_contract import same_json_value
 
 
 def _catalogue_file(root: Path, relative: Any) -> Path:
@@ -47,7 +48,7 @@ def _json_changed_paths(before: Any, after: Any, path: str = "") -> set[str]:
             else:
                 changed.update(_json_changed_paths(before[key], after[key], child))
         return changed
-    return set() if before == after else {path or "/"}
+    return set() if same_json_value(before, after) else {path or "/"}
 
 
 def _validate_v3_repair(
@@ -109,8 +110,10 @@ def _validate_v3_repair(
     }
 
     def checked_changes(after_document: dict[str, Any]) -> list[str]:
-        if {key: value for key, value in baseline.items() if key not in graph_fields} != {
-                key: value for key, value in after_document.items() if key not in graph_fields}:
+        if not same_json_value(
+            {key: value for key, value in baseline.items() if key not in graph_fields},
+            {key: value for key, value in after_document.items() if key not in graph_fields},
+        ):
             raise DocumentError("REPAIR_STRUCTURE_CHANGED", "v3 repair cannot change document identity, revision, or simulation")
         changed: list[str] = []
         before_maps = {field: {item["id"]: item for item in baseline[field]} for field in graph_fields}
@@ -123,7 +126,7 @@ def _validate_v3_repair(
             changed.extend("add-" + field[:-1] + ":" + identity for identity in added)
             changed.extend("remove-" + field[:-1] + ":" + identity for identity in removed)
             for identity in set(before) & set(after):
-                if before[identity] == after[identity]:
+                if same_json_value(before[identity], after[identity]):
                     continue
                 if field != "facts" or identity not in allowed_changed:
                     raise DocumentError("REPAIR_STRUCTURE_CHANGED", "v3 repair changed an unapproved " + field[:-1])
@@ -134,7 +137,7 @@ def _validate_v3_repair(
 
         changed_ids = {
             item["id"] for identity, item in before_maps["facts"].items()
-            if identity in after_maps["facts"] and item != after_maps["facts"][identity]
+            if identity in after_maps["facts"] and not same_json_value(item, after_maps["facts"][identity])
         }
         if changed_ids != set(allowed_changed):
             raise DocumentError("REPAIR_NOT_APPLIED", "v3 repair did not apply exactly its declared fact changes")

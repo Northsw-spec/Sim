@@ -4,11 +4,13 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
 MAX_DOCUMENT_DEPTH = 48
 MAX_DOCUMENT_ELEMENTS = 200_000
+_SURROGATE = re.compile("[\ud800-\udfff]")
 
 
 def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -44,37 +46,73 @@ def parse_finite_json_float(raw: str) -> float:
 
 
 def check_json_complexity(
-    value: Any, *, max_depth: int = MAX_DOCUMENT_DEPTH,
-    max_elements: int = MAX_DOCUMENT_ELEMENTS,
+    value: Any, *, max_depth: int | None = MAX_DOCUMENT_DEPTH,
+    max_elements: int | None = MAX_DOCUMENT_ELEMENTS,
 ) -> None:
-    """Bound nesting, total nodes and cycles without recursion."""
-    stack = [(value, 0, False)]
+    """Bound nesting and nodes without queuing an entire wide container.
+
+    Also reject unpaired Unicode surrogates, which cannot be encoded as UTF-8
+    for canonical hashes, persistence, or HTTP responses.
+    """
+    stack = [(iter((value,)), 0, None)]
     active_ids: set[int] = set()
     seen_elements = 0
     while stack:
-        item, depth, is_exit = stack.pop()
-        if is_exit:
-            active_ids.discard(id(item))
+        children, depth, owner = stack[-1]
+        try:
+            item = next(children)
+        except StopIteration:
+            stack.pop()
+            if owner is not None:
+                active_ids.remove(owner)
             continue
         seen_elements += 1
-        if seen_elements > max_elements:
+        if max_elements is not None and seen_elements > max_elements:
             raise ValueError("JSON document exceeds the element-count limit")
-        if depth > max_depth:
+        if max_depth is not None and depth > max_depth:
             raise ValueError("JSON document exceeds the nesting-depth limit")
+        if isinstance(item, float) and not math.isfinite(item):
+            raise ValueError("JSON numbers must be finite")
+        if isinstance(item, str) and _SURROGATE.search(item):
+            raise ValueError("JSON strings must contain valid Unicode scalar values")
         if isinstance(item, (list, dict)):
             key = id(item)
             if key in active_ids:
                 raise ValueError("JSON document contains a cyclic container")
+            if max_elements is not None and len(item) > max_elements - seen_elements:
+                raise ValueError("JSON document exceeds the element-count limit")
+            if isinstance(item, dict):
+                for name in item:
+                    if not isinstance(name, str) or _SURROGATE.search(name):
+                        raise ValueError("JSON object keys must be valid Unicode strings")
+                nested = iter(item.values())
+            else:
+                nested = iter(item)
             active_ids.add(key)
-            stack.append((item, depth, True))
-            children = item.values() if isinstance(item, dict) else item
-            for child in children:
-                stack.append((child, depth + 1, False))
+            stack.append((nested, depth + 1, key))
+
+
+def same_json_value(left: Any, right: Any) -> bool:
+    """Compare validated JSON values without treating booleans as numbers."""
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict):
+        return (left.keys() == right.keys()
+                and all(same_json_value(left[key], right[key]) for key in left))
+    if isinstance(left, list):
+        return len(left) == len(right) and all(
+            same_json_value(a, b) for a, b in zip(left, right)
+        )
+    if isinstance(left, float):
+        return left.hex() == right.hex()
+    return left == right
 
 
 def loads_strict(raw: bytes | str, *, validate_complexity: bool = True) -> Any:
     """Reject duplicate keys, NaN/Infinity, malformed and excessively deep JSON."""
     try:
+        if isinstance(raw, bytes):
+            raw = raw.decode("utf-8")
         result = json.loads(raw, object_pairs_hook=unique_object,
                             parse_constant=reject_constant,
                             parse_float=parse_finite_json_float)
@@ -82,6 +120,8 @@ def loads_strict(raw: bytes | str, *, validate_complexity: bool = True) -> Any:
         raise ValueError("invalid or excessively nested UTF-8 JSON") from error
     if validate_complexity:
         check_json_complexity(result)
+    else:
+        check_json_complexity(result, max_depth=None, max_elements=None)
     return result
 
 

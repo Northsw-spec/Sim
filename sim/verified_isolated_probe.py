@@ -15,6 +15,7 @@ from typing import Any, Mapping
 
 from .compiler import compile_document
 from .domain import validate_document
+from .json_contract import same_json_value
 from .icmp_probes import prepare_icmp_probe
 from .inet_link_failure_binding import SCENARIO_TYPE
 from .link_fault_probes import prepare_link_fault_probe
@@ -71,7 +72,7 @@ def match_probe_bindings(
     """Reject a recovered journal receipt that differs from independent evidence."""
     if (not isinstance(manifest_binding, dict)
             or not isinstance(journal_binding, dict)
-            or manifest_binding != journal_binding):
+            or not same_json_value(manifest_binding, journal_binding)):
         raise ValueError("run journal source binding differs from independent evidence replay")
     return manifest_binding
 
@@ -150,8 +151,8 @@ def validate_probe_source_binding(
         for field in receipt_fields
     ):
         raise ValueError("probe source transformation receipt differs from the original document")
-    if (_normalize_probe_candidate(expected, kind)
-            != _normalize_probe_candidate(candidate, kind)):
+    if not same_json_value(_normalize_probe_candidate(expected, kind),
+                           _normalize_probe_candidate(candidate, kind)):
         raise ValueError("engine candidate cannot be reproduced from the archived probe source")
     return {
         "sourceDocument": source, "engineCandidate": candidate,
@@ -173,7 +174,7 @@ def validate_isolated_probe_source(
     if document["schemaVersion"] != 3:
         raise ValueError("PingApp summary needs NetworkDocument v3")
     if (binding.get("sourceDocumentId") != document["id"] or
-            binding.get("sourceRevision") != document["revision"]):
+            not same_json_value(binding.get("sourceRevision"), document["revision"])):
         raise ValueError("engine document identity differs from probe source")
     source_id = binding.get("probeSourceId")
     port_id = binding.get("probeSourceInterfaceId")
