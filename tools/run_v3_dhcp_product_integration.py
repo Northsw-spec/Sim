@@ -22,6 +22,10 @@ if str(ROOT) not in sys.path:
 
 from sim.compiler import compile_document  # noqa: E402
 from sim.domain import validate_document  # noqa: E402
+from sim.engine_artifacts import (  # noqa: E402
+    PRODUCT_EXTENSION_ENGINE_FIELDS,
+    PRODUCT_EXTENSION_MANIFEST_SCHEMA_VERSION,
+)
 from tools.run_v3_mixed_integration import _verified_case  # noqa: E402
 from tools.typed_v3_dhcp_product_fixture import (  # noqa: E402
     typed_v3_dhcp_document, typed_v3_dhcp_staggered_document,
@@ -39,6 +43,35 @@ T1_LABEL = "typed-v3-executable-dhcp-t1-renewal"
 T2_LABEL = "typed-v3-executable-dhcp-t2-rebinding-after-outage"
 DUAL_T1_LABEL = "typed-v3-executable-dhcp-dual-t1-renewal"
 EXTENSION = "SimCheckedDhcp"
+
+
+def _is_expected_native_dhcp_manifest(manifest: object) -> bool:
+    """Check the native builder output before handing it to the scenario runner."""
+    if (type(manifest) is not dict
+            or type(manifest.get("schemaVersion")) is not int
+            or manifest["schemaVersion"] != PRODUCT_EXTENSION_MANIFEST_SCHEMA_VERSION):
+        return False
+    extensions = manifest.get("extensions")
+    if type(extensions) is not list or len(extensions) != 1:
+        return False
+    extension = extensions[0]
+    if type(extension) is not dict or extension.get("name") != EXTENSION:
+        return False
+    ned_types = extension.get("nedTypes")
+    if (type(ned_types) is not list
+            or len(ned_types) != 2
+            or any(type(name) is not str for name in ned_types)
+            or set(ned_types) != {
+                "sim.observers.CheckedDhcpServer",
+                "sim.observers.Rfc2131DhcpClient",
+            }):
+        return False
+    engine = manifest.get("engine")
+    return (
+        type(engine) is dict
+        and set(engine) == PRODUCT_EXTENSION_ENGINE_FIELDS
+        and all(type(value) is str and value for value in engine.values())
+    )
 
 
 def main() -> int:
@@ -137,13 +170,7 @@ def main() -> int:
             builder.stdout[-5000:] + builder.stderr[-6000:])
     built = json.loads(builder.stdout)
     manifest_path = Path(built["manifest"])
-    if (built.get("schemaVersion") != 1
-            or len(built["extensions"]) != 1
-            or built["extensions"][0]["name"] != EXTENSION
-            or set(built["extensions"][0]["nedTypes"]) != {
-                "sim.observers.CheckedDhcpServer",
-                "sim.observers.Rfc2131DhcpClient",
-            }):
+    if not _is_expected_native_dhcp_manifest(built):
         raise RuntimeError("native DHCP build generated an unexpected library manifest")
     proofs = []
     for label, doc in documents:

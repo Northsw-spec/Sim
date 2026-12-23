@@ -19,6 +19,10 @@ from sim.engine_ir import EngineIR
 from sim.domain import DocumentError, validate_document
 from sim.model_binding import executable_ned_types_for_document
 from sim.engine_readiness import engine_binding_readiness
+from sim.engine_artifacts import PRODUCT_EXTENSION_ENGINE_FIELDS
+from tools.run_v3_dhcp_product_integration import (
+    _is_expected_native_dhcp_manifest,
+)
 from tools.typed_v3_dhcp_product_fixture import (
     typed_v3_dhcp_document, typed_v3_dhcp_staggered_document,
     typed_v3_dhcp_no_offer_document, typed_v3_dhcp_last_host_document,
@@ -65,6 +69,37 @@ class ExecutableDhcpProductTests(unittest.TestCase):
                         "product source SHA256 registry must be updated "
                         "atomically with source code",
                     )
+
+    def test_native_dhcp_integration_accepts_current_manifest_and_rejects_legacy(self):
+        manifest = {
+            "schemaVersion": 2,
+            "extensions": [{
+                "name": "SimCheckedDhcp",
+                "nedTypes": [
+                    "sim.observers.CheckedDhcpServer",
+                    "sim.observers.Rfc2131DhcpClient",
+                ],
+            }],
+            "engine": {field: "pinned" for field in PRODUCT_EXTENSION_ENGINE_FIELDS},
+        }
+        self.assertTrue(_is_expected_native_dhcp_manifest(manifest))
+
+        mutations = (
+            {**manifest, "schemaVersion": 1},
+            {**manifest, "schemaVersion": True},
+            {**manifest, "extensions": []},
+            {**manifest, "engine": {"inet": "4.7.0"}},
+            {**manifest, "extensions": [{
+                **manifest["extensions"][0], "name": "OtherExtension",
+            }]},
+            {**manifest, "extensions": [{
+                **manifest["extensions"][0],
+                "nedTypes": manifest["extensions"][0]["nedTypes"] * 2,
+            }]},
+        )
+        for invalid in mutations:
+            with self.subTest(manifest=invalid):
+                self.assertFalse(_is_expected_native_dhcp_manifest(invalid))
 
     def test_bound_ipv4_probe_includes_its_pinned_inet_type_header(self):
         # The real native build previously failed despite source-only tests
