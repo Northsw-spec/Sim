@@ -880,6 +880,83 @@ class AppServiceTests(unittest.TestCase):
                     state._extension_manifest_for(dns_document(), run_id, cancel)
                 launch.assert_called_once()
 
+    def test_existing_product_extension_is_reused_after_service_restart(self):
+        """A matching extension cache survives AppState reconstruction."""
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            engine_root = root / "engine"
+            engine_library = engine_root / "inet-4.7.0/src/libINET.so"
+            engine_library.parent.mkdir(parents=True)
+            engine_library.write_bytes(b"pinned test INET library")
+            engine_sha = hashlib.sha256(engine_library.read_bytes()).hexdigest()
+
+            data_root = root / "data"
+            first = AppState(engine_root, data_root, "test-key", "test-csrf")
+            first.inventory["engineArtifacts"]["inetLibrarySha256"] = engine_sha
+            cache_root = (first.extensions_root /
+                          "product-extension-SimStpObserver-20261223T160000Z")
+            ned_root = cache_root / "ned"
+            library = cache_root / "build/libSimStpObserver.so"
+            ned_file = ned_root / "sim/observers/StpResultRecorder.ned"
+            ned_file.parent.mkdir(parents=True)
+            library.parent.mkdir(parents=True)
+            from sim.model_binding import PRODUCT_EXTENSION_SOURCES
+            source_paths = [
+                ROOT / "sim/observers/cpp" / f"{name}.cc"
+                for name in PRODUCT_EXTENSION_SOURCES["SimStpObserver"]
+            ]
+            ned_source = ROOT / "sim/observers/StpResultRecorder.ned"
+            graph_header = ROOT / "sim/observers/cpp/ForwardingGraph.h"
+            ned_file.write_bytes(ned_source.read_bytes())
+            library.write_bytes(b"matching test extension library")
+            source_hashes = {
+                path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                for path in (*source_paths, ned_source, graph_header)
+            }
+            manifest = cache_root / "extensions.json"
+            manifest.write_text(json.dumps({
+                "schemaVersion": 1,
+                "extensions": [{
+                    "name": "SimStpObserver",
+                    "nedTypes": ["sim.observers.StpResultRecorder"],
+                    "nedRoot": str(ned_root),
+                    "library": str(library),
+                    "librarySha256": hashlib.sha256(library.read_bytes()).hexdigest(),
+                    "sourceSha256": source_hashes,
+                }],
+                "engine": {
+                    "omnetpp": "6.4.0", "inet": "4.7.0",
+                    "inetLibrarySha256": engine_sha,
+                },
+            }), encoding="utf-8")
+
+            restarted = AppState(engine_root, data_root, "test-key", "test-csrf")
+            restarted.inventory["engineArtifacts"]["inetLibrarySha256"] = engine_sha
+            self.assertEqual(
+                restarted._find_cached_extension("SimStpObserver"), manifest,
+            )
+            with mock.patch(
+                "sim.engine_run_setup.subprocess.Popen",
+                side_effect=AssertionError("matching extension must not be rebuilt"),
+            ):
+                self.assertEqual(
+                    restarted._ensure_extension("SimStpObserver", "7" * 32,
+                                                root / "cancel.request"),
+                    manifest,
+                )
+            self.assertEqual(restarted.extensions["SimStpObserver"], manifest)
+
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+            data["extensions"][0]["sourceSha256"]["StpResultRecorder.cc"] = "0" * 64
+            manifest.write_text(json.dumps(data), encoding="utf-8")
+            self.assertIsNone(restarted._find_cached_extension("SimStpObserver"))
+            data["extensions"][0]["sourceSha256"]["StpResultRecorder.cc"] = source_hashes[
+                "StpResultRecorder.cc"
+            ]
+            manifest.write_text(json.dumps(data), encoding="utf-8")
+            engine_library.write_bytes(b"changed INET library")
+            self.assertIsNone(restarted._find_cached_extension("SimStpObserver"))
+
     def test_fast_exit_extension_builder_rejects_malformed_and_oversized_stdout(self):
         """Builder output failures are execution faults, not invalid source."""
         with tempfile.TemporaryDirectory() as temporary:
