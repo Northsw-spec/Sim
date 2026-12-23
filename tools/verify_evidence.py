@@ -38,7 +38,7 @@ from sim.sca import expectations_require_packet_activity, inspect_result_set, pa
 from sim.runner_protocol import VERIFIABLE_RUN_STATUSES  # noqa: E402
 from sim.repair import validate_repair_candidate  # noqa: E402
 from sim.engine_artifacts import engine_hash_is_pinned  # noqa: E402
-from sim.json_contract import canonical_json_sha256, loads_strict  # noqa: E402
+from sim.json_contract import canonical_json_sha256, loads_strict, same_json_value  # noqa: E402
 from sim.evidence_io import read_bounded_regular_bytes  # noqa: E402
 from sim.pcap import verify_pcap_capture_set  # noqa: E402
 from sim.pcap_wifi import verify_native_wifi_captures  # noqa: E402
@@ -64,9 +64,10 @@ def verify_scalar_manifest(scalars: list[dict[str, Any]], manifest: dict[str, An
     that legacy alias only if it matches the independently parsed source,
     never let it override the canonical 'scalars' claim.
     """
-    if not scalars or scalars != manifest.get("scalars"):
+    if not scalars or not same_json_value(scalars, manifest.get("scalars")):
         raise EvidenceVerificationError("parsed scalar observations do not match the manifest")
-    if "observations" in manifest and scalars != manifest["observations"]:
+    if ("observations" in manifest
+            and not same_json_value(scalars, manifest["observations"])):
         raise EvidenceVerificationError("legacy scalar observation alias contradicts raw .sca")
 
 
@@ -229,7 +230,9 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
             or run_id != expected_run_id):
         raise EvidenceVerificationError("evidence run ID does not match the expected product run")
     status = manifest.get("status")
-    if not isinstance(status, str) or status not in VERIFIABLE_RUN_STATUSES or manifest.get("exitCode") != 0:
+    exit_code = manifest.get("exitCode")
+    if (not isinstance(status, str) or status not in VERIFIABLE_RUN_STATUSES
+            or type(exit_code) is not int or exit_code != 0):
         raise EvidenceVerificationError("evidence is not an independently verifiable completed engine result")
     if manifest.get("timedOut") or manifest.get("cancelled"):
         raise EvidenceVerificationError("run has timeout or cancellation")
@@ -320,7 +323,7 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
         manifest.get("sourceExpectationsSha256"),
         root=ROOT,
     )
-    if manifest.get("scenarioBinding") != scenario_binding:
+    if not same_json_value(manifest.get("scenarioBinding"), scenario_binding):
         raise EvidenceVerificationError("scenario provenance does not match the trusted catalogue binding")
     repair_constraints = None
     if scenario_binding is not None and scenario_binding.get("mode") == "REPAIR":
@@ -332,9 +335,10 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
             )
         except (ValueError, KeyError, TypeError) as error:
             raise EvidenceVerificationError("repair constraints did not replay: " + str(error)) from error
-    if manifest.get("repairConstraints") != repair_constraints:
+    if not same_json_value(manifest.get("repairConstraints"), repair_constraints):
         raise EvidenceVerificationError("repair constraint report does not match independent v3 replay")
-    if document_seed(document) != manifest.get("seed") or document.get("revision") != manifest.get("documentRevision"):
+    if (not same_json_value(document_seed(document), manifest.get("seed"))
+            or not same_json_value(document.get("revision"), manifest.get("documentRevision"))):
         raise EvidenceVerificationError("scenario seed does not match the archived document")
     if document.get("id") != manifest.get("scenarioId") or manifest.get("runStatus") != manifest.get("status") or manifest.get("simCommit") != manifest.get("commitSha"):
         raise EvidenceVerificationError("scenario or source revision aliases disagree")
@@ -371,7 +375,8 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
         scalar_path, _vector_path, _index_path, vector_observation = inspect_result_set(results_dir)
     except (OSError, ValueError, UnicodeError) as error:
         raise EvidenceVerificationError(f"engine result set is invalid: {error}") from error
-    if scalar_path != result_paths[".sca"][0] or vector_observation != manifest.get("vectorObservation"):
+    if (scalar_path != result_paths[".sca"][0]
+            or not same_json_value(vector_observation, manifest.get("vectorObservation"))):
         raise EvidenceVerificationError("vector activity replay differs from the evidence manifest")
     if expectations_require_packet_activity(expectations) and vector_observation["positivePacketSamples"] == 0:
         raise EvidenceVerificationError("scenario rubric requires traffic but vector output has no packet activity")
@@ -411,9 +416,10 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
         compile_manifest_path, compile_manifest_sha,
         manifest["rawFilesSha256"], generated.compile_manifest_bytes,
     )
-    if generated.compile_manifest != archived_compile_manifest:
+    if not same_json_value(generated.compile_manifest, archived_compile_manifest):
         raise EvidenceVerificationError("compile manifest parsed object differs from independent replay")
-    if manifest.get("wifiPcapCaptures", []) != list(generated.wifi_pcap_captures):
+    if not same_json_value(manifest.get("wifiPcapCaptures", []),
+                           list(generated.wifi_pcap_captures)):
         raise EvidenceVerificationError("Wi-Fi PCAP capture sources differ from the compiled network")
     if manifest.get("wifiPcapError") is not None:
         raise EvidenceVerificationError("runner reported invalid native Wi-Fi capture")
@@ -422,9 +428,10 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
             run_root, generated.wifi_pcap_captures, manifest["rawFilesSha256"])
     except (ValueError, OSError, UnicodeError) as error:
         raise EvidenceVerificationError("native Wi-Fi PCAP raw replay failed: " + str(error)) from error
-    if wifi_replayed != manifest.get("wifiPcapObservations", []):
+    if not same_json_value(wifi_replayed, manifest.get("wifiPcapObservations", [])):
         raise EvidenceVerificationError("native Wi-Fi PCAP observations differ from independent replay")
-    if manifest.get("pcapCaptures", []) != list(generated.pcap_captures):
+    if not same_json_value(manifest.get("pcapCaptures", []),
+                           list(generated.pcap_captures)):
         raise EvidenceVerificationError("PCAP capture sources differ from the compiled network")
     if manifest.get("pcapError") is not None:
         raise EvidenceVerificationError("runner reported invalid native PCAP evidence")
@@ -435,12 +442,13 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
                 item["relativePath"] for item in generated.wifi_pcap_captures))
     except (ValueError, OSError, UnicodeError) as error:
         raise EvidenceVerificationError("native Ethernet PCAP replay failed: " + str(error)) from error
-    if pcap_replayed != manifest.get("pcapObservations", []):
+    if not same_json_value(pcap_replayed, manifest.get("pcapObservations", [])):
         raise EvidenceVerificationError("native PCAP observations differ from independent replay")
     if ned_paths[0].relative_to(run_root).as_posix() != generated.ned_path or ned_paths[0].read_text(encoding="utf-8") != generated.ned_source or ini_path.read_text(encoding="utf-8") != generated.ini_source:
         raise EvidenceVerificationError("generated model is not reproducible from archived document")
     recomputed = evaluate_assertions(expectations, generated.module_names, scalars)
-    if recomputed != manifest.get("assertions") or recomputed != manifest.get("assertionResults"):
+    if (not same_json_value(recomputed, manifest.get("assertions"))
+            or not same_json_value(recomputed, manifest.get("assertionResults"))):
         raise EvidenceVerificationError("scalar assertions differ from independent replay")
     log_path = checked_file("run.log", manifest.get("rawFilesSha256", {}).get("run.log"))
     log = log_path.read_text(encoding="utf-8", errors="replace")
@@ -465,7 +473,8 @@ def verify_evidence(manifest_path: Path, inventory_path: Path, engine_root: Path
 
     recomputed_log = evaluate_log_assertions(expectations, log)
     expected_status = bind_verified_status(classify_assertion_result(expectations, recomputed, recomputed_log), scenario_binding)
-    if recomputed_log != manifest.get("logAssertions") or expected_status != manifest["status"]:
+    if (not same_json_value(recomputed_log, manifest.get("logAssertions"))
+            or expected_status != manifest["status"]):
         raise EvidenceVerificationError("engine assertions or observed status do not match independent replay")
     if manifest.get("omnetppVersion") not in log or manifest.get("loadedInetLibrary") not in log:
         raise EvidenceVerificationError("engine log does not identify the pinned runtime and loaded INET library")

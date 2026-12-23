@@ -166,7 +166,9 @@ class EngineRunWorkerMixin:
                                 final_status = "NOT_OBSERVABLE"
                                 final_error = "runner inputs do not match the immutable run snapshots"
                             elif claimed_status in SUCCESS_STATUSES:
-                                if process.returncode != 0 or manifest.get("exitCode") != 0:
+                                if (process.returncode != 0
+                                        or type(manifest.get("exitCode")) is not int
+                                        or manifest["exitCode"] != 0):
                                     final_status = "ENGINE_ERROR"
                                     final_error = "runner reported success despite a failed process"
                                 else:
@@ -180,7 +182,9 @@ class EngineRunWorkerMixin:
                                         final_status = verified["status"]
                             elif claimed_status in ASSERTION_FAILURE_STATUSES | {"ENGINE_ERROR", "TIMEOUT", "NOT_OBSERVABLE", "CANCELLED", "RESOURCE_LIMIT", "INVALID_MODEL", "INTERRUPTED"}:
                                 if claimed_status in ASSERTION_FAILURE_STATUSES:
-                                    if process.returncode != 1 or manifest.get("exitCode") != 0:
+                                    if (process.returncode != 1
+                                            or type(manifest.get("exitCode")) is not int
+                                            or manifest["exitCode"] != 0):
                                         final_status = "NOT_OBSERVABLE"
                                         final_error = "assertion failure lacks a successful, complete engine run"
                                     else:

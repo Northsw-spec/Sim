@@ -123,6 +123,26 @@ class RunEvidenceTests(unittest.TestCase):
         self.assertIn('"scalars": scalars,', publisher)
         self.assertNotIn('"observations": scalars,', publisher)
 
+    def test_replay_comparisons_reject_boolean_integer_aliases(self):
+        with self.assertRaisesRegex(EvidenceVerificationError, "scalar observations"):
+            verify_scalar_manifest([{"matches": 1}], {"scalars": [{"matches": True}]})
+
+    def test_evidence_exit_code_must_be_an_integer_zero(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "manifest.json"
+            path.write_text(json.dumps({
+                "schemaVersion": 3,
+                "verifierVersion": "r0-5",
+                "status": "ENGINE_TESTED",
+                "exitCode": False,
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(
+                    EvidenceVerificationError, "independently verifiable completed engine result"):
+                verify_evidence(
+                    path, ROOT / "capabilities/inet-4.7.0.json",
+                    Path(temp) / "missing-engine",
+                )
+
 
     def test_strict_manifest_parser_rejects_duplicate_and_nonfinite_json(self):
         with tempfile.TemporaryDirectory() as temp:

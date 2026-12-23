@@ -94,7 +94,7 @@ def validate_probe_source_binding(
         allow_nan=False,
     ).encode("utf-8")).hexdigest()
     if (binding.get("sourceDocumentId") != source["id"]
-            or binding.get("sourceRevision") != source["revision"]
+            or not same_json_value(binding.get("sourceRevision"), source["revision"])
             or binding.get("sourceDocumentSha256") != fingerprint):
         raise ValueError("probe source archive differs from its typed source identity")
     if binding.get("kernelEventlogRequested") is not True:
