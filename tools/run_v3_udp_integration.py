@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,6 +55,30 @@ def main() -> int:
         print(json.dumps({"id": label, "status": report["status"],
                           "commitSha": report["commitSha"]}, sort_keys=True), flush=True)
 
+    # Reuse the two canonical v3 training documents and their native scalar
+    # rubrics. BFD uses its own compiled app on INET's UDP transport.
+    built = subprocess.run([
+        sys.executable, str(ROOT / "tools/build_product_extension.py"),
+        "--extension", "SimBfd", "--engine-root", str(engine_root),
+        "--output", str(output / "native-product"),
+    ], cwd=ROOT, capture_output=True, text=True, timeout=180)
+    if built.returncode:
+        raise RuntimeError("BFD native build failed: " + built.stderr[-8000:])
+    extension = Path(json.loads(built.stdout)["manifest"])
+    catalogue = json.loads((ROOT / "capabilities/scenarios.json").read_text(encoding="utf-8"))
+    exercise = next(s for s in catalogue["scenarios"] if s["id"] == "bfd-peer-silent")
+    for label, source, rubric in (
+        ("bfd-session-up", "repairDocument", "repairExpectations"),
+        ("bfd-peer-silent", "document", "expectations"),
+    ):
+        document = json.loads((ROOT / exercise[source]).read_text(encoding="utf-8"))
+        expected = json.loads((ROOT / exercise[rubric]).read_text(encoding="utf-8"))
+        reports.append(_verified_case(
+            label, document, expected, output=output, engine_root=engine_root,
+            inventory_path=inventory_path, timeout=args.timeout, record_pcap=True,
+            record_eventlog=True, extension_manifest=extension,
+        ))
+
     if len({r["commitSha"] for r in reports}) != 1:
         raise RuntimeError("different source revisions between UDP control cases")
     if len({r["seed"] for r in reports}) != 1:
@@ -63,7 +88,7 @@ def main() -> int:
     result = {
         "schemaVersion": 1, "suite": "v3-native-inet-udp-ospf",
         "status": "PASS", "cases": len(reports), "commitSha": reports[0]["commitSha"],
-        "scope": "Explicit UDP source+echo listener and OSPFv2, positive delivery and area-mismatch loss",
+        "scope": "Explicit UDP source+echo listener and OSPFv2, area-mismatch loss, single-hop BFD establishment and detection",
         "results": reports,
     }
     (output / "suite-report.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n",

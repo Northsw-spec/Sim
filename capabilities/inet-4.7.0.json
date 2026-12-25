@@ -11514,6 +11514,18 @@
   ],
   "productModules": [
     {
+      "cppSource": "sim/observers/cpp/SimBfd.cc",
+      "cppSourceSha256": "9b7de59b909cb7fe3ae1b5e53603a23203bd5dcd5fe8e3735397918c973dadad",
+      "extension": "SimBfd",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimBfd.ned",
+      "nedSourceSha256": "072239c8ee85bc929e046c18617cd4355eff88bd6f42cde6629e46e59a9d9ead",
+      "scope": "Single-hop asynchronous BFD over INET UDP/IPv4 on a directly connected pair of StandardHosts. No echo, authentication, demand mode or routing protocol coupling.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimBfd",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimControlPort.cc",
       "cppSourceSha256": "5b4834d4df2b98fca4b7ba42b02caa691b6649af7d8faa936d088224cb27a99e",
       "extension": "SimControlPort",

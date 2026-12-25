@@ -20,6 +20,7 @@ PRODUCT_EXTENSION_SOURCES = {
     "SimDhcpv6": ("SimDhcpv6Information", "SimDhcpv6IaNa"),
     "SimDns": ("SimDns",),
     "SimTftp": ("SimTftp",),
+    "SimBfd": ("SimBfd",),
     "SimNtp": ("SimNtp",),
     "SimSyslog": ("SimSyslog",),
     "SimSnmp": ("SimSnmp",),

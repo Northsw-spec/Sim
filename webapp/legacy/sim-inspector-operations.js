@@ -236,6 +236,60 @@ export function createOperationsEditors(context){
     });
   }
 
+  function bfdEditor(box,host){
+    const kind="network.routing.bfd.session";
+    const current=state.document.facts.find(f=>f.kind===kind&&f.kindVersion===1&&f.ownerId===host.id);
+    const panel=document.createElement("fieldset");
+    panel.className="panel-section";
+    const title=document.createElement("legend");
+    title.textContent="BFD · IPv4 · UDP 3784";
+    panel.append(title);box.append(panel);
+    if(current)action(panel,"Ta bort BFD-session",()=>changeSource(d=>{
+      d.facts=d.facts.filter(f=>f.id!==current.id);
+    }));
+    const port=interfaceSelector(panel,host,current);
+    const peers=state.document.elements.filter(e=>e.id!==host.id&&e.kind==="network.device"&&
+      e.properties?.binding?.nedType==="inet.node.inet.StandardHost"&&interfaceChoices(e).length);
+    if(!port||!peers.length){
+      paragraph(panel,"BFD kräver två direktanslutna StandardHost med varsin aktiv IPv4-port.");
+      return;
+    }
+    function field(label,tag){
+      const row=document.createElement("label"),control=document.createElement(tag);
+      row.textContent=label;control.className="control";control.setAttribute("aria-label",label);
+      row.append(control);panel.append(row);return control;
+    }
+    const peer=field("BFD-granne","select");
+    for(const node of peers)peer.add(new Option(node.properties.label||node.id,node.id));
+    if(current)peer.value=current.references.find(r=>r.role==="destination")?.targetId||"";
+    const inputs={};
+    function number(key,label,min,max,value){
+      const input=field(label,"input");
+      Object.assign(input,{type:"number",min,max,step:1,required:true,value:current?.data[key]??value});
+      inputs[key]=input;
+    }
+    number("discriminator","Lokal diskriminator",1,65535,1);
+    number("intervalMs","Sänd- och mottagningsintervall (ms)",50,1000,300);
+    number("detectMultiplier","Detektionsmultiplikator",3,10,3);
+    number("silenceAt","Sluta sända vid (s, 0 = aldrig)",0,300,0);
+    paragraph(panel,"Konfigurera båda ändarna och kör simuleringen. BFD-status 1 = Down, 2 = Init, 3 = Up.");
+    action(panel,current?"Uppdatera BFD":"Skapa BFD-session",()=>{
+      if(!peer.value)throw Error("Välj BFD-granne.");
+      const data={};
+      for(const [key,input] of Object.entries(inputs)){
+        if(!input.reportValidity())return;
+        data[key]=input.valueAsNumber;
+      }
+      if(data.silenceAt>0&&data.silenceAt<3)throw Error("Ange 0 eller minst 3 sekunder.");
+      const fact={id:current?.id??"bfd-"+newUuid().replaceAll("-",""),kind,kindVersion:1,
+        ownerId:host.id,data,references:interfaceReferences(port,peer.value)};
+      return changeSource(d=>{
+        if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
+        else d.facts.push(fact);
+      });
+    });
+  }
+
   function ntpEditor(box,host){
     const server="network.service.ntp-server",client="network.traffic.ntp-query";
     const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===2)||
@@ -296,5 +350,5 @@ export function createOperationsEditors(context){
     });
   }
 
-  return {tftpEditor, syslogEditor, snmpEditor, ntpEditor};
+  return {bfdEditor, tftpEditor, syslogEditor, snmpEditor, ntpEditor};
 }

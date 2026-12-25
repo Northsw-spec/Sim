@@ -1748,9 +1748,45 @@
         "Jämför NTP-serverns mottagna frågorna med dess skickade svar.",
         "Servern tar emot men svarar inte. Återställ svarsfunktionen och kontrollera svar och rundturstid."
       ]
+    },
+    {
+      "id": "bfd-peer-silent",
+      "title": "BFD-grannen tystnar trots aktiv Ethernet-länk",
+      "category": "Feldetektering / BFD",
+      "difficulty": 3,
+      "incident": "BFD-sessionen når Up. Efter sex sekunder upphör kontrollpaketen från HServer medan länken är uppe.",
+      "task": "Jämför bfdUpTransitions, bfdTimeouts och bfdFinalState på båda värdarna. Återställ kontinuerlig sändning på HServer så att båda slutar i Up.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/bfd-peer-silent.json",
+      "expectations": "tests/fixtures/g3/bfd-peer-silent.expected.json",
+      "repairExpectations": "tests/fixtures/g3/bfd-peer-silent.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "bfd-server",
+            "paths": [
+              "/data/silenceAt"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/bfd-peer-silent.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/bfd-peer-silent.repaired.json",
+      "hints": [
+        "BFD körs över UDP 3784 mellan de två IPv4-adresserna.",
+        "På HClient innebär 300 ms och multiplikator 3 en detektionstid på 900 ms efter sista giltiga paketet.",
+        "Öppna BFD på HServer och sätt Sluta sända vid till 0. Kör igen och kontrollera att slutstatus är 3."
+      ]
     }
   ],
-  "statusNote": "Katalogens samtliga femtiotre referensscenarier har definierade assertions. Historiska körresultat dokumenteras separat. REFERENCE_SCENARIO beskriver katalogposten, inte körstatus eller en motorvarning. Native CI-bevis är separat och bundet till exakt källrevision. Aktuellt utfall visas efter en verklig INET-körning.",
+  "statusNote": "Katalogens samtliga femtiofyra referensscenarier har definierade assertions. Historiska körresultat dokumenteras separat. REFERENCE_SCENARIO beskriver katalogposten, inte körstatus eller en motorvarning. Native CI-bevis är separat och bundet till exakt källrevision. Aktuellt utfall visas efter en verklig INET-körning.",
   "learningPath": {
     "schemaVersion": 1,
     "id": "network-foundations",
@@ -2257,6 +2293,15 @@
         "objective": "Skilj nådda NTP-frågor från ett serverläge som inte skickar svar.",
         "prerequisiteIds": [
           "dhcpv4-late-server",
+          "ipv4-physical-link-interrupted"
+        ]
+      },
+      {
+        "order": 54,
+        "scenarioId": "bfd-peer-silent",
+        "module": "Feldetektering och tillgänglighet",
+        "objective": "Skilj uteblivna BFD-kontrollpaket från ett fysiskt länkavbrott.",
+        "prerequisiteIds": [
           "ipv4-physical-link-interrupted"
         ]
       }
