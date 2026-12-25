@@ -1,3 +1,4 @@
+import {attachLldp} from "./lldp.js";
 /* Explicit event bindings for the YadiLab workbench. */
 export function attachWorkbenchControls({
   $,state,api,canvas,workspaceSession,documentation,layoutController,
@@ -40,6 +41,7 @@ export function attachWorkbenchControls({
     }catch(error){result.textContent="Analys avvisad: "+error.message;}
     finally{button.disabled=false;}
   });
+  attachLldp(state, $("probe-toggle"));
   click("probe-toggle",()=>{
     const panel=$("probe-panel");panel.hidden=!panel.hidden;
     $("probe-toggle").setAttribute("aria-expanded",String(!panel.hidden));
