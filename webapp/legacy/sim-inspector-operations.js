@@ -236,6 +236,168 @@ export function createOperationsEditors(context){
     });
   }
 
+  function bfdSessionEditor(box,host){
+    const kind="network.routing.bfd.session";
+    const current=state.document.facts.find(f=>f.kind===kind&&f.kindVersion===1&&f.ownerId===host.id);
+    const panel=document.createElement("fieldset");
+    panel.className="panel-section";
+    const title=document.createElement("legend");
+    title.textContent="BFD · IPv4 · UDP 3784";
+    panel.append(title);box.append(panel);
+    if(current)action(panel,"Ta bort BFD-session",()=>changeSource(d=>{
+      d.facts=d.facts.filter(f=>f.id!==current.id);
+    }));
+    const port=interfaceSelector(panel,host,current);
+    const peers=state.document.elements.filter(e=>e.id!==host.id&&e.kind==="network.device"&&
+      e.properties?.binding?.nedType==="inet.node.inet.StandardHost"&&interfaceChoices(e).length);
+    if(!port||!peers.length){
+      paragraph(panel,"BFD kräver två direktanslutna StandardHost med varsin aktiv IPv4-port.");
+      return;
+    }
+    function field(label,tag){
+      const row=document.createElement("label"),control=document.createElement(tag);
+      row.textContent=label;control.className="control";control.setAttribute("aria-label",label);
+      row.append(control);panel.append(row);return control;
+    }
+    const peer=field("BFD-granne","select");
+    for(const node of peers)peer.add(new Option(node.properties.label||node.id,node.id));
+    if(current)peer.value=current.references.find(r=>r.role==="destination")?.targetId||"";
+    const inputs={};
+    function number(key,label,min,max,value){
+      const input=field(label,"input");
+      Object.assign(input,{type:"number",min,max,step:1,required:true,value:current?.data[key]??value});
+      inputs[key]=input;
+    }
+    number("discriminator","Lokal diskriminator",1,65535,1);
+    number("intervalMs","Sänd- och mottagningsintervall (ms)",50,1000,300);
+    number("detectMultiplier","Detektionsmultiplikator",3,10,3);
+    number("silenceAt","Sluta sända vid (s, 0 = aldrig)",0,300,0);
+    paragraph(panel,"Konfigurera båda ändarna och kör simuleringen. BFD-status 1 = Down, 2 = Init, 3 = Up.");
+    action(panel,current?"Uppdatera BFD":"Skapa BFD-session",()=>{
+      if(!peer.value)throw Error("Välj BFD-granne.");
+      const data={};
+      for(const [key,input] of Object.entries(inputs)){
+        if(!input.reportValidity())return;
+        data[key]=input.valueAsNumber;
+      }
+      if(data.silenceAt>0&&data.silenceAt<3)throw Error("Ange 0 eller minst 3 sekunder.");
+      const fact={id:current?.id??"bfd-"+newUuid().replaceAll("-",""),kind,kindVersion:1,
+        ownerId:host.id,data,references:interfaceReferences(port,peer.value)};
+      return changeSource(d=>{
+        if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
+        else d.facts.push(fact);
+      });
+    });
+  }
+
+  function vxlanEditor(box,host){
+    const kind="network.overlay.vxlan.vtep";
+    const current=state.document.facts.find(f=>f.kind===kind&&f.kindVersion===1&&f.ownerId===host.id);
+    const panel=document.createElement("fieldset");
+    panel.className="panel-section";
+    const title=document.createElement("legend");
+    title.textContent="VXLAN · IPv4 · UDP 4789";
+    panel.append(title);box.append(panel);
+    if(current)action(panel,"Ta bort VXLAN-ändpunkt",()=>changeSource(d=>{
+      d.facts=d.facts.filter(f=>f.id!==current.id);
+    }));
+    const port=interfaceSelector(panel,host,current);
+    const peers=state.document.elements.filter(e=>e.id!==host.id&&e.kind==="network.device"&&
+      e.properties?.binding?.nedType==="inet.node.inet.StandardHost"&&interfaceChoices(e).length);
+    if(!port||!peers.length){
+      paragraph(panel,"VXLAN kräver två direktanslutna StandardHost med varsin aktiv IPv4-port.");
+      return;
+    }
+    function field(label,tag){
+      const row=document.createElement("label"),control=document.createElement(tag);
+      row.textContent=label;control.className="control";control.setAttribute("aria-label",label);
+      row.append(control);panel.append(row);return control;
+    }
+    const peer=field("Fjärr-VTEP","select");
+    for(const node of peers)peer.add(new Option(node.properties.label||node.id,node.id));
+    if(current)peer.value=current.references.find(r=>r.role==="destination")?.targetId||"";
+    const vni=field("VXLAN-ID (VNI)","input");
+    Object.assign(vni,{type:"number",required:true,min:1,max:16777215,step:1,value:current?.data.vni??100});
+    const address=field("Inre IPv4-adress (/24)","input");
+    address.required=true;
+    address.value=current?.data.tenantAddress??"";
+    address.placeholder="10.77.0.1";
+    const initiate=field("Starta ARP-förfrågan","input");
+    initiate.type="checkbox";
+    initiate.checked=current?.data.initiate??false;
+    paragraph(panel,"Ange två olika inre adresser i samma /24, skilt från transportnätet. Starta ARP på en sida och kör minst 4 s.");
+    action(panel,current?"Uppdatera VXLAN":"Skapa VXLAN-ändpunkt",()=>{
+      if(!peer.value)throw Error("Välj fjärr-VTEP.");
+      if(!vni.reportValidity()||!address.reportValidity())return;
+      const data={vni:vni.valueAsNumber,tenantAddress:address.value.trim(),initiate:initiate.checked};
+      const fact={id:current?.id??"vxlan-"+newUuid().replaceAll("-",""),kind,kindVersion:1,
+        ownerId:host.id,data,references:interfaceReferences(port,peer.value)};
+      return changeSource(d=>{
+        if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
+        else d.facts.push(fact);
+      });
+    });
+  }
+
+  function ipfixEditor(box,host){
+    const server="network.service.ipfix-collector",client="network.traffic.ipfix-export";
+    const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
+      (f.kind===client&&f.kindVersion===1));
+    const current=facts.find(f=>f.ownerId===host.id);
+    const servers=facts.filter(f=>f.kind===server&&f.ownerId!==host.id);
+    const target=f=>f?.references.find(r=>r.role==="destination")?.targetId;
+    const panel=document.createElement("fieldset");
+    panel.className="panel-section";
+    const title=document.createElement("legend");
+    title.textContent="IPFIX · UDP 4739";panel.append(title);box.append(panel);
+    function field(label,control){
+      const row=document.createElement("label");row.textContent=label;
+      control.className="control";control.setAttribute("aria-label",label);
+      row.append(control);panel.append(row);return control;
+    }
+    const networkPort=interfaceSelector(panel,host,current);
+    if(!networkPort){paragraph(panel,"Lägg till en aktiv port med IPv4-adress innan IPFIX kan konfigureras.");return;}
+    function number(label,min,max,value){
+      const input=field(label,document.createElement("input"));
+      Object.assign(input,{type:"number",min,max,step:1,required:true,value});
+      return input;
+    }
+    function save(kind,data,references){
+      return changeSource(d=>{
+        const fact={id:current?.id??"ipfix-"+newUuid().replaceAll("-",""),
+          kind,kindVersion:1,ownerId:host.id,data,references};
+        if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
+        else d.facts.push(fact);
+      });
+    }
+    if(current){
+      if(facts.some(f=>target(f)===host.id))paragraph(panel,"Ta bort eller flytta exportörer innan du tar bort insamlaren.");
+      else action(panel,"Ta bort IPFIX",()=>changeSource(d=>{d.facts=d.facts.filter(f=>f.id!==current.id);}));
+    }
+    paragraph(panel,"Två direktanslutna värdar i samma /24. Insamlaren skapar mättrafik från 1 s. Export sker vid 5 s. Kör minst 6 s.");
+    if(current?.kind!==client&&!servers.length){
+      const count=number("Antal UDP-paket att mäta",1,32,current?.data.probeCount??5);
+      action(panel,current?"Uppdatera insamlare":"Skapa insamlare",()=>{
+        if(!count.reportValidity())return;
+        return save(server,{probeCount:count.valueAsNumber},interfaceReferences(networkPort));
+      });
+    }
+    if(current?.kind===server)return;
+    if(!servers.length){paragraph(panel,"Skapa en insamlare på den andra värden först.");return;}
+    const peer=field("Insamlare",document.createElement("select"));
+    for(const f of servers)peer.add(new Option(f.ownerId,f.ownerId));
+    if(current)peer.value=target(current);
+    const domain=number("Observationsdomän",1,65535,current?.data.domainId??1);
+    const template=field("Skicka mall före flödesdata",document.createElement("input"));
+    template.type="checkbox";
+    template.checked=current?.data.sendTemplate??true;
+    action(panel,current?"Uppdatera exportör":"Skapa exportör",()=>{
+      if(!domain.reportValidity()||!peer.value)return;
+      return save(client,{domainId:domain.valueAsNumber,sendTemplate:template.checked},
+        interfaceReferences(networkPort,peer.value));
+    });
+  }
+
   function ntpEditor(box,host){
     const server="network.service.ntp-server",client="network.traffic.ntp-query";
     const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===2)||
@@ -296,5 +458,5 @@ export function createOperationsEditors(context){
     });
   }
 
-  return {tftpEditor, syslogEditor, snmpEditor, ntpEditor};
+  return {vxlanEditor, ipfixEditor, bfdSessionEditor, tftpEditor, syslogEditor, snmpEditor, ntpEditor};
 }

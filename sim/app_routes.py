@@ -94,7 +94,7 @@ def dispatch_get(
     # Prefer exact observation routes to generic run details. Resolve the
     # handler only when this complete path was matched.
     observation = re.fullmatch(
-        r"/api/runs/([^/]+)/(icmp-replies|arp-counters|ethernet-pcap|cable-hops|observations)", path,
+        r"/api/runs/([^/]+)/(icmp-replies|arp-counters|ethernet-pcap|cable-hops|control-ports|observations)", path,
     )
     if observation:
         observation_methods = {
@@ -102,6 +102,7 @@ def dispatch_get(
             "arp-counters": state.observed_arp_counters,
             "ethernet-pcap": state.observed_ethernet_pcap,
             "cable-hops": state.observed_run_cable_hops,
+            "control-ports": state.observed_control_ports,
             "observations": state.observed_run_timeline,
         }
         return observation_methods[observation.group(2)](observation.group(1))

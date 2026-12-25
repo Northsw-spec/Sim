@@ -11514,6 +11514,54 @@
   ],
   "productModules": [
     {
+      "cppSource": "sim/observers/cpp/SimVxlan.cc",
+      "cppSourceSha256": "4066bfa6725c4f5874d8d80cb4ce1b3266a33070fc8b303601c73eb42c95eac0",
+      "extension": "SimVxlan",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimVxlan.ned",
+      "nedSourceSha256": "c82556046ee3093d59e1cc9f5302d9961e2e8c06d5f56cb8c4fbda2aaade0cb2",
+      "scope": "Static unicast VXLAN pair over INET UDP/IPv4, one synthetic ARP endpoint per VTEP and VNI filtering. No EVPN or arbitrary Ethernet transit.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimVxlan",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimIpfix.cc",
+      "cppSourceSha256": "a0a1ccebb57b802342bdfa6b6aa0efc77fea222c08fce53704ae7965f7101689",
+      "extension": "SimIpfix",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimIpfix.ned",
+      "nedSourceSha256": "54b86d780822d1b29612544285e05f202d9384046f4d6c1516b076d4fe2c9bbf",
+      "scope": "IPFIX v10 over IPv4 UDP 4739. One template and one measured reverse UDP flow, fixed-width counters. No sampling or transit monitoring.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimIpfix",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimBfd.cc",
+      "cppSourceSha256": "9b7de59b909cb7fe3ae1b5e53603a23203bd5dcd5fe8e3735397918c973dadad",
+      "extension": "SimBfd",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimBfd.ned",
+      "nedSourceSha256": "072239c8ee85bc929e046c18617cd4355eff88bd6f42cde6629e46e59a9d9ead",
+      "scope": "Single-hop asynchronous BFD over INET UDP/IPv4 on a directly connected pair of StandardHosts. No echo, authentication, demand mode or routing protocol coupling.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimBfd",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimControlPort.cc",
+      "cppSourceSha256": "5b4834d4df2b98fca4b7ba42b02caa691b6649af7d8faa936d088224cb27a99e",
+      "extension": "SimControlPort",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimControlPort.ned",
+      "nedSourceSha256": "4f16bebba7f53ca3bf7f2e53541cb74c36d5566d04ba33643a402df54766fa78",
+      "scope": "Isolated LLDP, fast LACP and IPv4 VRRPv3 control packets over Eth100M. No bridge forwarding, IP data plane or traffic distribution.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimControlPort",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimDhcpv6Information.cc",
       "cppSourceSha256": "b06f648bdc02df2eeae22f608fb284a20f94643bafe9d4e5332071754d51314b",
       "extension": "SimDhcpv6",

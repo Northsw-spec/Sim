@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "assertions": [
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "ipfixObservedPackets",
+      "operator": "=",
+      "value": 5
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "ipfixObservedOctets",
+      "operator": "=",
+      "value": 780
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "ipfixRecords",
+      "operator": "=",
+      "value": 1
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "ipfixTemplates",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "ipfixInvalid",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "ipfixProbesSent",
+      "operator": "=",
+      "value": 5
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "ipfixRecords",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "ipfixUnknownTemplate",
+      "operator": "=",
+      "value": 1
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "ipfixDecodedPackets",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "ipfixDecodedOctets",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "ipfixTemplates",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "ipfixInvalid",
+      "operator": "=",
+      "value": 0
+    }
+  ]
+}

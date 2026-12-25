@@ -15,6 +15,8 @@
     "network.layer2.stp.instance@1",
     "network.layer2.vlan.policy@1",
     "network.nat.ipv4.static-map@1",
+    "network.overlay.vxlan.vtep@1",
+    "network.routing.bfd.session@1",
     "network.routing.bgpv4.instance@1",
     "network.routing.ospfv2.area@1",
     "network.routing.ospfv2.instance@1",
@@ -36,6 +38,7 @@
     "network.service.dns-server@2",
     "network.service.snmp-agent@1",
     "network.service.syslog-collector@1",
+    "network.service.ipfix-collector@1",
     "network.service.ntp-server@2",
     "network.service.tftp-server@1",
     "network.service.tcp-echo@1",
@@ -45,6 +48,7 @@
     "network.traffic.icmpv6@1",
     "network.traffic.snmp-get@1",
     "network.traffic.syslog-send@1",
+    "network.traffic.ipfix-export@1",
     "network.traffic.ntp-query@1",
     "network.traffic.tftp-read@1",
     "network.traffic.tcp-session@1",
@@ -1189,13 +1193,23 @@
       "id": "v3-udp-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 2,
+      "expectedCases": 8,
+      "requiredCaseIds": ["udp-ospf-positive", "bfd-session-up", "ipfix-decoded", "vxlan-arp-resolved"],
       "requiredNegativeIds": [
-        "udp-ospf-area-mismatch"
+        "udp-ospf-area-mismatch",
+        "bfd-peer-silent",
+        "ipfix-missing-template",
+        "vxlan-vni-mismatch"
       ],
       "allCaseIds": [
         "udp-ospf-positive",
-        "udp-ospf-area-mismatch"
+        "udp-ospf-area-mismatch",
+        "bfd-session-up",
+        "ipfix-decoded",
+        "vxlan-arp-resolved",
+        "bfd-peer-silent",
+        "ipfix-missing-template",
+        "vxlan-vni-mismatch"
       ]
     },
     {

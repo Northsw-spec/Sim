@@ -1,3 +1,6 @@
+import {attachVrrp} from "./vrrp.js";
+import {attachLacp} from "./lacp.js";
+import {attachLldp} from "./lldp.js";
 /* Explicit event bindings for the YadiLab workbench. */
 export function attachWorkbenchControls({
   $,state,api,canvas,workspaceSession,documentation,layoutController,
@@ -40,6 +43,9 @@ export function attachWorkbenchControls({
     }catch(error){result.textContent="Analys avvisad: "+error.message;}
     finally{button.disabled=false;}
   });
+  attachVrrp(state, $("probe-toggle"), api);
+  attachLacp(state, $("probe-toggle"), api);
+  attachLldp(state, $("probe-toggle"), api);
   click("probe-toggle",()=>{
     const panel=$("probe-panel");panel.hidden=!panel.hidden;
     $("probe-toggle").setAttribute("aria-expanded",String(!panel.hidden));

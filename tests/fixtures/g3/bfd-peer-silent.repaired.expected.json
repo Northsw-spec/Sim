@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "assertions": [
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "bfdReceived",
+      "operator": ">",
+      "value": 0
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "bfdUpTransitions",
+      "operator": ">=",
+      "value": 1
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "bfdFinalState",
+      "operator": "=",
+      "value": 3
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "bfdRejected",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "bfdTimeouts",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "bfdReceived",
+      "operator": ">",
+      "value": 0
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "bfdUpTransitions",
+      "operator": ">=",
+      "value": 1
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "bfdFinalState",
+      "operator": "=",
+      "value": 3
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "bfdRejected",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "bfdTimeouts",
+      "operator": "=",
+      "value": 0
+    }
+  ]
+}
