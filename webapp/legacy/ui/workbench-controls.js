@@ -1,3 +1,4 @@
+import {attachLacp} from "./lacp.js";
 import {attachLldp} from "./lldp.js";
 /* Explicit event bindings for the YadiLab workbench. */
 export function attachWorkbenchControls({
@@ -41,6 +42,7 @@ export function attachWorkbenchControls({
     }catch(error){result.textContent="Analys avvisad: "+error.message;}
     finally{button.disabled=false;}
   });
+  attachLacp(state, $("probe-toggle"));
   attachLldp(state, $("probe-toggle"));
   click("probe-toggle",()=>{
     const panel=$("probe-panel");panel.hidden=!panel.hidden;
