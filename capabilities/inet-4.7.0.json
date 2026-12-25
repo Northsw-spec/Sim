@@ -11514,6 +11514,18 @@
   ],
   "productModules": [
     {
+      "cppSource": "sim/observers/cpp/SimIpfix.cc",
+      "cppSourceSha256": "a0a1ccebb57b802342bdfa6b6aa0efc77fea222c08fce53704ae7965f7101689",
+      "extension": "SimIpfix",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimIpfix.ned",
+      "nedSourceSha256": "54b86d780822d1b29612544285e05f202d9384046f4d6c1516b076d4fe2c9bbf",
+      "scope": "IPFIX v10 over IPv4 UDP 4739. One template and one measured reverse UDP flow, fixed-width counters. No sampling or transit monitoring.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimIpfix",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimBfd.cc",
       "cppSourceSha256": "9b7de59b909cb7fe3ae1b5e53603a23203bd5dcd5fe8e3735397918c973dadad",
       "extension": "SimBfd",

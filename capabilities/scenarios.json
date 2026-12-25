@@ -1784,9 +1784,45 @@
         "På HClient innebär 300 ms och multiplikator 3 en detektionstid på 900 ms efter sista giltiga paketet.",
         "Öppna BFD på HServer och sätt Sluta sända vid till 0. Kör igen och kontrollera att slutstatus är 3."
       ]
+    },
+    {
+      "id": "ipfix-missing-template",
+      "title": "IPFIX-insamlaren saknar flödesmall",
+      "category": "Flödesövervakning / IPFIX",
+      "difficulty": 3,
+      "incident": "HClient mäter fem UDP-paket och exporterar en flödespost. HServer tar emot data men kan inte tolka posten.",
+      "task": "Jämför ipfixObservedPackets med ipfixUnknownTemplate och ipfixDecodedPackets. Återställ mallexporten så att insamlaren kan redovisa fem paket och 780 IPv4-byte.",
+      "status": "REFERENCE_SCENARIO",
+      "document": "tests/fixtures/v3/scenarios/g3/ipfix-missing-template.json",
+      "expectations": "tests/fixtures/g3/ipfix-missing-template.expected.json",
+      "repairExpectations": "tests/fixtures/g3/ipfix-missing-template.repaired.expected.json",
+      "repairPolicy": {
+        "schemaVersion": 2,
+        "allowedAddedFacts": [],
+        "allowedRemovedFacts": [],
+        "allowedChangedFacts": [
+          {
+            "id": "ipfix-export",
+            "paths": [
+              "/data/sendTemplate"
+            ]
+          }
+        ],
+        "allowedAddedElements": [],
+        "allowedRemovedElements": [],
+        "allowedAddedRelations": [],
+        "allowedRemovedRelations": [],
+        "repairDocument": "tests/fixtures/v3/scenarios/g3/ipfix-missing-template.repaired.json"
+      },
+      "repairDocument": "tests/fixtures/v3/scenarios/g3/ipfix-missing-template.repaired.json",
+      "hints": [
+        "Kontrollera att exportören har observerat alla fem paketen.",
+        "Mall 256 beskriver adresser, portar, protokoll och räknare. Den gäller inom samma observationsdomän och transportsession.",
+        "Markera Skicka mall före flödesdata på HClient och uppdatera exportören. Kör sedan igen."
+      ]
     }
   ],
-  "statusNote": "Katalogens samtliga femtiofyra referensscenarier har definierade assertions. Historiska körresultat dokumenteras separat. REFERENCE_SCENARIO beskriver katalogposten, inte körstatus eller en motorvarning. Native CI-bevis är separat och bundet till exakt källrevision. Aktuellt utfall visas efter en verklig INET-körning.",
+  "statusNote": "Katalogens samtliga femtiofem referensscenarier har definierade assertions. Historiska körresultat dokumenteras separat. REFERENCE_SCENARIO beskriver katalogposten, inte körstatus eller en motorvarning. Native CI-bevis är separat och bundet till exakt källrevision. Aktuellt utfall visas efter en verklig INET-körning.",
   "learningPath": {
     "schemaVersion": 1,
     "id": "network-foundations",
@@ -2303,6 +2339,15 @@
         "objective": "Skilj uteblivna BFD-kontrollpaket från ett fysiskt länkavbrott.",
         "prerequisiteIds": [
           "ipv4-physical-link-interrupted"
+        ]
+      },
+      {
+        "order": 55,
+        "scenarioId": "ipfix-missing-template",
+        "module": "Flödesövervakning",
+        "objective": "Skilj mottagen IPFIX-trafik från en användbar flödespost.",
+        "prerequisiteIds": [
+          "direct-hosts"
         ]
       }
     ]

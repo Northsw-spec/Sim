@@ -37,6 +37,7 @@
     "network.service.dns-server@2",
     "network.service.snmp-agent@1",
     "network.service.syslog-collector@1",
+    "network.service.ipfix-collector@1",
     "network.service.ntp-server@2",
     "network.service.tftp-server@1",
     "network.service.tcp-echo@1",
@@ -46,6 +47,7 @@
     "network.traffic.icmpv6@1",
     "network.traffic.snmp-get@1",
     "network.traffic.syslog-send@1",
+    "network.traffic.ipfix-export@1",
     "network.traffic.ntp-query@1",
     "network.traffic.tftp-read@1",
     "network.traffic.tcp-session@1",
@@ -1190,17 +1192,20 @@
       "id": "v3-udp-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 4,
-      "requiredCaseIds": ["udp-ospf-positive", "bfd-session-up"],
+      "expectedCases": 6,
+      "requiredCaseIds": ["udp-ospf-positive", "bfd-session-up", "ipfix-decoded"],
       "requiredNegativeIds": [
         "udp-ospf-area-mismatch",
-        "bfd-peer-silent"
+        "bfd-peer-silent",
+        "ipfix-missing-template"
       ],
       "allCaseIds": [
         "udp-ospf-positive",
         "udp-ospf-area-mismatch",
         "bfd-session-up",
-        "bfd-peer-silent"
+        "ipfix-decoded",
+        "bfd-peer-silent",
+        "ipfix-missing-template"
       ]
     },
     {

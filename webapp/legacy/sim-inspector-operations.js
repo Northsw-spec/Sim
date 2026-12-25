@@ -236,7 +236,7 @@ export function createOperationsEditors(context){
     });
   }
 
-  function bfdEditor(box,host){
+  function bfdSessionEditor(box,host){
     const kind="network.routing.bfd.session";
     const current=state.document.facts.find(f=>f.kind===kind&&f.kindVersion===1&&f.ownerId===host.id);
     const panel=document.createElement("fieldset");
@@ -287,6 +287,65 @@ export function createOperationsEditors(context){
         if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
         else d.facts.push(fact);
       });
+    });
+  }
+
+  function ipfixEditor(box,host){
+    const server="network.service.ipfix-collector",client="network.traffic.ipfix-export";
+    const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
+      (f.kind===client&&f.kindVersion===1));
+    const current=facts.find(f=>f.ownerId===host.id);
+    const servers=facts.filter(f=>f.kind===server&&f.ownerId!==host.id);
+    const target=f=>f?.references.find(r=>r.role==="destination")?.targetId;
+    const panel=document.createElement("fieldset");
+    panel.className="panel-section";
+    const title=document.createElement("legend");
+    title.textContent="IPFIX · UDP 4739";panel.append(title);box.append(panel);
+    function field(label,control){
+      const row=document.createElement("label");row.textContent=label;
+      control.className="control";control.setAttribute("aria-label",label);
+      row.append(control);panel.append(row);return control;
+    }
+    const networkPort=interfaceSelector(panel,host,current);
+    if(!networkPort){paragraph(panel,"Lägg till en aktiv port med IPv4-adress innan IPFIX kan konfigureras.");return;}
+    function number(label,min,max,value){
+      const input=field(label,document.createElement("input"));
+      Object.assign(input,{type:"number",min,max,step:1,required:true,value});
+      return input;
+    }
+    function save(kind,data,references){
+      return changeSource(d=>{
+        const fact={id:current?.id??"ipfix-"+newUuid().replaceAll("-",""),
+          kind,kindVersion:1,ownerId:host.id,data,references};
+        if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
+        else d.facts.push(fact);
+      });
+    }
+    if(current){
+      if(facts.some(f=>target(f)===host.id))paragraph(panel,"Ta bort eller flytta exportörer innan du tar bort insamlaren.");
+      else action(panel,"Ta bort IPFIX",()=>changeSource(d=>{d.facts=d.facts.filter(f=>f.id!==current.id);}));
+    }
+    paragraph(panel,"Två direktanslutna värdar i samma /24. Insamlaren skapar mättrafik från 1 s. Export sker vid 5 s. Kör minst 6 s.");
+    if(current?.kind!==client&&!servers.length){
+      const count=number("Antal UDP-paket att mäta",1,32,current?.data.probeCount??5);
+      action(panel,current?"Uppdatera insamlare":"Skapa insamlare",()=>{
+        if(!count.reportValidity())return;
+        return save(server,{probeCount:count.valueAsNumber},interfaceReferences(networkPort));
+      });
+    }
+    if(current?.kind===server)return;
+    if(!servers.length){paragraph(panel,"Skapa en insamlare på den andra värden först.");return;}
+    const peer=field("Insamlare",document.createElement("select"));
+    for(const f of servers)peer.add(new Option(f.ownerId,f.ownerId));
+    if(current)peer.value=target(current);
+    const domain=number("Observationsdomän",1,65535,current?.data.domainId??1);
+    const template=field("Skicka mall före flödesdata",document.createElement("input"));
+    template.type="checkbox";
+    template.checked=current?.data.sendTemplate??true;
+    action(panel,current?"Uppdatera exportör":"Skapa exportör",()=>{
+      if(!domain.reportValidity()||!peer.value)return;
+      return save(client,{domainId:domain.valueAsNumber,sendTemplate:template.checked},
+        interfaceReferences(networkPort,peer.value));
     });
   }
 
@@ -350,5 +409,5 @@ export function createOperationsEditors(context){
     });
   }
 
-  return {bfdEditor, tftpEditor, syslogEditor, snmpEditor, ntpEditor};
+  return {ipfixEditor, bfdSessionEditor, tftpEditor, syslogEditor, snmpEditor, ntpEditor};
 }
