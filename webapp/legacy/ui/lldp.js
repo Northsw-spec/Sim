@@ -53,7 +53,7 @@ function receive(payload) {
   throw Error("Ogiltig LLDPDU.");
 }
 
-function connections(view) {
+export function connections(view) {
   const ports = new Map();
   for (const node of view?.nodes || []) {
     if (node.documentationOnly) continue;
