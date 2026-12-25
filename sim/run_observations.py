@@ -307,6 +307,12 @@ class RunObservationsMixin:
 
     def observed_run_timeline(self, run_id: str) -> dict[str, Any]:
         """Source-bound, independently verified packet-signal readings only."""
+        return self._observed_results(run_id, control=False)
+
+    def observed_control_ports(self, run_id: str) -> dict[str, Any]:
+        return self._observed_results(run_id, control=True)
+
+    def _observed_results(self, run_id: str, *, control: bool) -> dict[str, Any]:
         if not isinstance(run_id, str) or not re.fullmatch(r"[a-f0-9]{32}", run_id):
             raise KeyError("run was not found")
         with self._run_operation(run_id):
@@ -334,6 +340,9 @@ class RunObservationsMixin:
                 results = manifest_path.parent / "results"
                 if results.is_symlink() or not results.is_dir():
                     raise ValueError("verified results directory is unavailable")
+                if control:
+                    from .control_observations import control_scalars
+                    return control_scalars(run_id, results, evidence, raw)
                 vector_paths = list(results.glob("*.vec"))
                 if len(vector_paths) != 1 or vector_paths[0].is_symlink():
                     raise ValueError("verified result set does not have one regular vector")

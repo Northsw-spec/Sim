@@ -43,9 +43,9 @@ export function attachWorkbenchControls({
     }catch(error){result.textContent="Analys avvisad: "+error.message;}
     finally{button.disabled=false;}
   });
-  attachVrrp(state, $("probe-toggle"));
-  attachLacp(state, $("probe-toggle"));
-  attachLldp(state, $("probe-toggle"));
+  attachVrrp(state, $("probe-toggle"), api);
+  attachLacp(state, $("probe-toggle"), api);
+  attachLldp(state, $("probe-toggle"), api);
   click("probe-toggle",()=>{
     const panel=$("probe-panel");panel.hidden=!panel.hidden;
     $("probe-toggle").setAttribute("aria-expanded",String(!panel.hidden));

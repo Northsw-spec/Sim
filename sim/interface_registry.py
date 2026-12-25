@@ -10,6 +10,7 @@ PHYSICAL_PORTS: tuple[PhysicalPortContract, ...] = (
     PhysicalPortContract(
         id="inet-4.7.0-ethernet-ethg-v1", inet_version=INET_VERSION,
         module_types=frozenset({
+            "sim.observers.SimControlPort",
             "inet.node.inet.StandardHost",
             "inet.node.inet.Router",
             "inet.node.ospfv2.OspfRouter",

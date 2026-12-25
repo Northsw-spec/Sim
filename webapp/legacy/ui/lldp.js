@@ -1,3 +1,4 @@
+import {nativeControl, portLab} from "./native-control.js";
 // Isolated LLDP teaching model. No writes to NetworkDocument or engine evidence.
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", {fatal:true});
@@ -72,7 +73,7 @@ export function connections(view) {
   return pairs;
 }
 
-export function attachLldp(state, anchor) {
+export function attachLldp(state, anchor, api) {
   const open = document.createElement("button");
   open.type = "button";
   open.className = "btn btn-small btn-outline";
@@ -96,7 +97,7 @@ export function attachLldp(state, anchor) {
     }
     action("Stäng", () => dialog.close());
     add("h2", "LLDP · Direktanslutna grannar");
-    add("p", "Lokal övning på aktuell topologi. Aktiva kablar med okänt medium antas vara Ethernet. Ingen INET-körning.");
+    add("p", "Lokal övning på aktuell topologi. Aktiva kablar med okänt medium antas vara Ethernet. Den lokala klockan är separat från INET.");
     add("p", "01:80:C2:00:00:0E · EtherType 0x88CC · Intervall 30 s · TTL 120 s");
     const pairs = connections(state.view);
     dialog.showModal();
@@ -169,6 +170,9 @@ export function attachLldp(state, anchor) {
       action("+" + seconds + " s", () => tick(seconds), controls);
     action("Börja om", open.onclick, controls);
     add("p", "Pausa för att se posten åldras. Stoppa skickar TTL 0 direkt. Klicka på grannen för att läsa paketet.");
+    nativeControl(dialog,api,1,() => portLab(pairs
+      .filter((_,index) => index%2===0)
+      .map(pair => pair.map(endpoint => ({endpoint,params:{}})))));
     try { tick(0); }
     catch (error) { controls.replaceChildren(); add("p", error.message); }
   };

@@ -1,3 +1,4 @@
+import {nativeControl, routerLab} from "./native-control.js";
 import {connections} from "./lldp.js";
 
 // IPv4 VRRPv3, one virtual router, non-owner participants.
@@ -89,7 +90,7 @@ function election(members, log) {
     setPreempt(value){preempt=value;}};
 }
 
-export function attachVrrp(state, anchor) {
+export function attachVrrp(state, anchor, api) {
   function add(parent,tag,text="") {
     const el = document.createElement(tag);
     el.textContent = text;
@@ -108,7 +109,7 @@ export function attachVrrp(state, anchor) {
     dialog.replaceChildren();
     button(dialog,"Stäng",() => dialog.close());
     add(dialog,"h2","VRRPv3 · Redundant IPv4-gateway");
-    add(dialog,"p","Lokal övning utan INET eller ändrad routning. Direktkabel eller gemensam switch antas ge ett LAN utan VLAN-filter.");
+    add(dialog,"p","Lokal förhandsvisning utan ändrad routning. Direktkabel eller gemensam switch antas ge ett LAN utan VLAN-filter.");
     const choices = groups(state.view);
     choices.push({network:numeric("192.0.2.0"),prefix:24,example:true,
       members:[{name:"R1",ip:"192.0.2.2"},{name:"R2",ip:"192.0.2.3"}]});
@@ -183,6 +184,7 @@ export function attachVrrp(state, anchor) {
       for (const step of [0.25,1,4,10])
         button(tools,"+" + step + " s",() => {sim.advance(step);render();});
       button(tools,"Återställ",start);
+      nativeControl(panel,api,3,() => routerLab(sim.routers,vip,preempt.checked,numeric));
       render();
     }
     select.onchange = start;

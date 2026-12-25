@@ -1,3 +1,4 @@
+import {nativeControl, portLab} from "./native-control.js";
 import {connections} from "./lldp.js";
 
 // One system per node. Equal-speed, full-duplex links and short timeout only.
@@ -52,7 +53,7 @@ function status(link) {
   return "Förhandlar";
 }
 
-export function attachLacp(state, anchor) {
+export function attachLacp(state, anchor, api) {
   function add(parent, tag, text = "") {
     const item = document.createElement(tag);
     item.textContent = text;
@@ -75,7 +76,7 @@ export function attachLacp(state, anchor) {
     if (!dialog.open) dialog.showModal();
     button(dialog, "Stäng", () => dialog.close());
     add(dialog, "h2", "LACP · Länkaggregering");
-    add(dialog, "p", "Lokal modell utan INET. Aktiva kablar antas vara Ethernet med samma hastighet och full duplex.");
+    add(dialog, "p", "Lokal förhandsvisning. Aktiva kablar antas vara Ethernet med samma hastighet och full duplex.");
     add(dialog, "p", "Snabbläge · 1 s mellan meddelanden · 3 s timeout. Ändringar gäller bara här.");
     const links = [];
     // connections emits both directions. Keep a consistent system order
@@ -170,6 +171,10 @@ export function attachLacp(state, anchor) {
       }
       summary.textContent = labels.join(" | ") || "Inga synkroniserade länkar";
     }
+    nativeControl(dialog,api,2,() => portLab(links.map(link =>
+      link.sides.map(side => ({endpoint:side.endpoint,params:{
+        activeMode:side.active,actorKey:side.key,failure:!link.up ? 3 : link.loss ? 1 : 0
+      }})))));
     render();
   }
 }

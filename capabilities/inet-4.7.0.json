@@ -11514,6 +11514,18 @@
   ],
   "productModules": [
     {
+      "cppSource": "sim/observers/cpp/SimControlPort.cc",
+      "cppSourceSha256": "5b4834d4df2b98fca4b7ba42b02caa691b6649af7d8faa936d088224cb27a99e",
+      "extension": "SimControlPort",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimControlPort.ned",
+      "nedSourceSha256": "4f16bebba7f53ca3bf7f2e53541cb74c36d5566d04ba33643a402df54766fa78",
+      "scope": "Isolated LLDP, fast LACP and IPv4 VRRPv3 control packets over Eth100M. No bridge forwarding, IP data plane or traffic distribution.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimControlPort",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimDhcpv6Information.cc",
       "cppSourceSha256": "b06f648bdc02df2eeae22f608fb284a20f94643bafe9d4e5332071754d51314b",
       "extension": "SimDhcpv6",

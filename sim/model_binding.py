@@ -13,6 +13,7 @@ from .domain import DocumentError
 
 # Explicit source code sets. No user-defined build files or paths.
 PRODUCT_EXTENSION_SOURCES = {
+    "SimControlPort": ("SimControlPort",),
     "SimLiveScheduler": ("SimLiveScheduler",),
     "SimStpObserver": ("StpResultRecorder",),
     "SimCheckedDhcp": ("CheckedDhcpServer", "Rfc2131DhcpClient"),
