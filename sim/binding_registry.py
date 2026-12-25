@@ -96,6 +96,10 @@ from .inet_ipfix_binding import (
     BINDING_ID as IPFIX_BINDING_ID, KINDS as IPFIX_KINDS, PRODUCT_TYPES as IPFIX_PRODUCT_TYPES,
     project_v3_ipfix_to_ir, source_ipfix_apps, source_ipfix_settings,
 )
+from .inet_vxlan_binding import (
+    BINDING_ID as VXLAN_BINDING_ID, KINDS as VXLAN_KINDS, PRODUCT_TYPES as VXLAN_PRODUCT_TYPES,
+    project_v3_vxlan_to_ir, source_vxlan_apps, source_vxlan_settings,
+)
 from .inet_ntp_binding import (
     BINDING_ID as NTP_BINDING_ID, KINDS as NTP_KINDS, PRODUCT_TYPES as NTP_PRODUCT_TYPES,
     project_v3_ntp_to_ir, source_ntp_apps, source_ntp_settings,
@@ -280,6 +284,15 @@ GRAPH_BINDINGS = (
         setting_source_contract=source_ipfix_settings,
         allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
         product_types=IPFIX_PRODUCT_TYPES,
+    ),
+    GraphBindingContract(
+        id=VXLAN_BINDING_ID, inet_version=INET_VERSION, kinds=VXLAN_KINDS,
+        renderer=project_v3_vxlan_to_ir, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True, app_source_contract=source_vxlan_apps,
+        setting_source_contract=source_vxlan_settings,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+        product_types=VXLAN_PRODUCT_TYPES,
     ),
     GraphBindingContract(
         id=NTP_BINDING_ID, inet_version=INET_VERSION, kinds=NTP_KINDS,

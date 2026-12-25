@@ -22,6 +22,18 @@ YadiLab graphical topology design is the **sole public workbench** at
   OMNeT++/INET runs with independently replayable original evidence can
   support a simulation behavior claim.
 
+## VXLAN lab
+
+Configure two directly connected StandardHosts with IPv4 addresses and the
+IPv4 configurator. In each host inspector, select the other VTEP, set a VNI
+and assign distinct tenant IPv4 addresses on a separate /24. Enable ARP
+initiation on one endpoint and run for at least four seconds.
+
+SimVxlan sends Ethernet ARP frames inside VXLAN over INET UDP port 4789.
+The receiver filters by peer and VNI before answering for its simulated tenant.
+The model covers static unicast peers and ARP retries. EVPN, dynamic flooding
+and general bridging of transit traffic are outside this profile.
+
 ## Run locally
 
 ```bash
@@ -37,11 +49,11 @@ inspection use `./Sim --editor-only`.
 ## Training scope
 
 The scenario catalogue includes a versioned learning path through its current
-fifty-five scenarios, with objectives and recommended prerequisites. The exercises
+fifty-six scenarios, with objectives and recommended prerequisites. The exercises
 cover local IPv4, cables, Wi-Fi, DHCP, routing in both directions, DNS errors
 including misspelled queries, VLAN tags and trunk allowlists, ACLs, NAT, RSTP,
 and OSPF neighbor configuration. Each scenario includes three optional hints in
-a collapsed panel so students can choose how much guidance to use. Fifty
+a collapsed panel so students can choose how much guidance to use. Fifty-one
 scenarios include an explicitly constrained repair task. The routing exercises
 cover router-interface addressing, route prefixes, next-hops, egress interfaces,
 and longest-prefix route selection. Additional exercises isolate client-port ingress,

@@ -59,6 +59,7 @@ def main() -> int:
     catalogue = json.loads((ROOT / "capabilities/scenarios.json").read_text(encoding="utf-8"))
     for product, incident, repaired in (
         ("SimBfd", "bfd-peer-silent", "bfd-session-up"),
+        ("SimVxlan", "vxlan-vni-mismatch", "vxlan-arp-resolved"),
         ("SimIpfix", "ipfix-missing-template", "ipfix-decoded"),
     ):
         built = subprocess.run([
@@ -91,7 +92,7 @@ def main() -> int:
     result = {
         "schemaVersion": 1, "suite": "v3-native-inet-udp-ospf",
         "status": "PASS", "cases": len(reports), "commitSha": reports[0]["commitSha"],
-        "scope": "Explicit UDP source+echo listener and OSPFv2, area-mismatch loss, single-hop BFD establishment and detection, IPFIX templates and flow counters",
+        "scope": "Explicit UDP source+echo listener and OSPFv2, area-mismatch loss, single-hop BFD establishment and detection, IPFIX templates and flow counters, VXLAN VNI filtering and ARP",
         "results": reports,
     }
     (output / "suite-report.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n",

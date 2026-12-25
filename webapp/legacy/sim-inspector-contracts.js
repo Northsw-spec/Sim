@@ -62,6 +62,7 @@ export const PROTOCOL_EDITOR_FACTS=Object.freeze({
   timingTreeEditor:["network.layer2.gptp@1"],
   sctpEditor:["network.service.sctp-echo@1","network.traffic.sctp-association@1"],
   bfdSessionEditor:["network.routing.bfd.session@1"],
+  vxlanEditor:["network.overlay.vxlan.vtep@1"],
   ipfixEditor:["network.traffic.ipfix-export@1","network.service.ipfix-collector@1"],
   ntpEditor:["network.service.ntp-server@2","network.traffic.ntp-query@1"],
   snmpEditor:["network.service.snmp-agent@1","network.traffic.snmp-get@1"],

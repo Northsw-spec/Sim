@@ -364,6 +364,12 @@ PRODUCT_NED_CONTRACTS: tuple[NedTypeContract, ...] = (
         complete_parameter_inheritance=False,
     ),
     NedTypeContract(
+        "sim.observers.SimVxlan",
+        "c82556046ee3093d59e1cc9f5302d9961e2e8c06d5f56cb8c4fbda2aaade0cb2",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
         "sim.observers.SimIpfix",
         "54b86d780822d1b29612544285e05f202d9384046f4d6c1516b076d4fe2c9bbf",
         implements=frozenset({"inet.applications.contract.IApp"}),

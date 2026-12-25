@@ -11514,6 +11514,18 @@
   ],
   "productModules": [
     {
+      "cppSource": "sim/observers/cpp/SimVxlan.cc",
+      "cppSourceSha256": "4066bfa6725c4f5874d8d80cb4ce1b3266a33070fc8b303601c73eb42c95eac0",
+      "extension": "SimVxlan",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimVxlan.ned",
+      "nedSourceSha256": "c82556046ee3093d59e1cc9f5302d9961e2e8c06d5f56cb8c4fbda2aaade0cb2",
+      "scope": "Static unicast VXLAN pair over INET UDP/IPv4, one synthetic ARP endpoint per VTEP and VNI filtering. No EVPN or arbitrary Ethernet transit.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimVxlan",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimIpfix.cc",
       "cppSourceSha256": "a0a1ccebb57b802342bdfa6b6aa0efc77fea222c08fce53704ae7965f7101689",
       "extension": "SimIpfix",

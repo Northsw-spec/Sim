@@ -15,6 +15,7 @@
     "network.layer2.stp.instance@1",
     "network.layer2.vlan.policy@1",
     "network.nat.ipv4.static-map@1",
+    "network.overlay.vxlan.vtep@1",
     "network.routing.bfd.session@1",
     "network.routing.bgpv4.instance@1",
     "network.routing.ospfv2.area@1",
@@ -1192,20 +1193,23 @@
       "id": "v3-udp-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 6,
-      "requiredCaseIds": ["udp-ospf-positive", "bfd-session-up", "ipfix-decoded"],
+      "expectedCases": 8,
+      "requiredCaseIds": ["udp-ospf-positive", "bfd-session-up", "ipfix-decoded", "vxlan-arp-resolved"],
       "requiredNegativeIds": [
         "udp-ospf-area-mismatch",
         "bfd-peer-silent",
-        "ipfix-missing-template"
+        "ipfix-missing-template",
+        "vxlan-vni-mismatch"
       ],
       "allCaseIds": [
         "udp-ospf-positive",
         "udp-ospf-area-mismatch",
         "bfd-session-up",
         "ipfix-decoded",
+        "vxlan-arp-resolved",
         "bfd-peer-silent",
-        "ipfix-missing-template"
+        "ipfix-missing-template",
+        "vxlan-vni-mismatch"
       ]
     },
     {

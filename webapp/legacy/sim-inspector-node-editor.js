@@ -9,7 +9,7 @@ export function createInspectorNodeEditor({
     inspectorBoundVlanPolicy,ripngPort,pimPort,igmpGroups,eigrpEditor,
     igmpQuerier,arpEditor,mrpEditor,timingTreeEditor,spanningTreeEditor,
     bfdEditor,ssdpEditor,llmnrEditor,mdnsEditor,stunEditor,tftpEditor,
-    syslogEditor,snmpEditor,bfdSessionEditor,ipfixEditor,ntpEditor,sctpEditor,rtpEditor,sipEditor,
+    syslogEditor,snmpEditor,bfdSessionEditor,vxlanEditor,ipfixEditor,ntpEditor,sctpEditor,rtpEditor,sipEditor,
     smtpEditor,mqttEditor,modbusEditor,coapEditor,ftpEditor,ldapEditor,
     telnetEditor,httpEditor,dsdvEditor,gpsrEditor,aodvEditor,
   }=editors;
@@ -40,6 +40,7 @@ export function createInspectorNodeEditor({
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.inet.StandardHost")
       {runBoundEditor("sctpEditor",()=>sctpEditor(box,source));
        runBoundEditor("bfdSessionEditor",()=>bfdSessionEditor(box,source));
+       runBoundEditor("vxlanEditor",()=>vxlanEditor(box,source));
        runBoundEditor("ipfixEditor",()=>ipfixEditor(box,source));
        runBoundEditor("ntpEditor",()=>ntpEditor(box,source));
        runBoundEditor("snmpEditor",()=>snmpEditor(box,source));
