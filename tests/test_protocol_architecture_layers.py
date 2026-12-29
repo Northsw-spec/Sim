@@ -156,7 +156,9 @@ class ProductionProtocolArchitectureTests(unittest.TestCase):
             kind for item in forward for kind in item["factKinds"]
         }
         self.assertEqual(len(owned), sum(len(x.kinds) for x in GRAPH_BINDINGS))
-        self.assertEqual(len(owned), 47)
+        proof = json.loads((ROOT / "capabilities/engine-proof-coverage-v1.json").read_text())
+        self.assertEqual(owned, set(proof["requiredBoundFactKinds"]))
+        self.assertIn("network.discovery.lldp@1", owned)
         self.assertIn("network.nat.ipv4.static-map@1", owned)
         self.assertTrue(all(
             row["status"] == "REGISTERED_SOURCE_ADAPTER_NATIVE_PROOF_REQUIRED"

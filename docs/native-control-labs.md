@@ -27,3 +27,35 @@ LACP and VRRP runs last 12 s. Selected faults start at 6 s. Counters are
 read from the exact digest-bound scalar file via GET /api/runs/{id}/control-ports.
 TX for VRRP counts per-recipient copies. The native run status verifies
 the archived execution, not protocol conformance or a successful repair.
+
+## Source and engine integration
+
+The browser builds versioned `network.discovery.lldp@1`,
+`network.aggregation.lacp@1` or `network.redundancy.vrrp@1` facts. It supplies
+explicit device, interface and physical-link bindings. It cannot supply native
+control-port parameters directly.
+
+`sim/inet_control_binding.py` owns the bounded source profile and translates
+those facts into `SimControlPort` settings. The registry activates the adapter
+for explicitly bound control ports, including documents with missing facts.
+The adapter checks ownership, connected gates, identities, fault timing and
+the single-protocol topology before emitting settings. NED declarations and
+gate shapes are pinned to the product source. The standard extension builder
+and runner load the matching C++ module and archive the native evidence.
+
+LLDP and LACP accept independent pairs of ports. VRRP accepts a full mesh of
+2–16 participants representing one multicast segment. These profiles do not
+implement switching, routed forwarding or simultaneous protocol stacks.
+
+With the pinned engine installed, run the focused native checks from a clean
+Git worktree using
+
+```sh
+python3 tools/run_v3_control_integration.py --engine-root /path/to/sim-engine \
+  --output /path/to/new-control-evidence --timeout 30 --faults
+```
+
+The command builds the extension once, checks normal and fault cases, and
+independently replays each native result. Omit `--faults` for the three normal
+cases only. The pinned-engine workflow includes all six cases in its proof
+coverage audit.

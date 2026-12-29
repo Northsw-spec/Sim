@@ -3,6 +3,8 @@
   "engine": "OMNeT++ 6.4.0 / INET 4.7.0 (SHA256-verified pinned binaries)",
   "description": "Release-blocking evidence coverage. Registering a fact adapter is not proof; a matching same-commit, replay-verified positive engine case with source document must exercise every executable fact kind. A green report does not imply Cisco/Fortinet or all Packet Tracer behaviors.",
   "requiredBoundFactKinds": [
+    "network.aggregation.lacp@1",
+    "network.discovery.lldp@1",
     "network.fault.link-down@2",
     "network.fault.link-up@1",
     "network.ipv4.address@1",
@@ -16,6 +18,7 @@
     "network.layer2.vlan.policy@1",
     "network.nat.ipv4.static-map@1",
     "network.overlay.vxlan.vtep@1",
+    "network.redundancy.vrrp@1",
     "network.routing.bfd.session@1",
     "network.routing.bgpv4.instance@1",
     "network.routing.ospfv2.area@1",
@@ -59,6 +62,7 @@
     "v3-acl-evidence",
     "v3-bgp-evidence",
     "v3-compound-evidence",
+    "v3-control-evidence",
     "v3-dhcp-product-evidence",
     "v3-dhcpv6-evidence",
     "v3-dns-evidence",
@@ -79,6 +83,15 @@
     "v3-wlan-infrastructure-evidence"
   ],
   "suites": [
+    {
+      "id": "v3-control-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 6,
+      "requiredCaseIds": ["lldp-normal", "lacp-normal", "vrrp-normal"],
+      "requiredNegativeIds": ["lldp-fault", "lacp-fault", "vrrp-fault"],
+      "allCaseIds": ["lldp-normal", "lldp-fault", "lacp-normal", "lacp-fault", "vrrp-normal", "vrrp-fault"]
+    },
     {
       "id": "v3-acl-evidence",
       "report": "suite-report.json",

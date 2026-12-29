@@ -741,6 +741,15 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 case["id"] = identity
             _check_case(case, commit, observation_only=identity in observation_only)
             _check_original_raw(case, commit, original_manifests)
+            if name == "v3-control-evidence":
+                from tools.run_v3_control_integration import cases as control_cases
+                reviewed = {label: (doc, expected) for label, doc, expected in control_cases(True)}
+                if identity not in reviewed:
+                    _fail("unknown native control-plane proof case: " + identity)
+                expected_doc, expected_assertions = reviewed[identity]
+                if (_json(folder / identity / "document.json") != expected_doc
+                        or _json(folder / identity / "expectations.json") != expected_assertions):
+                    _fail("control-plane source or assertions differ from the reviewed fixture: " + identity)
             # Replay the native IPv6 packet proof from the original, SHA-checked
             # capture rather than trusting a summary written by the suite.
             if name == "v3-ipv6-evidence":

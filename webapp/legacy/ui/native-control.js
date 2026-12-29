@@ -1,17 +1,24 @@
 /* Run a separate, explicit NetworkDocument v3 through the normal native worker.
  * Only configuration crosses this boundary. JS lab outcomes are never evidence.
  */
-function controlDocument(protocol, endpoints, cables) {
-  const elements = [], relations = [], systems = new Map();
+export function controlDocument(protocol, endpoints, cables) {
+  const elements = [], relations = [], facts = [], systems = new Map();
+  const kind = {1:"network.discovery.lldp",2:"network.aggregation.lacp",
+    3:"network.redundancy.vrrp"}[protocol];
+  if (!kind) throw Error("Okänt kontrollprotokoll.");
   const bindings = endpoints.map(({system,port,params}, i) => {
     if (!systems.has(system)) systems.set(system,systems.size+1);
     const binding = {
       engine:"inet", nedType:"sim.observers.SimControlPort", nedName:"control"+i,
-      gateSizes:{ethg:0},
-      parameters:{protocol,systemId:systems.get(system),portId:i+1,
-        chassisId:system,portName:port,...params}
+      gateSizes:{ethg:0}
     };
+    const data = {systemId:systems.get(system),portId:i+1,failure:params.failure??0};
+    if (protocol===1) Object.assign(data,{chassisId:system,portName:port});
+    if (protocol===2) Object.assign(data,{activeMode:params.activeMode,actorKey:params.actorKey});
+    if (protocol===3) Object.assign(data,{routerAddress:params.routerAddress,
+      virtualAddress:params.virtualAddress,priority:params.priority,preempt:params.preempt});
     elements.push({id:binding.nedName,kind:"network.device",properties:{binding}});
+    facts.push({id:"controlFact"+i,kind,kindVersion:1,ownerId:binding.nedName,data,references:[]});
     return binding;
   });
   function gate(index) {
@@ -26,7 +33,7 @@ function controlDocument(protocol, endpoints, cables) {
     id:"wire"+relations.length,kind:"network.physical-link",
     sourceId:gate(a),targetId:gate(b),properties:{channelType:"inet.node.ethernet.Eth100M"}
   });
-  return {schemaVersion:3,id:"nativeControl"+protocol,revision:0,elements,relations,facts:[],
+  return {schemaVersion:3,id:"nativeControl"+protocol,revision:0,elements,relations,facts,
     simulation:{simTimeLimit:protocol===1 ? "125s" : "12s",seed:1},
     inetOverrides:{settings:[],status:"NO_OVERRIDES"}};
 }
@@ -45,7 +52,8 @@ export function routerLab(routers, vip, preempt, numeric) {
   if (routers.length>16) throw Error("Högst 16 routrar per nativt segment.");
   const endpoints = routers.map((r,i) => ({
     system:r.id || "example"+i,port:r.ip,label:r.name+" / "+r.ip,
-    params:{routerIp:numeric(r.ip),virtualIp:vip,routerPriority:r.priority,preempt}
+    params:{routerAddress:r.ip,virtualAddress:[24,16,8,0].map(bits => (vip >>> bits) & 255).join("."),
+      priority:r.priority,preempt}
   }));
   const cables = [];
   // A separate copy of each multicast advertisement goes to each peer.

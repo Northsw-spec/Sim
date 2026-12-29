@@ -317,6 +317,16 @@ NED_CONTRACTS: tuple[NedTypeContract, ...] = (
 # NED/CPP hashes by the product loader and the native runtime replay.
 PRODUCT_NED_CONTRACTS: tuple[NedTypeContract, ...] = (
     NedTypeContract(
+        "sim.observers.SimControlPort",
+        "4f16bebba7f53ca3bf7f2e53541cb74c36d5566d04ba33643a402df54766fa78",
+        own_parameters={
+            "protocol": "int", "systemId": "int", "portId": "int",
+            "chassisId": "string", "portName": "string", "activeMode": "bool",
+            "actorKey": "int", "routerIp": "int", "virtualIp": "int",
+            "routerPriority": "int", "preempt": "bool", "failure": "int",
+        },
+    ),
+    NedTypeContract(
         "sim.observers.SimDhcpv6IaNa",
         "abf1ccaac77a3ab26159315ffec446f44d5ff0f154dd0a137832a28a62cd59b5",
         implements=frozenset({"inet.applications.contract.IApp"}),

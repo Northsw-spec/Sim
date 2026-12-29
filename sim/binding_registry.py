@@ -88,6 +88,12 @@ from .inet_syslog_binding import (
     BINDING_ID as SYSLOG_BINDING_ID, KINDS as SYSLOG_KINDS, PRODUCT_TYPES as SYSLOG_PRODUCT_TYPES,
     project_v3_syslog_to_ir, source_syslog_apps, source_syslog_settings,
 )
+from .inet_control_binding import (
+    BINDING_ID as CONTROL_BINDING_ID, KINDS as CONTROL_KINDS,
+    MODULE as CONTROL_MODULE, PARAMETERS as CONTROL_PARAMETERS,
+    PRODUCT_TYPES as CONTROL_PRODUCT_TYPES,
+    project_v3_control_to_ir, source_control_settings,
+)
 from .inet_bfd_binding import (
     BINDING_ID as BFD_BINDING_ID, KINDS as BFD_KINDS, PRODUCT_TYPES as BFD_PRODUCT_TYPES,
     project_v3_bfd_to_ir, source_bfd_apps, source_bfd_settings,
@@ -266,6 +272,13 @@ GRAPH_BINDINGS = (
         setting_source_contract=source_syslog_settings,
         allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
         product_types=SYSLOG_PRODUCT_TYPES,
+    ),
+    GraphBindingContract(
+        id=CONTROL_BINDING_ID, inet_version=INET_VERSION, kinds=CONTROL_KINDS,
+        renderer=project_v3_control_to_ir,
+        setting_claims=CONTROL_PARAMETERS, setting_source_contract=source_control_settings,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+        activation_node_types=frozenset({CONTROL_MODULE}), product_types=CONTROL_PRODUCT_TYPES,
     ),
     GraphBindingContract(
         id=BFD_BINDING_ID, inet_version=INET_VERSION, kinds=BFD_KINDS,

@@ -482,10 +482,11 @@ class HttpApiTests(unittest.TestCase):
         self.assertEqual(response["discoveredDeclarationCount"], 1274)
         self.assertEqual(response["productModules"][0]["status"], "BINDING_IMPLEMENTED")
         declared = response["graphBindingContracts"]
-        self.assertEqual(len(declared), 24)
-        self.assertEqual(
-            len({kind for contract in declared for kind in contract["factKinds"]}), 47
-        )
+        from sim.binding_registry import GRAPH_BINDINGS
+        self.assertEqual(len(declared), len(GRAPH_BINDINGS))
+        registered_kinds = {kind for binding in GRAPH_BINDINGS for kind in binding.kinds}
+        self.assertEqual({kind for contract in declared for kind in contract["factKinds"]},
+                         registered_kinds)
         self.assertEqual(
             declared, sorted(declared, key=lambda contract: contract["id"])
         )
@@ -497,7 +498,7 @@ class HttpApiTests(unittest.TestCase):
             "network.service.dhcp-client@3", "network.wlan.infrastructure@1",
             "network.routing.ospfv3.instance@1", "network.routing.ospfv3.interface@1", "network.nat.ipv4.static-map@1",
         } <= {kind for contract in declared for kind in contract["factKinds"]})
-        self.assertEqual(len(response["graphFactSchemas"]), 47)
+        self.assertEqual(len(response["graphFactSchemas"]), len(registered_kinds))
         self.assertEqual(set(response["graphFactSchemas"]),
                          {kind for contract in declared for kind in contract["factKinds"]})
         self.assertIn("network.routing.ospfv3.instance@1", response["graphFactSchemas"])
