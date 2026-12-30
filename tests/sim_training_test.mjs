@@ -44,6 +44,7 @@ assert.equal(hasValidLearningPath(forwardPrerequisite, catalogue.scenarios), fal
 const repairable = catalogue.scenarios.filter(item => item.repairPolicy);
 const expected = new Set([
   "missing-route",
+  "bfd-peer-silent",
   "vlan-two-switch-bad-tag",
   "ospfv2-area-mismatch",
   "rstp-disabled-loop-control",
@@ -91,6 +92,8 @@ const expected = new Set([
   "dhcpv6-lease-renewal-fails",
   "dhcpv6-dns-information-not-requested",
   "ntp-server-silent",
+  "ipfix-missing-template",
+  "vxlan-vni-mismatch",
 ]);
 
 assert.deepEqual(new Set(repairable.map(item => item.id)), expected);
@@ -109,4 +112,4 @@ assert.equal(canAssessRepair(unsupported, {id: unsupported.id}, true, false), fa
 const missingOracle = {...repairable[0], repairExpectations: null};
 assert.equal(hasV3RepairPolicy(missingOracle), false);
 assert.equal(canAssessRepair(missingOracle, {id: missingOracle.id}, true, false), false);
-console.log("PASS 56-step training path and 48 catalogue v3 repair gates");
+console.log("PASS 56-step training path and 51 catalogue v3 repair gates");
