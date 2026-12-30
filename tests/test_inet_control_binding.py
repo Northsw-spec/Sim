@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+from dataclasses import replace
 import hashlib
 import json
 from pathlib import Path
@@ -84,6 +85,20 @@ class ControlBindingTests(unittest.TestCase):
         for path, digest in (("cppSource", "cppSourceSha256"), ("nedSource", "nedSourceSha256")):
             self.assertEqual(hashlib.sha256((ROOT / product[path]).read_bytes()).hexdigest(),
                              product[digest])
+
+    def test_product_gate_audit_checks_source_and_signature(self):
+        from sim.ned_gate_contracts import PRODUCT_NED_GATE_CONTRACTS, NedGateShape
+        from tools.audit_ned_gates import audit_product_direct_gate_contracts
+
+        contract, = PRODUCT_NED_GATE_CONTRACTS
+        result = audit_product_direct_gate_contracts(INVENTORY, ROOT)
+        self.assertEqual(result["findings"], [])
+        self.assertEqual(len(result["verifiedProductDirectGates"]), 1)
+        for invalid in (replace(contract, source_sha256="0" * 64),
+                        replace(contract, direct_gates=(NedGateShape("ethg", "input"),))):
+            with self.subTest(contract=invalid):
+                result = audit_product_direct_gate_contracts(INVENTORY, ROOT, (invalid,))
+                self.assertTrue(result["findings"])
 
 
 if __name__ == "__main__":

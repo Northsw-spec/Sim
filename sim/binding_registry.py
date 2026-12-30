@@ -25,6 +25,11 @@ from .inet_ipv4_binding import (
 # Protocol-neutral v3: adapters own fact families and emit engine configuration.
 # The central graph validator does not branch on protocol types.
 from .inet_ipv4_binding import project_v3_ipv4_to_ir, source_ipv4_ini_contract
+from .inet_arp_binding import (
+    BINDING_ID as ARP_BINDING_ID, KINDS as ARP_KINDS, PATHS as ARP_PATHS,
+    HOST as ARP_HOST, ROUTER as ARP_ROUTER,
+    project_v3_arp_to_ir, source_arp_settings,
+)
 from .inet_ipv4_nat_binding import (
     BINDING_ID as IPV4_NAT_BINDING_ID, KIND as IPV4_NAT_KIND,
     ROUTER as IPV4_NAT_ROUTER, SETTING_PATH as IPV4_NAT_SETTING_PATH,
@@ -179,6 +184,14 @@ GRAPH_BINDINGS = (
         setting_source_contract=source_ipv4_ini_contract,
         activation_node_types=frozenset({CONFIGURATOR}),
         allowed_setting_scopes=frozenset({"module", "global"}),
+    ),
+    GraphBindingContract(
+        id=ARP_BINDING_ID, inet_version=INET_VERSION, kinds=ARP_KINDS,
+        renderer=project_v3_arp_to_ir, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=ARP_PATHS, setting_source_contract=source_arp_settings,
+        allowed_setting_scopes=frozenset({"module"}),
+        allowed_setting_node_types=frozenset({ARP_HOST, ARP_ROUTER}),
+        module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
         id=IPV4_ACL_ID, inet_version=INET_VERSION,

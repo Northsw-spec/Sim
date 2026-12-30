@@ -98,14 +98,14 @@ def dispatch_get(
     )
     if observation:
         observation_methods = {
-            "icmp-replies": state.observed_icmp_replies,
-            "arp-counters": state.observed_arp_counters,
-            "ethernet-pcap": state.observed_ethernet_pcap,
-            "cable-hops": state.observed_run_cable_hops,
-            "control-ports": state.observed_control_ports,
-            "observations": state.observed_run_timeline,
+            "icmp-replies": "observed_icmp_replies",
+            "arp-counters": "observed_arp_counters",
+            "ethernet-pcap": "observed_ethernet_pcap",
+            "cable-hops": "observed_run_cable_hops",
+            "control-ports": "observed_control_ports",
+            "observations": "observed_run_timeline",
         }
-        return observation_methods[observation.group(2)](observation.group(1))
+        return getattr(state, observation_methods[observation.group(2)])(observation.group(1))
     live = re.fullmatch(r"/api/runs/([^/]+)/live", path)
     if live:
         return state.live_snapshot(live.group(1))

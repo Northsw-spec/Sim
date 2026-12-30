@@ -8,6 +8,7 @@
     "network.fault.link-down@2",
     "network.fault.link-up@1",
     "network.ipv4.address@1",
+    "network.ipv4.arp@1",
     "network.ipv4.static-route@1",
     "network.ipv6.address@1",
     "network.ipv6.link-local@1",
@@ -60,6 +61,7 @@
   ],
   "proofSourceSuiteIds": [
     "v3-acl-evidence",
+    "v3-arp-evidence",
     "v3-bgp-evidence",
     "v3-compound-evidence",
     "v3-control-evidence",
@@ -83,6 +85,15 @@
     "v3-wlan-infrastructure-evidence"
   ],
   "suites": [
+    {
+      "id": "v3-arp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": ["arp-proxy-enabled"],
+      "requiredNegativeIds": ["arp-proxy-disabled"],
+      "allCaseIds": ["arp-proxy-enabled", "arp-proxy-disabled"]
+    },
     {
       "id": "v3-control-evidence",
       "report": "suite-report.json",

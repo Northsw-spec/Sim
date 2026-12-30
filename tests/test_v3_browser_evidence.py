@@ -60,21 +60,22 @@ vm.runInNewContext(moduleSource,context);
 const {{boundFactKindsFromCapabilities,boundFactSchemasFromCapabilities,
   isProtocolEditorAvailable,PROTOCOL_EDITOR_FACTS}}=context.SimInspectorGate;
 const bound=boundFactKindsFromCapabilities(capabilities);
-assert.equal(bound.size,47);
+assert.equal(bound.size,{len(bound)});
 const schemas=boundFactSchemasFromCapabilities(capabilities,bound);
-assert.equal(Object.keys(schemas).length,47);
+assert.equal(Object.keys(schemas).length,{len(bound)});
 assert.throws(()=>boundFactSchemasFromCapabilities({{...capabilities,graphFactSchemas:{{}}}},bound));
 assert.ok(schemas["network.routing.ospfv3.instance@1"]);
 assert.ok(schemas["network.nat.ipv4.static-map@1"]);
 assert.ok(schemas["network.service.dhcp-client@3"]);
-for(const name of ["spanningTreeEditor","ntpEditor","snmpEditor",
+assert.ok(schemas["network.ipv4.arp@1"]);
+for(const name of ["arpEditor","bfdSessionEditor","vxlanEditor","ipfixEditor","spanningTreeEditor","ntpEditor","snmpEditor",
   "syslogEditor","tftpEditor"])
   assert.equal(isProtocolEditorAvailable(name,bound),true,name);
 for(const name of ["aodvEditor","gpsrEditor","dsdvEditor","mrpEditor",
   "timingTreeEditor","sctpEditor","stunEditor","httpEditor","telnetEditor",
   "ldapEditor","ftpEditor","coapEditor","modbusEditor","mqttEditor",
   "smtpEditor","sipEditor","rtpEditor","mdnsEditor","llmnrEditor",
-  "ssdpEditor","bfdEditor","arpEditor","eigrpEditor","igmpQuerier",
+  "ssdpEditor","bfdEditor","eigrpEditor","igmpQuerier",
   "igmpGroups","ripngPort","pimPort","inspectorVlanMembership"])
   assert.equal(isProtocolEditorAvailable(name,bound),false,name);
 assert.equal(isProtocolEditorAvailable("missingEditor",bound),false);

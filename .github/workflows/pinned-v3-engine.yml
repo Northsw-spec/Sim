@@ -270,6 +270,12 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-control-evidence" \
             --timeout 30 --faults
+      - name: Verify native IPv4 proxy ARP with a disabled control
+        run: |
+          python3 tools/run_v3_arp_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-arp-evidence" \
+            --timeout 45
       - name: Run real typed TCP session/echo across VLAN and bad-tag control
         run: |
           python3 tools/run_v3_tcp_integration.py \

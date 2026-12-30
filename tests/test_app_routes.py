@@ -38,6 +38,7 @@ class ApiRoutingBoundaryTests(unittest.TestCase):
             observed_ethernet_pcap=Mock(return_value={"claim": "PCAP"}),
             observed_run_cable_hops=Mock(return_value={"claim": "HOPS"}),
             observed_run_timeline=Mock(return_value={"claim": "TIMELINE"}),
+            observed_control_ports=Mock(return_value={"claim": "CONTROL"}),
             cancel_run=Mock(return_value={"status": "CANCELLED"}),
             delete_completed_run=Mock(return_value={"status": "DELETED"}),
             start_run=Mock(return_value={"status": "QUEUED"}),
@@ -91,6 +92,10 @@ class ApiRoutingBoundaryTests(unittest.TestCase):
             {"claim": "TIMELINE"},
         )
         state.observed_run_timeline.assert_called_once_with("valid")
+        self.assertEqual(
+            dispatch_get(state, "/api/runs/valid/control-ports",
+                         "/api/runs/valid/control-ports", **args), {"claim": "CONTROL"})
+        state.observed_control_ports.assert_called_once_with("valid")
         self.assertEqual(
             dispatch_get(state, "/api/runs/valid", "/api/runs/valid", **args),
             {"id": "run-one"},

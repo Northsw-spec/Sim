@@ -50,6 +50,14 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
         self.assertIn("tests/test_run_service_boundaries.py", manifest["files"])
         for path in manifest["files"]:
             self.assertTrue((ROOT / path).is_file(), path)
+        catalogue = json.loads((ROOT / "capabilities/scenarios.json").read_text(encoding="utf-8"))
+        scenario_sources = {
+            entry[key] for entry in catalogue["scenarios"]
+            for key in ("document", "repairDocument", "expectations", "repairExpectations")
+            if entry.get(key)
+        }
+        self.assertFalse(scenario_sources - set(manifest["files"]),
+                         "offline packages must contain every catalogue source and rubric")
         workflow = (ROOT / ".github/workflows/pinned-v3-engine.yml").read_text(
             encoding="utf-8"
         )
@@ -58,10 +66,10 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
                 encoding="utf-8"
             )
         )
-        self.assertEqual(len(required["suites"]), 29)
+        self.assertEqual(len(required["suites"]), 31)
         wlan = next(s for s in required["suites"] if s["id"] == "v3-wlan-infrastructure-evidence")
         self.assertEqual(wlan["expectedCases"], 2)
-        self.assertEqual(sum(s["expectedCases"] for s in required["suites"] if s != wlan), 135)
+        self.assertEqual(sum(s["expectedCases"] for s in required["suites"] if s != wlan), 149)
         self.assertEqual(sum(len(s.get("observationOnlyIds", []))
                              for s in required["suites"]), 9)
         for suite in required["suites"]:
@@ -76,16 +84,13 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
         self.assertIn("python tools/audit_product_scope.py", static)
 
     def test_native_extensions_are_only_registered_product_extensions(self):
-        allowed = {
-            "SimDhcpv6Information.ned", "SimDhcpv6Information.cc",
-            "SimDns.ned", "SimDns.cc", "SimTftp.ned", "SimTftp.cc", "SimNtp.ned", "SimNtp.cc", "SimSyslog.ned", "SimSyslog.cc", "SimSnmp.ned", "SimSnmp.cc",
-            "SimDhcpv6IaNa.ned", "SimDhcpv6IaNa.cc", "SimIpv6NetworkLayer.ned",
-            "SimIpv6NeighbourDiscovery.ned",
-            "CheckedDhcpServer.ned", "Rfc2131DhcpClient.ned",
-            "StpResultRecorder.ned", "CheckedDhcpServer.cc",
-            "Rfc2131DhcpClient.cc", "StpResultRecorder.cc",
-            "ForwardingGraph.h",
-        }
+        from sim.model_binding import EXTRA_NEDS, PRODUCT_EXTENSION_SOURCES
+        allowed = {"ForwardingGraph.h"}
+        for extension, sources in PRODUCT_EXTENSION_SOURCES.items():
+            if extension == "SimLiveScheduler":
+                continue  # Its source is in sim/native.
+            allowed.update(name + ".cc" for name in sources)
+            allowed.update(name + ".ned" for name in (*sources, *EXTRA_NEDS.get(extension, ())))
         paths = {
             path.name for path in (ROOT / "sim/observers").rglob("*")
             if path.is_file()

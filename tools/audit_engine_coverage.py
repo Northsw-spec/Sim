@@ -750,6 +750,15 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 if (_json(folder / identity / "document.json") != expected_doc
                         or _json(folder / identity / "expectations.json") != expected_assertions):
                     _fail("control-plane source or assertions differ from the reviewed fixture: " + identity)
+            if name == "v3-arp-evidence":
+                from tools.run_v3_arp_integration import cases as arp_cases
+                reviewed = {label: (doc, expected) for label, doc, expected in arp_cases()}
+                if identity not in reviewed:
+                    _fail("unknown native ARP proof case: " + identity)
+                expected_doc, expected_assertions = reviewed[identity]
+                if (_json(folder / identity / "document.json") != expected_doc
+                        or _json(folder / identity / "expectations.json") != expected_assertions):
+                    _fail("ARP source or assertions differ from the reviewed fixture: " + identity)
             # Replay the native IPv6 packet proof from the original, SHA-checked
             # capture rather than trusting a summary written by the suite.
             if name == "v3-ipv6-evidence":

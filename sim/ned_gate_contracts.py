@@ -25,14 +25,18 @@ class NedGateContract:
     direct_gates: tuple[NedGateShape, ...]
 
 
-# Every tuple below was checked against the pinned native NEDXML AST.
-# Empty [] means a gate vector with late-bound size, NOT a scalar.
-NED_GATE_CONTRACTS: tuple[NedGateContract, ...] = (
+# Product NED sources are separate from the pinned upstream NEDXML index.
+PRODUCT_NED_GATE_CONTRACTS: tuple[NedGateContract, ...] = (
     NedGateContract(
         "sim.observers.SimControlPort",
         "4f16bebba7f53ca3bf7f2e53541cb74c36d5566d04ba33643a402df54766fa78",
         "simple", (NedGateShape("ethg", "inout", True),),
     ),
+)
+
+# Every tuple below was checked against the pinned native NEDXML AST.
+# Empty [] means a gate vector with late-bound size, NOT a scalar.
+NED_GATE_CONTRACTS: tuple[NedGateContract, ...] = (
     NedGateContract(
         "inet.applications.common.SinkApp",
         "6c355e7aa6cc1624dea14eba30210ec41c24309914494669f8a4002e20868073", "module",

@@ -239,6 +239,10 @@ class HttpApiTests(unittest.TestCase):
 
     def test_v3_editor_assets_are_served_with_csp_and_schema_is_authenticated(self):
         for path, snippet in (("/", b'id="topology"'),
+                              ("/legacy/ui/lldp.js", b"attachLldp"),
+                              ("/legacy/ui/lacp.js", b"attachLacp"),
+                              ("/legacy/ui/vrrp.js", b"attachVrrp"),
+                              ("/legacy/ui/native-control.js", b"controlDocument"),
                               ("/legacy/sim-ui.js", b"createWorkbenchRuntime"),
                               ("/legacy/ui/workbench-runtime.js", b"createWorkbenchRuntime"),
                               ("/legacy/ui/workbench-editor.js", b"new TopologyCanvas"),
@@ -1023,11 +1027,11 @@ class HttpApiTests(unittest.TestCase):
     def test_scenario_catalog_never_claims_unexecuted_current_commit_verification(self):
         status, catalog = self.call("GET", "/api/scenarios")
         self.assertEqual(status, 200)
-        self.assertEqual(len(catalog["items"]), 53)
+        self.assertEqual(len(catalog["items"]), 56)
         self.assertEqual({item["status"] for item in catalog["items"]}, {"REFERENCE_SCENARIO"})
         self.assertIn("historiska", catalog["statusNote"].lower())
         self.assertEqual(catalog["learningPath"]["schemaVersion"], 1)
-        self.assertEqual(len(catalog["learningPath"]["lessons"]), 53)
+        self.assertEqual(len(catalog["learningPath"]["lessons"]), 56)
         by_id = {item["id"]: item for item in catalog["items"]}
         for scenario_id in ["ipv6-routed-forward-route-missing","ipv6-routed-return-route-missing","ipv6-routed-wrong-destination-prefix","ipv6-routed-wrong-return-prefix","ipv4-host-default-gateway-missing","ipv4-router-default-next-hop-wrong","ipv4-stale-route-overrides-default"]:
             self.assertEqual(len(by_id[scenario_id]["hints"]), 3)

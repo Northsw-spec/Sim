@@ -38,8 +38,8 @@ independent replay before status is upgraded.
 ## Required CI acceptance
 
 The current source contract registers
-**47 executable fact kinds**, **29 source-owned suites** and
-**137 mandatory native cases**. All registered kinds must exist in the
+**55 executable fact kinds**, **31 source-owned suites** and
+**151 mandatory native cases**. All registered kinds must exist in the
 declarative fact catalogue and the release proof contract. Each adapter-owned
 Sim module must resolve to the product inventory, and its NED/C++ source must
 be packaged with the matching inventory SHA-256. A regression test checks
@@ -59,6 +59,21 @@ application-protocol or RFC conformance.
 The [NTPv4 specification](https://www.rfc-editor.org/rfc/rfc5905) defines the timestamp format and offset calculation. The bounded NTPv4 unicast suite requires positive and negative server clock offsets and a silent-server control. Replay checks the request, reply, origin and four timestamps on a direct IPv4 Ethernet link. Clock discipline, authentication and multicast are outside this profile.
 
 The bounded TFTP octet-read suite requires a small file, a 512-byte boundary transfer with an empty final block, and a missing-file error. It replays the original UDP datagrams and transfer identifiers. Writes, option negotiation, other transfer modes and loss recovery are outside the verified scope.
+
+### IPv4 ARP policy
+
+The bounded ARP profile configures INET 4.7.0's native Arp module on an
+addressed Ethernet StandardHost or Router. It exposes retry count, retry
+interval and cache lifetime. Proxy ARP is available on Router interfaces
+collectively. The source contract pins the IPv4 network-layer and ARP
+declarations and rejects competing raw settings.
+
+The required native cases use two Ethernet segments and a router. The source
+host considers the remote destination on-link, so successful delivery depends
+on the router answering its ARP request. The disabled control checks failed
+resolution and no ICMP replies. Both cases retain packet captures alongside
+the replayed native counters. General ARP conformance and per-interface proxy policy
+are outside this profile. Native results apply only to the tested commit.
 
 These counts define required evidence and do not certify behavior outside each
 profile. Each suite has named case identities, an original source document,

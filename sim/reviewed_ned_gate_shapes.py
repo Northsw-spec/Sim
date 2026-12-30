@@ -15,7 +15,7 @@ from .ned_effective_gate_contracts import (
     NED_EFFECTIVE_GATE_CONTRACTS, NedEffectiveGateContract,
 )
 from .ned_gate_contracts import (
-    NED_GATE_CONTRACTS, NedGateContract, NedGateShape,
+    NED_GATE_CONTRACTS, PRODUCT_NED_GATE_CONTRACTS, NedGateContract, NedGateShape,
 )
 
 REVIEWED = "REVIEWED_DECLARED_NED_GATE"
@@ -25,7 +25,7 @@ NOT_REVIEWED = "NO_COMPLETE_NED_SOURCE_GATE_CLAIM"
 def require_reviewed_ned_gate_shape(
     module_type: str, gate: str, direction: str, *, indexed: bool,
     effective: Sequence[NedEffectiveGateContract] = NED_EFFECTIVE_GATE_CONTRACTS,
-    direct: Sequence[NedGateContract] = NED_GATE_CONTRACTS,
+    direct: Sequence[NedGateContract] = NED_GATE_CONTRACTS + PRODUCT_NED_GATE_CONTRACTS,
 ) -> str:
     """Reject contradictions to reviewed gate shapes without guessing ancestry.
 
