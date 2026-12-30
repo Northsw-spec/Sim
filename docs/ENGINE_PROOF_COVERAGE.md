@@ -38,8 +38,8 @@ independent replay before status is upgraded.
 ## Required CI acceptance
 
 The current source contract registers
-**55 executable fact kinds**, **31 source-owned suites** and
-**151 mandatory native cases**. All registered kinds must exist in the
+**57 executable fact kinds**, **32 source-owned suites** and
+**153 mandatory native cases**. All registered kinds must exist in the
 declarative fact catalogue and the release proof contract. Each adapter-owned
 Sim module must resolve to the product inventory, and its NED/C++ source must
 be packaged with the matching inventory SHA-256. A regression test checks
@@ -74,6 +74,21 @@ on the router answering its ARP request. The disabled control checks failed
 resolution and no ICMP replies. Both cases retain packet captures alongside
 the replayed native counters. General ARP conformance and per-interface proxy policy
 are outside this profile. Native results apply only to the tested commit.
+
+### IGMPv2 queries and Ethernet host memberships
+
+The bounded profile configures INET 4.7.0's native Igmpv2 module on
+StandardHost and Router. A Router querier owns the query interval, response
+time and robustness. A membership owns one multicast group on an explicitly
+addressed, active StandardHost Ethernet interface. The IPv4 configurator
+applies group membership to the exact interface. Link-local multicast groups
+and competing raw IGMP settings are rejected.
+
+The two required native cases compare a host with and without membership on
+the same direct link. SHA-bound Ethernet captures are replayed for
+checksum-valid queries, the authored query interval and response time, and
+the presence or absence of the membership report. Multicast forwarding,
+IGMPv3 and general RFC conformance are outside this profile.
 
 These counts define required evidence and do not certify behavior outside each
 profile. Each suite has named case identities, an original source document,

@@ -68,15 +68,16 @@ assert.ok(schemas["network.routing.ospfv3.instance@1"]);
 assert.ok(schemas["network.nat.ipv4.static-map@1"]);
 assert.ok(schemas["network.service.dhcp-client@3"]);
 assert.ok(schemas["network.ipv4.arp@1"]);
+assert.ok(schemas["network.ipv4.igmp-querier@1"]);
+assert.ok(schemas["network.ipv4.igmp-membership@1"]);
 for(const name of ["arpEditor","bfdSessionEditor","vxlanEditor","ipfixEditor","spanningTreeEditor","ntpEditor","snmpEditor",
-  "syslogEditor","tftpEditor"])
+  "syslogEditor","tftpEditor","igmpQuerier","igmpGroups"])
   assert.equal(isProtocolEditorAvailable(name,bound),true,name);
 for(const name of ["aodvEditor","gpsrEditor","dsdvEditor","mrpEditor",
   "timingTreeEditor","sctpEditor","stunEditor","httpEditor","telnetEditor",
   "ldapEditor","ftpEditor","coapEditor","modbusEditor","mqttEditor",
   "smtpEditor","sipEditor","rtpEditor","mdnsEditor","llmnrEditor",
-  "ssdpEditor","bfdEditor","eigrpEditor","igmpQuerier",
-  "igmpGroups","ripngPort","pimPort","inspectorVlanMembership"])
+  "ssdpEditor","bfdEditor","eigrpEditor","ripngPort","pimPort","inspectorVlanMembership"])
   assert.equal(isProtocolEditorAvailable(name,bound),false,name);
 assert.equal(isProtocolEditorAvailable("missingEditor",bound),false);
 assert.throws(()=>boundFactKindsFromCapabilities({{graphBindingContracts:[]}}));

@@ -9,6 +9,8 @@
     "network.fault.link-up@1",
     "network.ipv4.address@1",
     "network.ipv4.arp@1",
+    "network.ipv4.igmp-querier@1",
+    "network.ipv4.igmp-membership@1",
     "network.ipv4.static-route@1",
     "network.ipv6.address@1",
     "network.ipv6.link-local@1",
@@ -69,6 +71,7 @@
     "v3-dhcpv6-evidence",
     "v3-dns-evidence",
     "v3-fault-evidence",
+    "v3-igmp-evidence",
     "v3-ipv6-evidence",
     "v3-mixed-evidence",
     "v3-multiapp-evidence",
@@ -85,6 +88,15 @@
     "v3-wlan-infrastructure-evidence"
   ],
   "suites": [
+    {
+      "id": "v3-igmp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": ["igmp-member"],
+      "requiredNegativeIds": ["igmp-no-member"],
+      "allCaseIds": ["igmp-member", "igmp-no-member"]
+    },
     {
       "id": "v3-arp-evidence",
       "report": "suite-report.json",

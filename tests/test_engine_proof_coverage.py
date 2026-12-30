@@ -50,7 +50,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         suites = validate_contract(MANIFEST)
         # Requiring named protocol suites is a stronger invariant than
         # freezing the count when capabilities expand.
-        self.assertEqual(len(suites), 31)
+        self.assertEqual(len(suites), 32)
         dns = next(x for x in suites if x["id"] == "v3-dns-evidence")
         self.assertEqual(dns["expectedCases"], 2)
         self.assertEqual(dns["requiredCaseIds"], ["dns-a-positive"])
@@ -826,8 +826,8 @@ class EngineProofCoverageContracts(unittest.TestCase):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 151)
-        self.assertEqual(len(MANIFEST["suites"]), 31)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 153)
+        self.assertEqual(len(MANIFEST["suites"]), 32)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):
                 expected = suite["allCaseIds"]
@@ -1076,6 +1076,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         from tools.typed_v3_ripv2_fixture import ripv2_direct_pair_document
         from tools.run_v3_control_integration import cases as control_cases
         from tools.typed_v3_arp_fixture import arp_document
+        from tools.typed_v3_igmp_fixture import igmp_document
 
         catalogue = json.loads((ROOT / "capabilities/scenarios.json").read_text())["scenarios"]
         product_cases = [
@@ -1113,6 +1114,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
             ipv4_nat_document(),
             ipv4_acl_document("permit"),
             arp_document(True),
+            igmp_document(member=True),
             *product_cases,
             *control_documents,
         )

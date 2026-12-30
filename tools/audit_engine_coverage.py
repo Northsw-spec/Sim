@@ -741,6 +741,21 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 case["id"] = identity
             _check_case(case, commit, observation_only=identity in observation_only)
             _check_original_raw(case, commit, original_manifests)
+            if name == "v3-igmp-evidence":
+                from tools.run_v3_igmp_integration import cases as igmp_cases
+                from sim.pcap_igmp import verify_igmp_capture
+                reviewed = {label: (doc, expected) for label, doc, expected in igmp_cases()}
+                if identity not in reviewed:
+                    _fail("unknown native IGMP proof case: " + identity)
+                expected_doc, expected_assertions = reviewed[identity]
+                document = _json(folder / identity / "document.json")
+                if (document != expected_doc
+                        or _json(folder / identity / "expectations.json") != expected_assertions):
+                    _fail("IGMP source or assertions differ from the reviewed fixture: " + identity)
+                original = original_manifests[case["manifestSha256"]]
+                if case.get("igmpObservations") != verify_igmp_capture(
+                        original.parent, _json(original), document):
+                    _fail("IGMP report differs from independently replayed packets: " + identity)
             if name == "v3-control-evidence":
                 from tools.run_v3_control_integration import cases as control_cases
                 reviewed = {label: (doc, expected) for label, doc, expected in control_cases(True)}

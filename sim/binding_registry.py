@@ -30,6 +30,11 @@ from .inet_arp_binding import (
     HOST as ARP_HOST, ROUTER as ARP_ROUTER,
     project_v3_arp_to_ir, source_arp_settings,
 )
+from .inet_igmp_binding import (
+    BINDING_ID as IGMP_BINDING_ID, KINDS as IGMP_KINDS, PATHS as IGMP_PATHS,
+    HOST as IGMP_HOST, ROUTER as IGMP_ROUTER,
+    project_v3_igmp_to_ir, source_igmp_settings,
+)
 from .inet_ipv4_nat_binding import (
     BINDING_ID as IPV4_NAT_BINDING_ID, KIND as IPV4_NAT_KIND,
     ROUTER as IPV4_NAT_ROUTER, SETTING_PATH as IPV4_NAT_SETTING_PATH,
@@ -192,6 +197,13 @@ GRAPH_BINDINGS = (
         allowed_setting_scopes=frozenset({"module"}),
         allowed_setting_node_types=frozenset({ARP_HOST, ARP_ROUTER}),
         module_targets_must_own_facts=True,
+    ),
+    GraphBindingContract(
+        id=IGMP_BINDING_ID, inet_version=INET_VERSION, kinds=IGMP_KINDS,
+        renderer=project_v3_igmp_to_ir, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=IGMP_PATHS, setting_source_contract=source_igmp_settings,
+        allowed_setting_scopes=frozenset({"module"}),
+        allowed_setting_node_types=frozenset({IGMP_HOST, IGMP_ROUTER}),
     ),
     GraphBindingContract(
         id=IPV4_ACL_ID, inet_version=INET_VERSION,
