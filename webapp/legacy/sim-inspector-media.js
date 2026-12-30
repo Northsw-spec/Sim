@@ -211,6 +211,7 @@ export function createMediaEditors(context){
       control.className="control";row.append(control);panel.append(row);return control;
     }
     const peer=field("Ekoserver",document.createElement("select"));
+    peer.setAttribute("aria-label","Ekoserver");
     for(const e of peers)peer.add(new Option((e.properties.label||e.id)+" · "+addresses.get(e.id),e.id));
     if(current)peer.value=oldTarget;
     function integer(label,value,max){
