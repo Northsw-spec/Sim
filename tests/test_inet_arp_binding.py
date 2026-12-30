@@ -33,6 +33,11 @@ class ArpBindingTests(unittest.TestCase):
                 self.assertIn(".ipv4.arp.cacheTimeout = 30s", result.ini_source)
                 router_proxy = '*' if label == "arp-proxy-enabled" else ''
                 self.assertIn(f'.ipv4.arp.proxyArpInterfaces = "{router_proxy}"', result.ini_source)
+                dependencies = result.compile_manifest["dependencies"]["sourceDeclaredNedDependencies"]
+                arp, = (item for item in dependencies if item["nedType"] == ARP)
+                self.assertEqual(arp["sourceLineage"][0]["sourceSha256"],
+                                 next(d["sourceSha256"] for d in INVENTORY["declarations"]
+                                      if d["type"] == ARP))
                 self.assertTrue(expectations["assertions"])
 
     def test_rejects_conflicting_or_unsupported_policy(self):

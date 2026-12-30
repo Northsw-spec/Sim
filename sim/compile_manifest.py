@@ -362,6 +362,16 @@ def build_compile_manifest(
                 bound_types.add(resolved_type)
             offset += count
 
+    # Explicit, fully qualified nested NED selections are dependencies too.
+    # For example, an ARP policy selects the native module below ipv4.
+    # Short names and empty selectors are not resolved by guessing here.
+    declared_types = {row["type"] for row in inventory.get("declarations", ())}
+    declared_types.update(row["type"] for row in inventory.get("productModules", ()))
+    bound_types.update(
+        setting.value for setting in plan.settings
+        if setting.scope == "module" and setting.path.endswith(".typename")
+        and type(setting.value) is str and setting.value in declared_types
+    )
     ned_dependencies = []
     for ned_type in sorted(bound_types):
         model = _record_by_type(classification.get("models", ()), ned_type)
