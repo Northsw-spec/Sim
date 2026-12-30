@@ -50,7 +50,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         suites = validate_contract(MANIFEST)
         # Requiring named protocol suites is a stronger invariant than
         # freezing the count when capabilities expand.
-        self.assertEqual(len(suites), 34)
+        self.assertEqual(len(suites), 35)
         dns = next(x for x in suites if x["id"] == "v3-dns-evidence")
         self.assertEqual(dns["expectedCases"], 2)
         self.assertEqual(dns["requiredCaseIds"], ["dns-a-positive"])
@@ -101,6 +101,18 @@ class EngineProofCoverageContracts(unittest.TestCase):
             & set(MANIFEST["requiredBoundFactKinds"]),
             {"network.routing.ripv2.instance@1", "network.routing.ripv2.interface@1"},
         )
+        pim = next(x for x in suites if x["id"] == "v3-pim-evidence")
+        self.assertEqual(pim["expectedCases"], 4)
+        self.assertEqual(pim["requiredCaseIds"], [
+            "typed-v3-pim-dm-positive", "typed-v3-pim-sm-positive",
+        ])
+        self.assertEqual(pim["requiredNegativeIds"], [
+            "typed-v3-pim-dm-single-peer-control",
+            "typed-v3-pim-sm-single-peer-control",
+        ])
+        self.assertIn("v3-pim-evidence", MANIFEST["proofSourceSuiteIds"])
+        self.assertTrue({"network.routing.pim-dm@1", "network.routing.pim-sm@1"}
+                        <= set(MANIFEST["requiredBoundFactKinds"]))
         dhcp = next(x for x in suites if x["id"] == "v3-dhcp-product-evidence")
         self.assertEqual(dhcp["format"], "results")
         self.assertEqual(dhcp["expectedCases"], 7)
@@ -826,8 +838,8 @@ class EngineProofCoverageContracts(unittest.TestCase):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 157)
-        self.assertEqual(len(MANIFEST["suites"]), 34)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 161)
+        self.assertEqual(len(MANIFEST["suites"]), 35)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):
                 expected = suite["allCaseIds"]
@@ -1079,6 +1091,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         from tools.typed_v3_sctp_fixture import sctp_document
         from tools.typed_v3_eigrp_fixture import eigrp_document
         from tools.typed_v3_igmp_fixture import igmp_document
+        from tools.typed_v3_pim_fixture import pim_document
 
         catalogue = json.loads((ROOT / "capabilities/scenarios.json").read_text())["scenarios"]
         product_cases = [
@@ -1118,6 +1131,8 @@ class EngineProofCoverageContracts(unittest.TestCase):
             arp_document(True),
             igmp_document(member=True),
             eigrp_document(),
+            pim_document(mode="dm", enabled_pair=True),
+            pim_document(mode="sm", enabled_pair=True),
             sctp_document(),
             *product_cases,
             *control_documents,

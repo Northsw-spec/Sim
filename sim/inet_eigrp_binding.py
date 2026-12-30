@@ -22,7 +22,7 @@ BASE = "inet.node.base.NetworkLayerNodeBase"
 PROCESS = "inet.routing.eigrp.EigrpProcessDS"
 PDM = "inet.routing.eigrp.pdms.EigrpIpv4Pdm"
 ROUTING_TABLE = "inet.networklayer.ipv4.Ipv4RoutingTable"
-PATHS = frozenset({"hasEigrp", "eigrp.configData"})
+PATHS = frozenset({"hasEigrp", "eigrp.configData", "eigrp.routingTableModule6"})
 SOURCE_HASHES = {
     ROUTER: "49bc65b5e68ab9abed8804b3beffada4661404b902078dd88d999e0a1bd629c6",
     BASE: "05486a5596b6fb558e10877ca4e126c65d80d3d5b9f58927b67a4019c5105fd3",
@@ -54,6 +54,11 @@ def _source_contract(inventory: Mapping[str, Any]) -> None:
         _require(len(matches) == 1 and matches[0]["likeType"] == kind
                  and matches[0]["likeExpression"] == value and matches[0]["condition"] == condition,
                  "Pinned EIGRP submodule changed", "MODEL_SOURCE_DRIFT")
+        parameters = {p["attributes"].get("name"): p["attributes"].get("value")
+                      for p in matches[0]["parameters"]}
+        _require(parameters.get("enableIPv4") == "parent.hasIpv4"
+                 and parameters.get("enableIPv6") == "parent.hasIpv6",
+                 "Pinned EIGRP address-family wiring changed", "MODEL_SOURCE_DRIFT")
     sub = [s for s in process["direct"]["submodules"] if s["name"] == "eigrpIpv4Pdm"]
     _require(len(sub) == 1 and sub[0]["type"] == "EigrpIpv4Pdm"
              and sub[0]["condition"] == "enableIPv4", "Pinned EIGRP IPv4 module changed", "MODEL_SOURCE_DRIFT")
@@ -66,6 +71,9 @@ def _source_contract(inventory: Mapping[str, Any]) -> None:
         p = model["effective"]["parameters"].get(name, {})
         _require(p.get("type") == kind and p.get("declaredValue") == default,
                  "Pinned EIGRP dependency parameter changed: " + name, "MODEL_SOURCE_DRIFT")
+    ipv6_table = process["effective"]["parameters"].get("routingTableModule6", {})
+    _require(ipv6_table.get("type") == "string" and ipv6_table.get("declaredValue") is None,
+             "Pinned EIGRP IPv6 routing-table parameter changed", "MODEL_SOURCE_DRIFT")
 
 
 def _profiles(document: Mapping[str, Any], plan: EngineIR,
@@ -181,6 +189,10 @@ def source_eigrp_settings(document: Mapping[str, Any], plan: EngineIR,
         settings.append(EngineSetting("module", "eigrp.configData",
                         {"type": "xml", "value": ET.tostring(root, encoding="unicode")},
                         module_id=owner))
+        # INET 4.7.0 declares this required parameter even when Router.hasIpv6
+        # is false and EIGRP's IPv6 PDM is disabled. Assign an empty inactive
+        # module path so OMNeT++ never prompts for it in this IPv4-only profile.
+        settings.append(EngineSetting("module", "eigrp.routingTableModule6", "", module_id=owner))
     return tuple(settings)
 
 
@@ -207,5 +219,6 @@ def project_v3_eigrp_to_ir(document: dict[str, Any], plan: EngineIR,
             EngineSetting("module", "hasEigrp", True, module_id=owner),
             EngineSetting("module", "eigrp.configData",
                           {"type": "xml", "value": ET.tostring(root, encoding="unicode")}, module_id=owner),
+            EngineSetting("module", "eigrp.routingTableModule6", "", module_id=owner),
         ))
     return replace(plan, settings=plan.settings + tuple(settings))

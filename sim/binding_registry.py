@@ -39,6 +39,10 @@ from .inet_eigrp_binding import (
     BINDING_ID as EIGRP_BINDING_ID, KINDS as EIGRP_KINDS, PATHS as EIGRP_PATHS,
     ROUTER as EIGRP_ROUTER, project_v3_eigrp_to_ir, source_eigrp_settings,
 )
+from .inet_pim_binding import (
+    BINDING_ID as PIM_BINDING_ID, KINDS as PIM_KINDS, CLAIMS as PIM_CLAIMS,
+    ROUTER as PIM_ROUTER, project_v3_pim_to_ir, source_pim_settings,
+)
 from .inet_ipv4_nat_binding import (
     BINDING_ID as IPV4_NAT_BINDING_ID, KIND as IPV4_NAT_KIND,
     ROUTER as IPV4_NAT_ROUTER, SETTING_PATH as IPV4_NAT_SETTING_PATH,
@@ -219,6 +223,14 @@ GRAPH_BINDINGS = (
         setting_claims=EIGRP_PATHS, setting_source_contract=source_eigrp_settings,
         allowed_setting_scopes=frozenset({"module"}),
         allowed_setting_node_types=frozenset({EIGRP_ROUTER}),
+        module_targets_must_own_facts=True,
+    ),
+    GraphBindingContract(
+        id=PIM_BINDING_ID, inet_version=INET_VERSION, kinds=PIM_KINDS,
+        renderer=project_v3_pim_to_ir, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=PIM_CLAIMS, setting_source_contract=source_pim_settings,
+        allowed_setting_scopes=frozenset({"module"}),
+        allowed_setting_node_types=frozenset({PIM_ROUTER}),
         module_targets_must_own_facts=True,
     ),
     GraphBindingContract(

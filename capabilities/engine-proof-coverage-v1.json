@@ -31,6 +31,8 @@
     "network.routing.ospfv2.interface@1",
     "network.routing.ospfv3.instance@1",
     "network.routing.ospfv3.interface@1",
+    "network.routing.pim-dm@1",
+    "network.routing.pim-sm@1",
     "network.routing.ripv2.instance@1",
     "network.routing.ripv2.interface@1",
     "network.security.ipv4.egress-acl@1",
@@ -81,6 +83,7 @@
     "v3-multiapp-evidence",
     "v3-nat-evidence",
     "v3-ospfv3-evidence",
+    "v3-pim-evidence",
     "v3-ppp-evidence",
     "v3-ripv2-evidence",
     "v3-sctp-evidence",
@@ -1081,6 +1084,26 @@
       "requiredCaseIds": ["typed-v3-eigrp-direct-pair"],
       "requiredNegativeIds": ["typed-v3-eigrp-passive-peer"],
       "allCaseIds": ["typed-v3-eigrp-direct-pair", "typed-v3-eigrp-passive-peer"]
+    },
+    {
+      "id": "v3-pim-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 4,
+      "requiredCaseIds": [
+        "typed-v3-pim-dm-positive",
+        "typed-v3-pim-sm-positive"
+      ],
+      "requiredNegativeIds": [
+        "typed-v3-pim-dm-single-peer-control",
+        "typed-v3-pim-sm-single-peer-control"
+      ],
+      "allCaseIds": [
+        "typed-v3-pim-dm-positive",
+        "typed-v3-pim-dm-single-peer-control",
+        "typed-v3-pim-sm-positive",
+        "typed-v3-pim-sm-single-peer-control"
+      ]
     },
     {
       "id": "v3-sctp-evidence",

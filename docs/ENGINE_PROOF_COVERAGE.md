@@ -38,8 +38,8 @@ independent replay before status is upgraded.
 ## Required CI acceptance
 
 The current source contract registers
-**60 executable fact kinds**, **34 source-owned suites** and
-**157 mandatory native cases**. All registered kinds must exist in the
+**62 executable fact kinds**, **35 source-owned suites** and
+**161 mandatory native cases**. All registered kinds must exist in the
 declarative fact catalogue and the release proof contract. Each adapter-owned
 Sim module must resolve to the product inventory, and its NED/C++ source must
 be packaged with the matching inventory SHA-256. A regression test checks
@@ -233,3 +233,8 @@ the exact two-source document and four scalar rubrics are mandated by
 The bounded [RFC 5424](https://www.rfc-editor.org/rfc/rfc5424) / [RFC 5426](https://www.rfc-editor.org/rfc/rfc5426) syslog profile requires delivery and a severity-filter control over IPv4 UDP. Replay checks the exact header, message, endpoints and schedule. TCP, TLS, persistence and general syslog conformance remain outside this profile.
 
 The bounded [SNMPv2c](https://www.rfc-editor.org/rfc/rfc1901) [GET](https://www.rfc-editor.org/rfc/rfc3416) profile verifies sysName.0 and an unknown-object response over UDP. Independent replay validates BER, community, OID, request identifiers, values and endpoints. Writes, traps, bulk and SNMPv3 are outside this profile.
+
+The bounded IPv4 PIM-DM and PIM-SM profile verifies native INET PIMv2 Hello
+headers on source-owned Ethernet interfaces, with one-peer controls and
+hash-bound PCAP replay. Neighbor state, designated-router election and
+multicast data-plane forwarding are not asserted.

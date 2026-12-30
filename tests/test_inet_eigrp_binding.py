@@ -52,9 +52,13 @@ class EigrpBindingTests(unittest.TestCase):
                     [("192.168.1.0", "0.0.0.255"), ("192.168.60.0", "0.0.0.3")])
                 self.assertEqual(config["router-b"].findtext(
                     "./Routing/EIGRP/ProcessIPv4/PassiveInterface"), "eth1")
+                self.assertEqual([(s.module_id, s.value) for s in settings
+                                  if s.path == "eigrp.routingTableModule6"],
+                                 [("router-a", ""), ("router-b", "")])
                 compiled = compile_document(doc, INVENTORY)
                 self.assertIn("*.R1.hasEigrp = true", compiled.ini_source)
                 self.assertIn("*.R2.eigrp.configData = xml(", compiled.ini_source)
+                self.assertIn('.R1.eigrp.routingTableModule6 = ""', compiled.ini_source)
                 self.assertIn(".addStaticRoutes = false", compiled.ini_source)
 
     def test_rejects_bad_profiles_and_competing_authorities(self):

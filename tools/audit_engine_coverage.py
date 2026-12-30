@@ -771,6 +771,23 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 if case.get("eigrpRouteObservations") != verify_eigrp_route_state(
                         original.parent, _json(original), document):
                     _fail("EIGRP report differs from independently replayed routes: " + identity)
+            if name == "v3-pim-evidence":
+                from tools.run_v3_pim_integration import cases as pim_cases
+                from sim.pcap_pim import verify_pim_captures
+                reviewed = {label: (doc, expected) for label, doc, expected in pim_cases()}
+                if identity not in reviewed:
+                    _fail("unknown native PIM proof case: " + identity)
+                expected_doc, expected_assertions = reviewed[identity]
+                document = _json(folder / identity / "document.json")
+                if (document != expected_doc
+                        or _json(folder / identity / "expectations.json") != expected_assertions):
+                    _fail("PIM source or ICMP baseline assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                observations = verify_pim_captures(
+                    original.parent, _json(original), document,
+                )
+                if case.get("pimObservations") != observations:
+                    _fail("PIM report differs from independently replayed native Hello bytes")
             if name == "v3-sctp-evidence":
                 from tools.run_v3_sctp_integration import cases as sctp_cases
                 reviewed = {label: (doc, expected) for label, doc, expected in sctp_cases()}
@@ -1053,7 +1070,12 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                     _assert_native_root_causal_negative_case_contract(
                         case, doc, baseline_doc, causal_negative_rule,
                     )
-                if not _can_prove_fact_kind(identity, negative, observation_only):
+                pcap_protocol_positive = (
+                    name == "v3-pim-evidence"
+                    and identity in set(entry.get("requiredCaseIds", []))
+                )
+                if (not _can_prove_fact_kind(identity, negative, observation_only)
+                        and not pcap_protocol_positive):
                     # Neither negative controls nor construction-only/idle
                     # engine runs can prove executable protocol semantics,
                     # even when listed among mandatory requiredCaseIds.

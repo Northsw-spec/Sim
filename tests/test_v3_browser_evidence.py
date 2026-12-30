@@ -71,6 +71,8 @@ assert.ok(schemas["network.ipv4.arp@1"]);
 assert.ok(schemas["network.ipv4.igmp-querier@1"]);
 assert.ok(schemas["network.ipv4.igmp-membership@1"]);
 assert.ok(schemas["network.routing.eigrp@1"]);
+assert.ok(schemas["network.routing.pim-dm@1"]);
+assert.ok(schemas["network.routing.pim-sm@1"]);
 assert.ok(schemas["network.service.sctp-echo@1"]);
 assert.ok(schemas["network.traffic.sctp-association@1"]);
 for(const name of ["arpEditor","bfdSessionEditor","vxlanEditor","ipfixEditor","spanningTreeEditor","ntpEditor","snmpEditor",
@@ -80,8 +82,9 @@ for(const name of ["aodvEditor","gpsrEditor","dsdvEditor","mrpEditor",
   "timingTreeEditor","stunEditor","httpEditor","telnetEditor",
   "ldapEditor","ftpEditor","coapEditor","modbusEditor","mqttEditor",
   "smtpEditor","sipEditor","rtpEditor","mdnsEditor","llmnrEditor",
-  "ssdpEditor","bfdEditor","ripngPort","pimPort","inspectorVlanMembership"])
+  "ssdpEditor","bfdEditor","ripngPort","inspectorVlanMembership"])
   assert.equal(isProtocolEditorAvailable(name,bound),false,name);
+assert.equal(isProtocolEditorAvailable("pimPort",bound),true);
 assert.equal(isProtocolEditorAvailable("missingEditor",bound),false);
 assert.throws(()=>boundFactKindsFromCapabilities({{graphBindingContracts:[]}}));
 assert.throws(()=>boundFactKindsFromCapabilities({{graphBindingContracts:[

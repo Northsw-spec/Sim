@@ -298,7 +298,7 @@ def exercise_active_protocol_editors(page, origin: str, access_key: str,
     _selected_node(page, "matrix-server")
     inspector_text = page.locator("#inspector").inner_text()
     for gated_title in (
-        "SCTP över IPv4", "STUN · Binding · UDP", "HTTP · GET · TCP",
+        "STUN · Binding · UDP", "HTTP · GET · TCP",
         "Telnet · NVT · TCP", "LDAPv3 · anonym bindning · TCP",
         "FTP · EPSV · TCP", "CoAP · GET · UDP", "Modbus TCP · FC03",
         "MQTT 3.1.1 · TCP", "SMTP · TCP", "SIP · OPTIONS · UDP",
@@ -316,6 +316,41 @@ def exercise_active_protocol_editors(page, origin: str, access_key: str,
 
     _save_and_open_matrix(page, origin, access_key, csrf_token,
                           direct_protocol_document())
+    _selected_node(page, "matrix-client")
+    panel = _panel(page, "SCTP över IPv4")
+    _set_fields(panel, {
+        "Ekoserver": "matrix-server", "Port": 6000, "Strömmar": 5,
+        "Antal meddelanden": 4, "Byte per meddelande": 256, "Starttid": "2s",
+    })
+    panel.locator('input[type="checkbox"]').set_checked(False)
+    document = _apply(page, panel, "Skapa SCTP-anslutning", engine_compilable=True)
+    _assert_data(document, "network.service.sctp-echo", {"listenPort": 6000, "streams": 5},
+                 "matrix-server")
+    _assert_data(document, "network.traffic.sctp-association", {
+        "destinationAddress": "192.0.2.123", "destinationPort": 6000, "streams": 5,
+        "messageCount": 4, "messageBytes": 256, "ordered": False, "startTime": "2s",
+    }, "matrix-client")
+    _assert_references(document, "network.traffic.sctp-association", [
+        {"role": "destination", "targetId": "matrix-server"}])
+    panel = _panel(page, "SCTP över IPv4")
+    _set_fields(panel, {
+        "Ekoserver": "matrix-server", "Port": 6001, "Strömmar": 6,
+        "Antal meddelanden": 5, "Byte per meddelande": 300, "Starttid": "3s",
+    })
+    panel.locator('input[type="checkbox"]').set_checked(True)
+    document = _apply(page, panel, "Uppdatera SCTP", engine_compilable=True)
+    _assert_data(document, "network.service.sctp-echo", {"listenPort": 6001, "streams": 6},
+                 "matrix-server")
+    _assert_data(document, "network.traffic.sctp-association", {
+        "destinationAddress": "192.0.2.123", "destinationPort": 6001, "streams": 6,
+        "messageCount": 5, "messageBytes": 300, "ordered": True, "startTime": "3s",
+    }, "matrix-client")
+    panel = _panel(page, "SCTP över IPv4")
+    document = _apply(page, panel, "Ta bort SCTP-anslutning", engine_compilable=True)
+    assert not any(fact["kind"] in {
+        "network.service.sctp-echo", "network.traffic.sctp-association"
+    } for fact in document["facts"])
+
     _exercise_pair(
         page, title="NTPv4", server_kind="network.service.ntp-server",
         client_kind="network.traffic.ntp-query", server_create_button="Skapa tidsserver",
@@ -386,7 +421,7 @@ def exercise_active_protocol_editors(page, origin: str, access_key: str,
     )
 
     return {
-        "activeEditors": ["Spanning Tree", "NTP", "SNMP", "Syslog", "TFTP"],
+        "activeEditors": ["Spanning Tree", "SCTP", "NTP", "SNMP", "Syslog", "TFTP"],
         "activeEditorCreateEditDelete": "PASS",
         "unboundEditorsRemainHidden": "PASS",
     }

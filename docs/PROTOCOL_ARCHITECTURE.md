@@ -462,4 +462,15 @@ inklusive de ursprungliga råevidensgrindarna. En okänd protokolltyp,
 oauktoriserad effekt eller en inkompatibel protokollkombination
 ska avslutas som ett tydligt fel – aldrig en tyst ändring av grafen.
 
+## PIM-DM och PIM-SM
+
+`network.routing.pim-dm@1` och `network.routing.pim-sm@1` går via en
+versionsbunden INET 4.7.0-adapter. Adaptern äger Router PIM-aktivering,
+IPv4-interfacekonfiguration, PIM-SM:s gemensamma RP och checksumläge.
+Editorns tidigare PIM-portkontroller blir tillgängliga från det bundna
+faktaregistret. Fyra obligatoriska nativefall bevisar Hello-huvuden från
+PIM-DM/PIM-SM-peerpar och respektive ensidig kontroll, återspelade från
+hashbundna Ethernet-PCAP-filer. Detta bevisar inte grannstatus eller
+multicast-forwarding. Se [PIM-koppling](TYPED_PIM_BINDING.md).
+
 `MASTERPROMPT.md` och `STYRDOKUMENT.md` förblir överordnade.

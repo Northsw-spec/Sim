@@ -63,6 +63,9 @@ and link failures at the client, switch trunk and router transit link. The catal
 also includes bounded RIPv2 interface troubleshooting, DHCPv6 address offers,
 lease renewal and DNS information, plus an NTP server that receives requests but
 does not reply.
+The protocol editor also configures bounded IPv4 PIM-DM and PIM-SM interfaces.
+Their current native proof covers Hello packet headers with one-router controls,
+not multicast data-plane forwarding.
 IPv6 labs cover missing forward and return routes and incorrect prefixes.
 Additional IPv4 labs cover a missing client gateway, a wrong default next hop,
 and a stale specific route overriding the default.
