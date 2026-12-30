@@ -25,8 +25,8 @@ def cases():
             assertions.append({"moduleId": owner, "moduleSuffix": suffix, "scalar": scalar,
                                "operator": operator, "value": value})
 
-        expect("host-a", "app[0]", "packetSent:count", ">", 0)
-        expect("host-a", "app[0]", "packetReceived:count", ">=" if enabled else "=", 5 if enabled else 0)
+        expect("host-a", "app[0]", "Pings sent", ">", 0)
+        expect("host-a", "app[0]", "pingRxSeq:count", ">=" if enabled else "=", 5 if enabled else 0)
         expect("host-a", "ipv4.arp", "arpRequestSent:count", "=" if enabled else ">=",
                1 if enabled else 2)
         expect("host-a", "ipv4.arp", "arpResolutionCompleted:count", ">" if enabled else "=", 0)

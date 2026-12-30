@@ -200,7 +200,8 @@ export function createMediaEditors(context){
     if(current)action(panel,"Ta bort SCTP-anslutning",()=>changeSource(removePair));
     const peers=doc.elements.filter(e=>e.id!==host.id&&e.kind==="network.device"&&
       e.properties?.binding?.nedType==="inet.node.inet.StandardHost"&&addresses.get(e.id)&&
-      (!endpoints.has(e.id)||endpoints.get(e.id).kind===serverKind));
+      (!endpoints.has(e.id)||endpoints.get(e.id).kind===serverKind)&&
+      !clientsFor(e.id).some(f=>f.id!==current?.id));
     if(!addresses.get(host.id)||!peers.length){
       paragraph(panel,"Välj två StandardHost med varsin aktiv IPv4-adress.");return;
     }

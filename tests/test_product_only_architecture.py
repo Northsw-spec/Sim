@@ -66,10 +66,10 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
                 encoding="utf-8"
             )
         )
-        self.assertEqual(len(required["suites"]), 32)
+        self.assertEqual(len(required["suites"]), 34)
         wlan = next(s for s in required["suites"] if s["id"] == "v3-wlan-infrastructure-evidence")
         self.assertEqual(wlan["expectedCases"], 2)
-        self.assertEqual(sum(s["expectedCases"] for s in required["suites"] if s != wlan), 151)
+        self.assertEqual(sum(s["expectedCases"] for s in required["suites"] if s != wlan), 155)
         self.assertEqual(sum(len(s.get("observationOnlyIds", []))
                              for s in required["suites"]), 9)
         for suite in required["suites"]:

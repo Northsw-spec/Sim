@@ -756,6 +756,30 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 if case.get("igmpObservations") != verify_igmp_capture(
                         original.parent, _json(original), document):
                     _fail("IGMP report differs from independently replayed packets: " + identity)
+            if name == "v3-eigrp-evidence":
+                from tools.run_v3_eigrp_integration import cases as eigrp_cases
+                from sim.verified_eigrp_routes import verify_eigrp_route_state
+                reviewed = {label: (doc, expected) for label, doc, expected in eigrp_cases()}
+                if identity not in reviewed:
+                    _fail("unknown native EIGRP proof case: " + identity)
+                expected_doc, expected_assertions = reviewed[identity]
+                document = _json(folder / identity / "document.json")
+                if (document != expected_doc
+                        or _json(folder / identity / "expectations.json") != expected_assertions):
+                    _fail("EIGRP source or assertions differ from the reviewed fixture: " + identity)
+                original = original_manifests[case["manifestSha256"]]
+                if case.get("eigrpRouteObservations") != verify_eigrp_route_state(
+                        original.parent, _json(original), document):
+                    _fail("EIGRP report differs from independently replayed routes: " + identity)
+            if name == "v3-sctp-evidence":
+                from tools.run_v3_sctp_integration import cases as sctp_cases
+                reviewed = {label: (doc, expected) for label, doc, expected in sctp_cases()}
+                if identity not in reviewed:
+                    _fail("unknown native SCTP proof case: " + identity)
+                expected_doc, expected_assertions = reviewed[identity]
+                if (_json(folder / identity / "document.json") != expected_doc
+                        or _json(folder / identity / "expectations.json") != expected_assertions):
+                    _fail("SCTP source or assertions differ from the reviewed fixture: " + identity)
             if name == "v3-control-evidence":
                 from tools.run_v3_control_integration import cases as control_cases
                 reviewed = {label: (doc, expected) for label, doc, expected in control_cases(True)}

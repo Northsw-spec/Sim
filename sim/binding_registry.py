@@ -35,6 +35,10 @@ from .inet_igmp_binding import (
     HOST as IGMP_HOST, ROUTER as IGMP_ROUTER,
     project_v3_igmp_to_ir, source_igmp_settings,
 )
+from .inet_eigrp_binding import (
+    BINDING_ID as EIGRP_BINDING_ID, KINDS as EIGRP_KINDS, PATHS as EIGRP_PATHS,
+    ROUTER as EIGRP_ROUTER, project_v3_eigrp_to_ir, source_eigrp_settings,
+)
 from .inet_ipv4_nat_binding import (
     BINDING_ID as IPV4_NAT_BINDING_ID, KIND as IPV4_NAT_KIND,
     ROUTER as IPV4_NAT_ROUTER, SETTING_PATH as IPV4_NAT_SETTING_PATH,
@@ -77,6 +81,10 @@ from .inet_udp_echo_binding import (BINDING_ID as UDP_ECHO_BINDING_ID,
 from .inet_tcp_echo_binding import (BINDING_ID as TCP_ECHO_BINDING_ID,
                                    KINDS as TCP_ECHO_KINDS, project_v3_tcp_session_to_ir,
                                    source_tcp_app_contract)
+from .inet_sctp_binding import (
+    BINDING_ID as SCTP_BINDING_ID, KINDS as SCTP_KINDS,
+    project_v3_sctp_to_ir, source_sctp_apps, source_sctp_settings,
+)
 from .inet_dhcpv6_binding import (
     BINDING_ID as DHCPV6_ID, KINDS as DHCPV6_KINDS, PRODUCT_TYPES as DHCPV6_TYPES,
     project_v3_dhcpv6, source_dhcpv6_apps,
@@ -204,6 +212,14 @@ GRAPH_BINDINGS = (
         setting_claims=IGMP_PATHS, setting_source_contract=source_igmp_settings,
         allowed_setting_scopes=frozenset({"module"}),
         allowed_setting_node_types=frozenset({IGMP_HOST, IGMP_ROUTER}),
+    ),
+    GraphBindingContract(
+        id=EIGRP_BINDING_ID, inet_version=INET_VERSION, kinds=EIGRP_KINDS,
+        renderer=project_v3_eigrp_to_ir, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=EIGRP_PATHS, setting_source_contract=source_eigrp_settings,
+        allowed_setting_scopes=frozenset({"module"}),
+        allowed_setting_node_types=frozenset({EIGRP_ROUTER}),
+        module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
         id=IPV4_ACL_ID, inet_version=INET_VERSION,
@@ -472,6 +488,16 @@ GRAPH_BINDINGS = (
         emits_host_apps=True,
         app_source_contract=source_tcp_app_contract,
         allowed_setting_scopes=frozenset({"module"}),
+        module_targets_must_own_facts=True,
+    ),
+    GraphBindingContract(
+        id=SCTP_BINDING_ID, inet_version=INET_VERSION, kinds=SCTP_KINDS,
+        renderer=project_v3_sctp_to_ir, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({"hasSctp", "numApps"}),
+        setting_prefixes=frozenset({"app["}), emits_host_apps=True,
+        app_source_contract=source_sctp_apps, setting_source_contract=source_sctp_settings,
+        allowed_setting_scopes=frozenset({"module"}),
+        allowed_setting_node_types=frozenset({"inet.node.inet.StandardHost"}),
         module_targets_must_own_facts=True,
     ),
 

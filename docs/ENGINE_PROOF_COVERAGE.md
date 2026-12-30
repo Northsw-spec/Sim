@@ -38,8 +38,8 @@ independent replay before status is upgraded.
 ## Required CI acceptance
 
 The current source contract registers
-**57 executable fact kinds**, **32 source-owned suites** and
-**153 mandatory native cases**. All registered kinds must exist in the
+**60 executable fact kinds**, **34 source-owned suites** and
+**157 mandatory native cases**. All registered kinds must exist in the
 declarative fact catalogue and the release proof contract. Each adapter-owned
 Sim module must resolve to the product inventory, and its NED/C++ source must
 be packaged with the matching inventory SHA-256. A regression test checks
@@ -74,6 +74,34 @@ on the router answering its ARP request. The disabled control checks failed
 resolution and no ICMP replies. Both cases retain packet captures alongside
 the replayed native counters. General ARP conformance and per-interface proxy policy
 are outside this profile. Native results apply only to the tested commit.
+
+### IPv4 SCTP echo associations
+
+The bounded profile configures INET's native SCTP client and echo server on
+separate StandardHosts. Each server has one client. Each pair specifies the
+port and stream count, while the client controls message size, count, ordering
+and start time. The adapter enables SCTP on both hosts and rejects conflicting
+raw application and transport settings.
+
+The native positive case checks the client send and receive counts. A matched
+control disconnects the Ethernet link before the association starts. The
+counters establish echo delivery, and the profile does not independently
+measure per-stream ordering, multihoming or partial reliability.
+
+### IPv4 EIGRP routing
+
+The bounded EIGRP profile configures INET 4.7.0's native Router EIGRP
+process with an AS number, maximum paths, variance, explicit IPv4 Ethernet
+prefixes and optional passive interfaces. It rejects overlapping prefixes,
+competing routing or IPv6 facts, router-owned static routes and conflicting
+raw settings. Router IDs are selected from the configured IPv4 addresses and
+must be unique among the EIGRP routers.
+
+The required direct-pair and passive-peer control compare ICMP delivery and
+independently replay the hash-bound routing-table log before the probe.
+This profile does not cover IPv6 EIGRP, redistribution, complex topologies,
+vendor equivalence or general EIGRP conformance. Native results apply only to
+the tested commit.
 
 ### IGMPv2 queries and Ethernet host memberships
 

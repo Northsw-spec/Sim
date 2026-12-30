@@ -20,9 +20,9 @@ def cases():
     for member in (True, False):
         label = "igmp-member" if member else "igmp-no-member"
         expected = {"schemaVersion": 1, "assertions": [
-            {"moduleId": "host", "moduleSuffix": "app[0]", "scalar": "packetSent:count",
+            {"moduleId": "host", "moduleSuffix": "app[0]", "scalar": "Pings sent",
              "operator": ">", "value": 0},
-            {"moduleId": "host", "moduleSuffix": "app[0]", "scalar": "packetReceived:count",
+            {"moduleId": "host", "moduleSuffix": "app[0]", "scalar": "pingRxSeq:count",
              "operator": ">", "value": 0},
         ]}
         yield label, igmp_document(member=member), expected
