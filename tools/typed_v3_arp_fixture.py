@@ -12,6 +12,10 @@ def arp_document(proxy: bool) -> dict:
         _device("host-b", "host", 1),
         _device("configurator", "configurator", 0, _configurator_parameters()),
     ], 1703)
+    # The source deliberately uses a broader on-link prefix than the router.
+    # Permit the overlapping authored subnets during INET address assignment.
+    configurator = next(e for e in document["elements"] if e["id"] == "configurator")
+    configurator["properties"]["binding"]["parameters"]["assignDisjunctSubnetAddresses"] = False
     for device, index, address, prefix in (
         ("host-a", 0, "10.1.1.2", 16), ("router", 0, "10.1.1.1", 24),
         ("router", 1, "10.1.2.1", 24), ("host-b", 0, "10.1.2.2", 24),
