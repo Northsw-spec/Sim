@@ -17,6 +17,7 @@
     "network.ipv6.router-advertisement@1",
     "network.ipv6.slaac-client@1",
     "network.ipv6.static-route@1",
+    "network.layer2.mrp@1",
     "network.layer2.stp.instance@1",
     "network.layer2.vlan.policy@1",
     "network.nat.ipv4.static-map@1",
@@ -96,7 +97,8 @@
     "v3-tcp-evidence",
     "v3-udp-evidence",
     "v3-wlan-infrastructure-evidence",
-    "v3-ripng-evidence"
+    "v3-ripng-evidence",
+    "v3-mrp-evidence"
   ],
   "suites": [
     {
@@ -1438,6 +1440,91 @@
               "kind": "network.routing.ripng.interface",
               "kindVersion": 1,
               "ownerId": "if-router-b-eth1",
+              "count": 1
+            }
+          ],
+          "events": []
+        }
+      }
+    },
+    {
+      "id": "v3-mrp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": [
+        "typed-v3-mrp-ring-recovery"
+      ],
+      "requiredNegativeIds": [
+        "typed-v3-mrp-ring-intact"
+      ],
+      "allCaseIds": [
+        "typed-v3-mrp-ring-recovery",
+        "typed-v3-mrp-ring-intact"
+      ],
+      "requiredSourceByCase": {
+        "typed-v3-mrp-ring-recovery": {
+          "documentId": "typed-v3-mrp-ring-recovery",
+          "seed": 31415,
+          "simTimeLimit": "16s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.layer2.mrp",
+              "kindVersion": 1,
+              "ownerId": "switch-a",
+              "count": 1
+            },
+            {
+              "kind": "network.layer2.mrp",
+              "kindVersion": 1,
+              "ownerId": "switch-b",
+              "count": 1
+            },
+            {
+              "kind": "network.layer2.mrp",
+              "kindVersion": 1,
+              "ownerId": "switch-c",
+              "count": 1
+            }
+          ],
+          "events": [
+            {
+              "id": "ring-link-down",
+              "kind": "network.fault.link-down",
+              "kindVersion": 2,
+              "ownerId": "ring-b-c",
+              "at": "5s"
+            },
+            {
+              "id": "ring-link-up",
+              "kind": "network.fault.link-up",
+              "kindVersion": 1,
+              "ownerId": "ring-b-c",
+              "at": "10s"
+            }
+          ]
+        },
+        "typed-v3-mrp-ring-intact": {
+          "documentId": "typed-v3-mrp-ring-intact",
+          "seed": 31415,
+          "simTimeLimit": "16s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.layer2.mrp",
+              "kindVersion": 1,
+              "ownerId": "switch-a",
+              "count": 1
+            },
+            {
+              "kind": "network.layer2.mrp",
+              "kindVersion": 1,
+              "ownerId": "switch-b",
+              "count": 1
+            },
+            {
+              "kind": "network.layer2.mrp",
+              "kindVersion": 1,
+              "ownerId": "switch-c",
               "count": 1
             }
           ],

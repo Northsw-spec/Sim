@@ -1033,6 +1033,19 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 )
                 if case.get("ripv2RouteObservations") != observations:
                     _fail("RIPv2 report differs from independently replayed INET route state")
+            if name == "v3-mrp-evidence":
+                from sim.verified_mrp_states import verify_mrp_states
+                from tools.typed_v3_mrp_fixture import mrp_document, mrp_expectations
+                if identity not in {"typed-v3-mrp-ring-recovery", "typed-v3-mrp-ring-intact"}:
+                    _fail("unknown MRP evidence case")
+                document = _json(folder / identity / "document.json")
+                expected_doc = mrp_document(broken=identity == "typed-v3-mrp-ring-recovery")
+                if (document != expected_doc or
+                        _json(folder / identity / "expectations.json") != mrp_expectations()):
+                    _fail("MRP source or assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                if case.get("mrpObservations") != verify_mrp_states(original.parent, _json(original), document):
+                    _fail("MRP report differs from independently replayed native state vectors")
             if name == "v3-ripng-evidence":
                 from sim.pcap_ripng import verify_ripng_captures
                 from tools.typed_v3_ripng_fixture import (

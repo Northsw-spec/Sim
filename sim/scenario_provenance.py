@@ -10,6 +10,10 @@ from typing import Any
 
 
 EVIDENCE_SOURCE_FILES = (
+    "sim/inet_mrp_binding.py",
+    "sim/verified_mrp_states.py",
+    "tools/run_v3_mrp_integration.py",
+    "tools/typed_v3_mrp_fixture.py",
     "capabilities/inet-4.7.0.json",
     "capabilities/scenarios.json",
     "sim/assess.py",

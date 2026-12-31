@@ -119,6 +119,7 @@
     "network.ipv6.router-advertisement@1",
     "network.ipv6.slaac-client@1",
     "network.ipv6.static-route@1",
+    "network.layer2.mrp@1",
     "network.layer2.stp.instance@1",
     "network.layer2.vlan.policy@1",
     "network.nat.ipv4.static-map@1",

@@ -58,7 +58,7 @@ export const PROTOCOL_EDITOR_FACTS=Object.freeze({
   gpsrEditor:["network.routing.gpsr@1"],
   dsdvEditor:["network.routing.dsdv@1"],
   spanningTreeEditor:["network.layer2.stp.instance@1"],
-  mrpEditor:["network.layer2.mrp@1","network.layer2.cfm-ccm@1"],
+  mrpEditor:["network.layer2.mrp@1"],
   timingTreeEditor:["network.layer2.gptp@1"],
   sctpEditor:["network.service.sctp-echo@1","network.traffic.sctp-association@1"],
   bfdSessionEditor:["network.routing.bfd.session@1"],
@@ -89,7 +89,7 @@ export const PROTOCOL_EDITOR_FACTS=Object.freeze({
   eigrpEditor:["network.routing.eigrp@1"],
   igmpQuerier:["network.ipv4.igmp-querier@1"],
   igmpGroups:["network.ipv4.igmp-membership@1"],
-  ripngPort:["network.routing.ripng@1"],
+  ripngPort:["network.routing.ripng.instance@1","network.routing.ripng.interface@1"],
   pimPort:["network.routing.pim-dm@1","network.routing.pim-sm@1"],
   inspectorVlanMembership:["network.layer2.vlan@1"],
 });

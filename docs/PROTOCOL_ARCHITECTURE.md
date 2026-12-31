@@ -486,3 +486,14 @@ och att endast ekofallet ger mottagna svar. Redigeringen exponerar samma
 serverbeteende för användaren.
 
 `MASTERPROMPT.md` och `STYRDOKUMENT.md` förblir överordnade.
+
+
+## MRP och redundanta Ethernet-ringar
+
+`network.layer2.mrp@1` konfigurerar INET:s MRP på 3–50 EthernetSwitch-noder
+med en fast manager och två ringlänkar per switch. Portarna kan anges med
+referenser eller härledas från de två entydiga kablarna till andra
+ringmedlemmar. Gemensam domän och återställningsprofil valideras före
+generering. CFM, MRA och sammankopplade ringar ingår inte. Native-provet
+kontrollerar ring- och porttillstånd vid avbrott och återställning samt en
+obruten kontroll. Se [MRP-koppling](TYPED_MRP_BINDING.md).

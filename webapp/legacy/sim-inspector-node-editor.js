@@ -82,12 +82,13 @@ export function createInspectorNodeEditor({
          port.properties.mediaKind==="network.ethernet")
         runBoundEditor("igmpGroups",()=>
           igmpGroups(section,port,addressFacts.length>0&&port.properties.adminState==="up"));
-      if(source.properties?.binding?.nedType==="inet.node.inet.MulticastRouter"&&
-         port.properties.mediaKind==="network.ethernet"){
+      if(source.properties?.binding?.nedType==="inet.node.inet.Router"&&
+         port.properties.mediaKind==="network.ethernet")
         runBoundEditor("ripngPort",()=>ripngPort(section,port));
+      if(source.properties?.binding?.nedType==="inet.node.inet.MulticastRouter"&&
+         port.properties.mediaKind==="network.ethernet")
         runBoundEditor("pimPort",()=>
           pimPort(section,port,addressFacts.length>0&&port.properties.adminState==="up"));
-      }
       registeredFactEditor(section,port);
       for(const fact of addressFacts){
         inspectorEditor(section,"IPv4/CIDR",fact.data.address+"/"+fact.data.prefixLength,value=>{

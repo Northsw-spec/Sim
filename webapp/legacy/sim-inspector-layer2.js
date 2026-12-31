@@ -114,43 +114,19 @@ export function createLayer2Editors(context){
     const doc=state.document;
     const instances=doc.facts.filter(member);
     const manager=instances.find(f=>f.data.manager);
-    const cfmKind="network.layer2.cfm-ccm";
-    const endpoint=f=>f.kind===cfmKind&&f.kindVersion===1;
-    const ccm=document.createElement("select");
-    ccm.add(new Option("Av",""));
-    ccm.add(new Option("3,3 ms","3.3ms"));
-    ccm.add(new Option("10 ms","10ms"));
-    ccm.value=doc.facts.find(endpoint)?.data.interval??"";
-    function updateCfm(d,owners){
-      const previous=new Map(d.facts.filter(endpoint).map(f=>[f.ownerId,f]));
-      d.facts=d.facts.filter(f=>!endpoint(f));
-      if(!ccm.value)return;
-      for(const ownerId of owners){
-        const fact=previous.get(ownerId)??{id:"cfm-"+newUuid().replaceAll("-",""),
-          kind:cfmKind,kindVersion:1,ownerId,references:[]};
-        fact.data={interval:ccm.value};
-        d.facts.push(fact);
-      }
-    }
     const panel=document.createElement("fieldset");
     const title=document.createElement("legend");
     title.textContent="MRP · redundant Ethernet-ring";
     panel.append(title);box.append(panel);
+    paragraph(panel,"Välj 3–50 switchar i en sluten ring. Vid sparande blir vald switch MRM och övriga klienter. "+
+      "Två direktanslutna länkar mellan ringswitchar identifierar ringportarna.");
     if(manager)paragraph(panel,"Nuvarande ringansvarig är "+manager.ownerId+".");
-    const continuity=document.createElement("label");
-    continuity.append("Ethernet CFM · CCM-intervall på båda ringportarna",ccm);
-    panel.append(continuity);
-    if(manager)action(panel,"Spara bara CFM för befintlig ring",()=>changeSource(d=>{
-      updateCfm(d,d.facts.filter(member).map(f=>f.ownerId));
-    }));
-    paragraph(panel,"Välj 3–50 switchar i en sluten ring. När du sparar blir "+source.id+
-      " ringansvarig. Övriga valda switchar blir klienter.");
     const domain=document.createElement("input");
     domain.type="number";domain.min="1";domain.max="65535";domain.required=true;
     domain.value=String(manager?.data.domain??1);
     const profile=document.createElement("select");
     for(const ms of [10,30,200,500])profile.add(new Option(ms+" ms",String(ms)));
-    profile.value=String(manager?.data.recoveryMs??200);
+    profile.value=String(manager?.data.recoveryMs??500);
     for(const [name,field] of [["Domän",domain],["Återställningsprofil",profile]]){
       const label=document.createElement("label");
       label.append(name,field);panel.append(label);
@@ -180,7 +156,12 @@ export function createLayer2Editors(context){
         if(!configs.length)d.elements.push({id:"l2-"+newUuid().replaceAll("-",""),
           kind:"network.device",properties:{binding:{engine:"inet",nedType:type,
             nedName:"l2NetworkConfigurator",gateSizes:{},parameters:{}}}});
-        updateCfm(d,selected);
+        d.inetOverrides??={status:"NOT_SEMANTICALLY_BOUND",settings:[]};
+        const settings=d.inetOverrides.settings??=[];
+        const llc=settings.filter(s=>s.path.toLowerCase()==="llc.typename");
+        if(llc.length>1||llc.some(s=>s.scope!=="pattern"||s.pattern!=="**"||s.value!=="Ieee8022Llc"))
+          throw Error("Kontrollera befintligt LLC-val innan MRP aktiveras.");
+        if(!llc.length)settings.push({scope:"pattern",pattern:"**",path:"llc.typename",value:"Ieee8022Llc"});
         const previous=new Map(d.facts.filter(member).map(f=>[f.ownerId,f]));
         d.facts=d.facts.filter(f=>!member(f));
         for(const ownerId of selected){
@@ -192,7 +173,7 @@ export function createLayer2Editors(context){
       });
     });
     if(instances.length)action(panel,"Ta bort hela MRP-ringen",()=>changeSource(d=>{
-      d.facts=d.facts.filter(f=>!member(f)&&!endpoint(f));
+      d.facts=d.facts.filter(f=>!member(f));
     }));
   }
 

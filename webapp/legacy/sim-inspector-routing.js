@@ -23,7 +23,8 @@ export function createRoutingEditors(context){
     const mode=document.createElement("select");
     mode.setAttribute("aria-label","RIPng-läge");
     for(const [value,name] of [["SplitHorizonPoisonedReverse","Split horizon med poisoned reverse"],
-        ["SplitHorizon","Split horizon"],["NoSplitHorizon","Utan split horizon"],["PASSIVE","Passiv"]])
+        ["SplitHorizon","Split horizon"],["NoSplitHorizon","Utan split horizon"],
+        ["PASSIVE","Passiv"],["NoRIP","Avstängd på porten"]])
       mode.add(new Option(name,value));
     mode.value=current?.data.mode??"SplitHorizonPoisonedReverse";
     section.append(label,mode);

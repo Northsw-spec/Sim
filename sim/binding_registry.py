@@ -75,6 +75,9 @@ from .inet_ospfv3_binding import (
     INTERFACE_CONFIG as OSPFV3_INTERFACE_CONFIG, CHECKSUM_MODE as OSPFV3_CHECKSUM_MODE,
     project_v3_ospfv3_to_ir, source_ospfv3_ini_contract,
 )
+from .inet_mrp_binding import (BINDING_ID as MRP_BINDING_ID, KIND as MRP_KIND,
+                               PATHS as MRP_PATHS, SWITCH as MRP_SWITCH,
+                               project_v3_mrp_to_ir, source_mrp_node_contract, source_mrp_settings)
 from .inet_stp_binding import (BINDING_ID as STP_BINDING_ID,
                                project_v3_stp_to_ir, source_stp_node_contract)
 from .inet_vlan_binding import (BINDING_ID as VLAN_BINDING_ID,
@@ -469,6 +472,16 @@ GRAPH_BINDINGS = (
         allowed_setting_node_types=frozenset({OSPFV3_ROUTER}),
         module_targets_must_own_facts=True,
         activation_node_types=frozenset({OSPFV3_ROUTER}),
+    ),
+    GraphBindingContract(
+        id=MRP_BINDING_ID, inet_version=INET_VERSION,
+        kinds=frozenset({MRP_KIND + "@1"}), renderer=project_v3_mrp_to_ir,
+        node_parameter_claims=frozenset({"hasMrp"}),
+        node_source_contract=source_mrp_node_contract,
+        setting_claims=MRP_PATHS, setting_source_contract=source_mrp_settings,
+        allowed_setting_scopes=frozenset({"module"}),
+        allowed_setting_node_types=frozenset({MRP_SWITCH}),
+        module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
         id=STP_BINDING_ID, inet_version=INET_VERSION,
