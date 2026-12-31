@@ -242,6 +242,24 @@ NED_GATE_CONTRACTS: tuple[NedGateContract, ...] = (
         (),
     ),
     NedGateContract(
+        "inet.node.gpsr.GpsrRouter",
+        "7735e90cae2eb9550ec7bd2e23af09f3fb3f0af413dd7df8b0c2f9623a89a2b5", "module", (),
+    ),
+    NedGateContract(
+        "inet.node.dsdv.DsdvRouter",
+        "4fe1a284bc61f5f392818ed3f933170e8c575a59a6bafeae48ca8d0af30f4b6c", "module", (),
+    ),
+    NedGateContract(
+        "inet.routing.gpsr.Gpsr",
+        "a4887947a21d92d7f846077fa72cd329750d9969fd5bf29f98a551d44465c4eb", "simple",
+        (NedGateShape("ipIn", "input"), NedGateShape("ipOut", "output")),
+    ),
+    NedGateContract(
+        "inet.routing.dsdv.Dsdv",
+        "8a294ef9e0efad84881c78e60e0a37f9110ef95c08301c8d88ee3fe934f98bf2", "simple",
+        (NedGateShape("ipIn", "input"), NedGateShape("ipOut", "output")),
+    ),
+    NedGateContract(
         "inet.applications.tcpapp.TcpServerHostApp",
         "7f3a3e01f3c837fcda223ba253fe3703eb0fe178e7f4af2fc4c94cdc1a0e31d4", "simple",
         (

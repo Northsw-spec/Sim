@@ -81,6 +81,12 @@ jobs:
           python3 third_party/sim_engine_linux_x86_64/restore_engine.py \
             --destination "$RUNNER_TEMP/sim-engine" \
             --chunks-dir "$RUNNER_TEMP/preprovisioned-engine-chunks"
+      - name: Verify native GPSR neighbors and bounded DSDV route installation
+        run: |
+          python3 tools/run_v3_manet_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-manet-evidence" \
+            --timeout 45
       - name: Verify native AODV route discovery and disabled-destination control
         run: |
           python3 tools/run_v3_aodv_integration.py \

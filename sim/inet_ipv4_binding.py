@@ -15,7 +15,7 @@ from typing import Any
 
 from .domain import DocumentError
 from .physical_bindings import resolve_port
-from .inet_wlan_interface_binding import ADHOC_HOST, INFRASTRUCTURE_STATION, resolve_wlan_interface
+from .inet_wlan_interface_binding import ADHOC_HOST, INFRASTRUCTURE_STATION, MANET_ROUTERS, resolve_wlan_interface
 # A data-only kind key avoids a protocol-adapter import cycle here.
 # Only executable @3 DHCP clients may reserve an unaddressed IPv4 port.
 RUNTIME_DHCP_CLIENT = "network.service.dhcp-client@3"
@@ -33,7 +33,7 @@ ETHERNET_NODE_TYPES = frozenset({
 # AdhocHost static-route support is NOT granted by an IP address proof.
 IPV4_NODE_TYPES = ETHERNET_NODE_TYPES | frozenset({
     "inet.node.inet.MulticastRouter", ADHOC_HOST, INFRASTRUCTURE_STATION,
-})
+}) | MANET_ROUTERS
 BINDING_ID = "inet-4.7.0-ipv4-network-configurator-v1"
 
 

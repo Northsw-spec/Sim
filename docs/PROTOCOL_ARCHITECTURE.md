@@ -505,3 +505,12 @@ med en aktiv `wlan0` till INET:s Aodv-app. Den använder värdens ordinarie
 applikationsvektor tillsammans med andra typade appar. Native-grinden kräver
 route discovery, svar och ICMP-leverans i ett direktpar samt en kontroll utan
 AODV på destinationen. Se [adapterkontraktet](TYPED_AODV_BINDING.md).
+
+## GPSR och DSDV på ad hoc-WLAN
+
+Typade GPSR- och DSDV-fakta väljer respektive native INET-router. Bindningen
+kräver en adresserad wlan0 och den befintliga stationära radiomodellen.
+GPSR:s direkta grannval och DSDV:s direkta routeinstallation granskas mot
+motorloggar med kausala kontrollfall. INET:s DSDV är ofullständig och
+perimetertrafik för GPSR ingår inte i det avgränsade beviset. Se
+[bindningskontraktet](TYPED_MANET_BINDING.md).

@@ -26,9 +26,9 @@ export function createInspectorNodeEditor({
         d.elements.find(e=>e.id===source.id).properties.label=value;
       });
     });
-    if(source.properties?.binding?.nedType==="inet.node.inet.AdhocHost")
+    if(["inet.node.inet.AdhocHost","inet.node.gpsr.GpsrRouter","inet.node.dsdv.DsdvRouter"]
+        .includes(source.properties?.binding?.nedType)){
       runBoundEditor("aodvEditor",()=>aodvEditor(box,source));
-    if(["inet.node.inet.AdhocHost","inet.node.inet.ManetRouter"].includes(source.properties?.binding?.nedType)){
       runBoundEditor("gpsrEditor",()=>gpsrEditor(box,source));
       runBoundEditor("dsdvEditor",()=>dsdvEditor(box,source));
     }

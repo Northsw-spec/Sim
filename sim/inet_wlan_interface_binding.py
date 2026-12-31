@@ -15,6 +15,9 @@ from .interface_contracts import LogicalContract, Shape
 INET_VERSION = "4.7.0"
 BINDING_ID = "inet-4.7.0-adhoc-logical-wlan-interface-v1"
 ADHOC_HOST = "inet.node.inet.AdhocHost"
+GPSR_ROUTER = "inet.node.gpsr.GpsrRouter"
+DSDV_ROUTER = "inet.node.dsdv.DsdvRouter"
+MANET_ROUTERS = frozenset({GPSR_ROUTER, DSDV_ROUTER})
 INFRASTRUCTURE_STATION = "inet.node.inet.WirelessHost"
 ACCESS_POINT = "inet.node.wireless.AccessPoint"
 WLAN_MEDIA = "network.wlan"
@@ -53,7 +56,8 @@ def resolve_wlan_interface(
 INFRASTRUCTURE_KIND = "network.wlan.infrastructure"
 WLAN_CONTRACT = LogicalContract(
     BINDING_ID, INET_VERSION, WLAN_MEDIA, Shape((("wlanIndex", int),), ("wlanIndex",)),
-    ((ADHOC_HOST, None), (INFRASTRUCTURE_STATION, (INFRASTRUCTURE_KIND, 1)),
+    ((ADHOC_HOST, None), (GPSR_ROUTER, None), (DSDV_ROUTER, None),
+     (INFRASTRUCTURE_STATION, (INFRASTRUCTURE_KIND, 1)),
      (ACCESS_POINT, (INFRASTRUCTURE_KIND, 1))), resolve_wlan_interface,
 )
 WLAN_NODE_TYPES = frozenset(dict(WLAN_CONTRACT.owners))

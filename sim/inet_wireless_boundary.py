@@ -7,12 +7,13 @@ from __future__ import annotations
 
 from .domain import DocumentError
 from .engine_ir import EngineIR
+from .inet_wlan_interface_binding import MANET_ROUTERS
 
 WIRELESS_NODES = frozenset({
     "inet.node.inet.WirelessHost",
     "inet.node.inet.AdhocHost",
     "inet.node.wireless.AccessPoint",
-})
+}) | MANET_ROUTERS
 SCALAR_MEDIUM = (
     "inet.physicallayer.wireless.ieee80211.packetlevel."
     "Ieee80211ScalarRadioMedium"

@@ -1033,6 +1033,18 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 )
                 if case.get("ripv2RouteObservations") != observations:
                     _fail("RIPv2 report differs from independently replayed INET route state")
+            if name == "v3-manet-evidence":
+                from sim.verified_manet_routes import verify_manet_routes
+                from tools.typed_v3_manet_fixture import CASE_IDS, manet_document, manet_expectations
+                if identity not in CASE_IDS:
+                    _fail("unknown MANET evidence case")
+                document = _json(folder / identity / "document.json")
+                if (document != manet_document(identity) or
+                        _json(folder / identity / "expectations.json") != manet_expectations(identity)):
+                    _fail("MANET source or assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                if case.get("manetObservations") != verify_manet_routes(original.parent, _json(original), document):
+                    _fail("MANET report differs from independently replayed native diagnostics")
             if name == "v3-aodv-evidence":
                 from sim.verified_aodv_discovery import verify_aodv_discovery
                 from tools.typed_v3_aodv_fixture import aodv_document, aodv_expectations

@@ -50,7 +50,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         suites = validate_contract(MANIFEST)
         # Requiring named protocol suites is a stronger invariant than
         # freezing the count when capabilities expand.
-        self.assertEqual(len(suites), 38)
+        self.assertEqual(len(suites), 39)
         dns = next(x for x in suites if x["id"] == "v3-dns-evidence")
         self.assertEqual(dns["expectedCases"], 2)
         self.assertEqual(dns["requiredCaseIds"], ["dns-a-positive"])
@@ -838,8 +838,8 @@ class EngineProofCoverageContracts(unittest.TestCase):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 167)
-        self.assertEqual(len(MANIFEST["suites"]), 38)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 172)
+        self.assertEqual(len(MANIFEST["suites"]), 39)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):
                 expected = suite["allCaseIds"]
@@ -1094,6 +1094,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         from tools.typed_v3_igmp_fixture import igmp_document
         from tools.typed_v3_pim_fixture import pim_document
         from tools.typed_v3_mrp_fixture import mrp_document
+        from tools.typed_v3_manet_fixture import CASE_IDS, manet_document
         from tools.typed_v3_aodv_fixture import aodv_document
 
         catalogue = json.loads((ROOT / "capabilities/scenarios.json").read_text())["scenarios"]
@@ -1131,6 +1132,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
             ripng_direct_pair_document(),
             mrp_document(),
             aodv_document(),
+            *(manet_document(c) for c in CASE_IDS),
             ospfv3_document(),
             ipv4_nat_document(),
             ipv4_acl_document("permit"),

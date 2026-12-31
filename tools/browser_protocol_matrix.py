@@ -354,6 +354,26 @@ def exercise_active_protocol_editors(page, origin: str, access_key: str,
     document = _apply(page, panel, "Stäng av AODV", engine_compilable=True)
     assert not any(f["kind"] == "network.routing.aodv" for f in document["facts"])
 
+    # Switching native MANET router types preserves the explicit WLAN and IP.
+    panel = _panel(page, "GPSR · geografisk routing")
+    panel.get_by_label("Planarisering", exact=True).select_option("RNG")
+    document = _apply(page, panel, "Aktivera GPSR", engine_compilable=True)
+    _assert_data(document, "network.routing.gpsr", {
+        "planarization": "RNG", "beaconSeconds": 1, "validitySeconds": 5,
+    }, "host-a")
+    assert next(e for e in document["elements"] if e["id"] == "host-a")["properties"]["binding"]["nedType"] == "inet.node.gpsr.GpsrRouter"
+    panel = _panel(page, "DSDV · proaktiv routing")
+    document = _apply(page, panel, "Aktivera DSDV", engine_compilable=True)
+    _assert_data(document, "network.routing.dsdv", {
+        "helloSeconds": 2, "lifetimeSeconds": 8,
+    }, "host-a")
+    assert not any(f["kind"] == "network.routing.gpsr" for f in document["facts"])
+    panel = _panel(page, "AODV · trådlös routing")
+    document = _apply(page, panel, "Aktivera AODV", engine_compilable=True)
+    assert not any(f["kind"] == "network.routing.dsdv" for f in document["facts"])
+    panel = _panel(page, "AODV · trådlös routing")
+    _apply(page, panel, "Stäng av AODV", engine_compilable=True)
+
     _save_and_open_matrix(page, origin, access_key, csrf_token,
                           direct_protocol_document())
     _selected_node(page, "matrix-client")

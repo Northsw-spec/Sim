@@ -88,6 +88,20 @@ class ResolvedNedVectorChild:
 
 
 NED_VECTOR_CONTRACTS: tuple[NedVectorSlotContract, ...] = (
+    *(NedVectorSlotContract(
+        owner, digest, "inet.node.base.ApplicationLayerNodeBase",
+        "7ba10fd2ff3659396a141489e8cbb13596cbbc351a6779e66f7e76c441dcbda4",
+        "app", "numApps", "inet.applications.contract.IApp",
+        "a52777aaecb248d3afd3d753fc255ec8199b030fc0cad0dc79f04c87870b4d4a",
+        inherited_through=(
+            ("inet.node.inet.AdhocHost", "90e0572e043825dd9f576529ef7cec325af9f10879fc32a34181af8d9eec4814"),
+            ("inet.node.inet.WirelessHost", "b9c61aca56085377a0f1715c58c843da8e90a71b122d31a1548977fea8cf3fe0"),
+            ("inet.node.inet.StandardHost", "25b0ac998ee06b1e3c11bc3fcb611b94e04df7250b888df473837f42bfcf9112"),
+        ),
+    ) for owner, digest in (
+        ("inet.node.gpsr.GpsrRouter", "7735e90cae2eb9550ec7bd2e23af09f3fb3f0af413dd7df8b0c2f9623a89a2b5"),
+        ("inet.node.dsdv.DsdvRouter", "4fe1a284bc61f5f392818ed3f933170e8c575a59a6bafeae48ca8d0af30f4b6c"),
+    )),
     NedVectorSlotContract(
         "inet.node.inet.Router",
         "49bc65b5e68ab9abed8804b3beffada4661404b902078dd88d999e0a1bd629c6",

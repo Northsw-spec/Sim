@@ -43,6 +43,10 @@ from .inet_aodv_binding import (
     BINDING_ID as AODV_BINDING_ID, KIND as AODV_KIND,
     project_v3_aodv, source_aodv_apps,
 )
+from .inet_manet_binding import (
+    BINDING_ID as MANET_BINDING_ID, KINDS as MANET_KINDS, NODE_TYPES as MANET_NODE_TYPES,
+    project_v3_manet, source_manet_settings,
+)
 from .inet_pim_binding import (
     BINDING_ID as PIM_BINDING_ID, KINDS as PIM_KINDS, CLAIMS as PIM_CLAIMS,
     MULTICAST_ROUTER as PIM_ROUTER, project_v3_pim_to_ir, source_pim_settings,
@@ -428,6 +432,14 @@ GRAPH_BINDINGS = (
         renderer=project_v3_aodv, requires=frozenset({IPV4_BINDING_ID}),
         setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
         emits_host_apps=True, app_source_contract=source_aodv_apps,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
+    ),
+    GraphBindingContract(
+        id=MANET_BINDING_ID, inet_version=INET_VERSION, kinds=MANET_KINDS,
+        renderer=project_v3_manet, requires=frozenset({IPV4_BINDING_ID}),
+        setting_prefixes=frozenset({"gpsr.", "dsdv."}),
+        setting_source_contract=source_manet_settings,
+        activation_node_types=MANET_NODE_TYPES,
         allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
     ),
     GraphBindingContract(

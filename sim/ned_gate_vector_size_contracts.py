@@ -27,6 +27,13 @@ _ADHOC = "inet.node.inet.AdhocHost"
 _WIRELESS = "inet.node.inet.WirelessHost"
 
 NED_GATE_VECTOR_SIZE_CONTRACTS: tuple[NedGateVectorSizeSource, ...] = (
+    *(NedGateVectorSizeSource(
+        owner, gate, parameter, ((_LINK, "0", True),) + extra,
+    ) for owner in ("inet.node.gpsr.GpsrRouter", "inet.node.dsdv.DsdvRouter")
+      for gate, parameter, extra in (
+          ("radioIn", "numWlanInterfaces", ((_WIRELESS, "1", True),)),
+          ("pppg", "numPppInterfaces", ()), ("ethg", "numEthInterfaces", ()),
+      )),
     NedGateVectorSizeSource(
         _STANDARD, "radioIn", "numWlanInterfaces", ((_LINK, "0", True),),
     ),

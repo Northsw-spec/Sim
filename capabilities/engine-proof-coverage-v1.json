@@ -26,7 +26,9 @@
     "network.routing.aodv@1",
     "network.routing.bfd.session@1",
     "network.routing.bgpv4.instance@1",
+    "network.routing.dsdv@1",
     "network.routing.eigrp@1",
+    "network.routing.gpsr@1",
     "network.routing.ospfv2.area@1",
     "network.routing.ospfv2.instance@1",
     "network.routing.ospfv2.instance@2",
@@ -100,7 +102,8 @@
     "v3-wlan-infrastructure-evidence",
     "v3-ripng-evidence",
     "v3-mrp-evidence",
-    "v3-aodv-evidence"
+    "v3-aodv-evidence",
+    "v3-manet-evidence"
   ],
   "suites": [
     {
@@ -1577,6 +1580,124 @@
           "requiredFactCounts": [
             {
               "kind": "network.routing.aodv",
+              "kindVersion": 1,
+              "ownerId": "host-a",
+              "count": 1
+            }
+          ],
+          "events": []
+        }
+      }
+    },
+    {
+      "id": "v3-manet-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 5,
+      "requiredCaseIds": [
+        "typed-v3-gpsr-gg",
+        "typed-v3-gpsr-rng",
+        "typed-v3-dsdv-discovery"
+      ],
+      "requiredNegativeIds": [
+        "typed-v3-gpsr-distant",
+        "typed-v3-dsdv-no-destination"
+      ],
+      "allCaseIds": [
+        "typed-v3-gpsr-gg",
+        "typed-v3-gpsr-rng",
+        "typed-v3-gpsr-distant",
+        "typed-v3-dsdv-discovery",
+        "typed-v3-dsdv-no-destination"
+      ],
+      "requiredSourceByCase": {
+        "typed-v3-gpsr-gg": {
+          "documentId": "typed-v3-gpsr-gg",
+          "seed": 17,
+          "simTimeLimit": "16s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.gpsr",
+              "kindVersion": 1,
+              "ownerId": "host-a",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.gpsr",
+              "kindVersion": 1,
+              "ownerId": "host-b",
+              "count": 1
+            }
+          ],
+          "events": []
+        },
+        "typed-v3-gpsr-rng": {
+          "documentId": "typed-v3-gpsr-rng",
+          "seed": 17,
+          "simTimeLimit": "16s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.gpsr",
+              "kindVersion": 1,
+              "ownerId": "host-a",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.gpsr",
+              "kindVersion": 1,
+              "ownerId": "host-b",
+              "count": 1
+            }
+          ],
+          "events": []
+        },
+        "typed-v3-gpsr-distant": {
+          "documentId": "typed-v3-gpsr-distant",
+          "seed": 17,
+          "simTimeLimit": "16s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.gpsr",
+              "kindVersion": 1,
+              "ownerId": "host-a",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.gpsr",
+              "kindVersion": 1,
+              "ownerId": "host-b",
+              "count": 1
+            }
+          ],
+          "events": []
+        },
+        "typed-v3-dsdv-discovery": {
+          "documentId": "typed-v3-dsdv-discovery",
+          "seed": 17,
+          "simTimeLimit": "16s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.dsdv",
+              "kindVersion": 1,
+              "ownerId": "host-a",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.dsdv",
+              "kindVersion": 1,
+              "ownerId": "host-b",
+              "count": 1
+            }
+          ],
+          "events": []
+        },
+        "typed-v3-dsdv-no-destination": {
+          "documentId": "typed-v3-dsdv-no-destination",
+          "seed": 17,
+          "simTimeLimit": "16s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.dsdv",
               "kindVersion": 1,
               "ownerId": "host-a",
               "count": 1
