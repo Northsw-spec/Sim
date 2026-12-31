@@ -311,8 +311,34 @@ def exercise_active_protocol_editors(page, origin: str, access_key: str,
 
     _selected_node(page, "matrix-switch")
     inspector_text = page.locator("#inspector").inner_text()
-    assert "MRP · redundant Ethernet-ring" not in inspector_text
+    assert "MRP · redundant Ethernet-ring" in inspector_text
     assert "gPTP · IEEE 802.1AS" not in inspector_text
+
+    # Exercise the actual three-switch ring, including creation of the shared
+    # L2 configurator and the explicit manager/clients, through the public UI.
+    from tools.typed_v3_mrp_fixture import mrp_document
+    ring = mrp_document(broken=False)
+    ring["facts"] = [f for f in ring["facts"] if f["kind"] != "network.layer2.mrp"]
+    ring["elements"] = [e for e in ring["elements"] if e["id"] != "l2-config"]
+    ring["inetOverrides"]["settings"] = [
+        setting for setting in ring["inetOverrides"]["settings"]
+        if setting["path"] != "llc.typename"
+    ]
+    _save_and_open_matrix(page, origin, access_key, csrf_token, ring)
+    _selected_node(page, "switch-a")
+    panel = _panel(page, "MRP · redundant Ethernet-ring")
+    panel.get_by_label("Domän", exact=True).fill("42")
+    panel.get_by_label("Återställningsprofil", exact=True).select_option("200")
+    document = _apply(page, panel, "Spara MRP-ring", engine_compilable=True)
+    mrp = [f for f in document["facts"] if f["kind"] == "network.layer2.mrp"]
+    assert {f["ownerId"] for f in mrp} == {"switch-a", "switch-b", "switch-c"}
+    assert all(f["data"] == {"manager": f["ownerId"] == "switch-a",
+                           "domain": 42, "recoveryMs": 200} for f in mrp)
+    assert any(e.get("properties", {}).get("binding", {}).get("nedName") ==
+               "l2NetworkConfigurator" for e in document["elements"])
+    panel = _panel(page, "MRP · redundant Ethernet-ring")
+    document = _apply(page, panel, "Ta bort hela MRP-ringen", engine_compilable=True)
+    assert not any(f["kind"] == "network.layer2.mrp" for f in document["facts"])
 
     _save_and_open_matrix(page, origin, access_key, csrf_token,
                           direct_protocol_document())
