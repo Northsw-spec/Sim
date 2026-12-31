@@ -19,6 +19,8 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
         manifest = json.loads(
             (ROOT / "tools/source_only_manifest.json").read_text(encoding="utf-8")
         )
+        self.assertEqual(manifest["files"], sorted(set(manifest["files"])),
+                         "the offline source allowlist must be sorted and unique")
         self.assertIn("tools/audit_product_scope.py", manifest["files"])
         self.assertIn("tests/test_product_only_architecture.py", manifest["files"])
         self.assertIn("tests/test_http_disconnect.py", manifest["files"])
@@ -47,6 +49,9 @@ class ProductOnlyArchitectureTests(unittest.TestCase):
         for path in ("sim/inet_pim_binding.py", "sim/pcap_pim.py",
                      "tests/test_inet_pim_binding.py", "tools/run_v3_pim_integration.py",
                      "tools/typed_v3_pim_fixture.py", "docs/TYPED_PIM_BINDING.md"):
+            self.assertIn(path, manifest["files"])
+        for path in ("sim/observers/SimRipng.ned", "sim/observers/cpp/SimRipng.cc",
+                     "sim/pcap_ripng.py", "tools/run_v3_ripng_integration.py"):
             self.assertIn(path, manifest["files"])
         self.assertIn("sim/run_lifecycle.py", manifest["files"])
         self.assertIn("sim/run_evidence_store.py", manifest["files"])
