@@ -144,7 +144,7 @@ def _profile(document: Mapping[str, Any], plan: EngineIR,
             profiles[owner] = {"interfaces": [], "sparseRps": set()}
         mode = "dense" if dense else "sparse"
         profiles[owner]["interfaces"].append({
-            "name": "eth" + str(index), "mode": mode,
+            "name": "eth[" + str(index) + "]", "mode": mode,
             "stateRefresh": fact["data"].get("stateRefresh", False),
         })
         if not dense:

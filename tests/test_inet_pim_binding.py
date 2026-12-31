@@ -59,7 +59,7 @@ class InetPimBindingTests(unittest.TestCase):
                 self.assertNotIn("*.RA.multicastForwarding =", generated.ini_source)
                 self.assertIn('*.RA.pim.addressFamily = "ipv4"', generated.ini_source)
                 self.assertIn("*.RA.pim.checksumMode = \"computed\"", generated.ini_source)
-                self.assertIn('names=\\\"eth0\\\" mode=\\\"' + ("dense" if mode == "dm" else "sparse"),
+                self.assertIn('names=\\\"eth[0]\\\" mode=\\\"' + ("dense" if mode == "dm" else "sparse"),
                               generated.ini_source)
                 self.assertEqual(len(generated.pcap_captures), 4)
                 self.assertNotIn("multicastForwarding", generated.ini_source)

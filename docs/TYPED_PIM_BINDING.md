@@ -16,6 +16,10 @@ de relevanta upstream NED-källhasharna och rå PIM-inställningar med en andra
 ägare avvisas. Den skriver inte `hasPim` eller `multicastForwarding` som
 INI-överskrivning.
 
+PIM-gränssnitt väljs med INETs indexerade NED-namn, exempelvis `eth[0]`.
+Visningsnamnet `eth0` matchar inte PIM:s interface matcher och skulle lämna
+PIM inaktivt på porten.
+
 ## Verifierat beteende
 
 Den obligatoriska native-sviten innehåller fyra fall. PIM-DM och PIM-SM körs
