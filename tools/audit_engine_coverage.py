@@ -1033,6 +1033,28 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 )
                 if case.get("ripv2RouteObservations") != observations:
                     _fail("RIPv2 report differs from independently replayed INET route state")
+            if name == "v3-ripng-evidence":
+                from sim.pcap_ripng import verify_ripng_captures
+                from tools.typed_v3_ripng_fixture import (
+                    ripng_direct_pair_document, ripng_expectations,
+                )
+                positive = identity == "typed-v3-ripng-direct-pair-positive"
+                if identity not in {
+                        "typed-v3-ripng-direct-pair-positive",
+                        "typed-v3-ripng-peer-interfaces-disabled"}:
+                    _fail("unknown RIPng evidence case")
+                document = _json(folder / identity / "document.json")
+                expected_doc = ripng_direct_pair_document(disable_peer_interfaces=not positive)
+                expected_assertions = ripng_expectations(expect_delivery=positive)
+                if (document != expected_doc
+                        or _json(folder / identity / "expectations.json") != expected_assertions):
+                    _fail("RIPng source or native assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                observations = verify_ripng_captures(
+                    original.parent, _json(original), document, expect_exchange=positive,
+                )
+                if case.get("ripngObservations") != observations:
+                    _fail("RIPng report differs from independently replayed native PCAP")
             replay = case["independentReplay"]
             engine_binary_pairs.add((replay["oppRunSha256"], replay["inetLibrarySha256"]))
             source_rule = entry.get("requiredSourceByCase", {}).get(identity)

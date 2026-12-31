@@ -164,10 +164,14 @@ test-file names.
   policy facts. Its required positive case checks learned-route state and ICMP
   delivery. A causal negative case disables RIP on one explicitly typed peer
   interface while preserving the source topology and traffic. Independent
-  replay checks the original hash-bound INET `.rt` file. Its native behavior
-  was included in the exact-head suite checkpoint above. RIPng, broader
-  topologies, route expiry and general RFC 2453 conformance remain out of
-  scope.
+  replay checks the original hash-bound INET `.rt` file. Broader topologies,
+  route expiry and general RFC 2453 conformance remain outside its contract.
+- RIPng @1 now has separate router-timer and interface facts and a bounded
+  IPv6 direct-pair profile. Its required native suite checks ICMPv6 route
+  delivery, one-sided `NoRIP` behavior and independently replayed RIPng PCAP
+  messages. The suite is mandatory on the exact product HEAD before these fact
+  kinds receive native coverage. Broader topologies, redistribution, route
+  expiry and general RFC 2080 conformance remain outside the profile.
 
 The static audit checks the exact set of registered fact kinds and
 required suite IDs before any expensive engine run. The native

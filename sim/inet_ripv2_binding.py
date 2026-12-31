@@ -12,16 +12,36 @@ from .duration_values import duration_seconds
 from .engine_ir import EngineIR, EngineSetting
 
 INET_VERSION = "4.7.0"
-BINDING_ID = "inet-4.7.0-ripv2-direct-router-pair-v1"
+BINDING_ID = "inet-4.7.0-rip-ripv2-ripng-direct-router-pair-v1"
 INSTANCE = "network.routing.ripv2.instance"
 INTERFACE = "network.routing.ripv2.interface"
-KINDS = frozenset({INSTANCE + "@1", INTERFACE + "@1"})
+RIPNG_INSTANCE = "network.routing.ripng.instance"
+RIPNG_INTERFACE = "network.routing.ripng.interface"
+RIPV2_KINDS = frozenset({INSTANCE + "@1", INTERFACE + "@1"})
+RIPNG_KINDS = frozenset({RIPNG_INSTANCE + "@1", RIPNG_INTERFACE + "@1"})
+KINDS = RIPV2_KINDS | RIPNG_KINDS
 IPV4 = "network.ipv4.address"
 STATIC_ROUTE = "network.ipv4.static-route"
 ROUTER = "inet.node.inet.Router"
 HOST = "inet.node.inet.StandardHost"
+IPV6_CONFIGURATOR = "inet.networklayer.configurator.ipv6.Ipv6NetworkConfigurator"
+IPV6_ADDRESS = "network.ipv6.address"
+IPV6_ROUTE = "network.ipv6.static-route"
 MODES = frozenset({"NoRIP", "NoSplitHorizon", "SplitHorizon",
                    "SplitHorizonPoisonedReverse"})
+RIPNG_MODES = MODES | frozenset({"PASSIVE"})
+
+_ROUTER_SOURCE_SHA256 = "49bc65b5e68ab9abed8804b3beffada4661404b902078dd88d999e0a1bd629c6"
+_RIP_SOURCE_SHA256 = "50c17240ad3e69ee887d83c5afcf2f9108ba057a4b1bf59cf04a465741b0af80"
+
+
+def _rip_source_contract(inventory: Mapping[str, Any]) -> None:
+    declarations = {item.get("type"): item for item in inventory.get("declarations", [])}
+    expected = {ROUTER: _ROUTER_SOURCE_SHA256,
+                "inet.routing.rip.Rip": _RIP_SOURCE_SHA256}
+    if any(declarations.get(name, {}).get("sourceSha256") != digest
+           for name, digest in expected.items()):
+        raise DocumentError("MODEL_SOURCE_DRIFT", "Pinned Router or Rip source changed")
 
 
 def _key(fact: Mapping[str, Any]) -> str:
@@ -63,6 +83,7 @@ def _profile(document: Mapping[str, Any], plan: EngineIR,
              inventory: Mapping[str, Any]) -> list[dict[str, Any]]:
     if inventory.get("inet", {}).get("version") != INET_VERSION:
         raise DocumentError("UNSUPPORTED_BINDING", "RIPv2 adapter requires pinned INET 4.7.0")
+    _rip_source_contract(inventory)
 
     instances = sorted(_facts(document, INSTANCE), key=lambda fact: fact.get("ownerId", ""))
     interface_facts = _facts(document, INTERFACE)
@@ -296,20 +317,192 @@ def _profile(document: Mapping[str, Any], plan: EngineIR,
             })
         if len({item["name"] for item in interfaces}) != len(interfaces):
             raise DocumentError("INVALID_RIPV2_BINDING", "RIPv2 ports must map to unique ethg indices")
-        normalized.append({"owner": owner, "data": fact["data"],
+        normalized.append({"owner": owner, "protocol": "RIPv2", "data": fact["data"],
                            "interfaces": sorted(interfaces, key=lambda item: item["name"])})
     return sorted(normalized, key=lambda item: item["owner"])
 
 
-def source_ripv2_node_contract(document: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    """Independently declare the Router parameter effect of typed RIPv2 facts."""
+def _ripng_profile(document: Mapping[str, Any], plan: EngineIR,
+                   inventory: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Validate the bounded dual-router IPv6 RIPng profile from authored facts."""
+    if inventory.get("inet", {}).get("version") != INET_VERSION:
+        raise DocumentError("UNSUPPORTED_BINDING", "RIPng adapter requires pinned INET 4.7.0")
+    _rip_source_contract(inventory)
+    instances = sorted(_facts(document, RIPNG_INSTANCE), key=lambda fact: fact.get("ownerId", ""))
+    interface_facts = _facts(document, RIPNG_INTERFACE)
+    if not instances and not interface_facts:
+        return []
+    if _facts(document, INSTANCE) or _facts(document, INTERFACE):
+        raise DocumentError("UNSUPPORTED_RIP_COMPOSITION", "RIPv2 and RIPng cannot share this bounded adapter profile")
+
+    nodes = {node.identity: node for node in plan.nodes}
+    routers = {node.identity for node in plan.nodes if node.ned_type == ROUTER}
+    hosts = {node.identity for node in plan.nodes if node.ned_type == HOST}
+    configs = {node.identity for node in plan.nodes if node.ned_type == IPV6_CONFIGURATOR}
+    owners = {fact.get("ownerId") for fact in instances}
+    if len(routers) != 2 or len(hosts) != 2 or len(configs) != 1 or owners != routers or len(instances) != 2:
+        raise DocumentError(
+            "UNSUPPORTED_RIPNG_PROFILE",
+            "RIPng @1 supports two INET Router modules, two StandardHosts and one IPv6 configurator",
+        )
+    if set(nodes) != routers | hosts | configs:
+        raise DocumentError("UNSUPPORTED_RIPNG_PROFILE", "RIPng @1 requires only the authored two-router IPv6 profile")
+    elements = {item["id"]: item for item in document.get("elements", [])}
+    ports = {identity: item for identity, item in elements.items()
+             if item.get("kind") == "network.interface"}
+    device_ports = {identity: [] for identity in routers | hosts}
+    for port in ports.values():
+        parent = port.get("parentId")
+        if parent not in device_ports:
+            raise DocumentError("UNSUPPORTED_RIPNG_PROFILE", "RIPng @1 does not permit unbound interface owners")
+        properties = port.get("properties", {})
+        binding = properties.get("binding", {})
+        if (properties.get("adminState") != "up" or properties.get("mediaKind") != "network.ethernet"
+                or binding.get("gate") != "ethg" or type(binding.get("index")) is not int
+                or binding["index"] < 0):
+            raise DocumentError("UNSUPPORTED_RIPNG_PROFILE", "RIPng @1 requires active indexed Ethernet interfaces")
+        device_ports[parent].append(port)
+    if (any(len(device_ports[router]) != 2 for router in routers)
+            or any(len(device_ports[host]) != 1 for host in hosts) or len(ports) != 6):
+        raise DocumentError("UNSUPPORTED_RIPNG_PROFILE", "RIPng @1 requires two ports per router and one per host")
+
+    expected_fact_kinds = KINDS | {IPV6_ADDRESS + "@1", IPV6_ROUTE + "@1", "network.traffic.icmpv6@1"}
+    if any(_key(fact) not in expected_fact_kinds for fact in document.get("facts", [])):
+        raise DocumentError("UNSUPPORTED_RIPNG_COMPOSITION", "RIPng @1 rejects facts outside its declared IPv6 route profile")
+    if any(fact.get("kind", "").startswith("network.ipv4.") for fact in document.get("facts", [])):
+        raise DocumentError("UNSUPPORTED_RIPNG_PROFILE", "RIPng @1 is an IPv6-only profile")
+    if any(setting.path.casefold().startswith("rip.") for setting in plan.settings):
+        raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "typed RIPng owns all rip module settings")
+    instances_by_owner = {}
+    for fact in instances:
+        owner = fact.get("ownerId")
+        if owner in instances_by_owner or owner not in routers:
+            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "RIPng process must be unique per router")
+        data = fact.get("data", {})
+        startup = _seconds(data.get("startupTime"), "startupTime")
+        interval = _seconds(data.get("updateInterval"), "updateInterval")
+        expiry = _seconds(data.get("routeExpiryTime"), "routeExpiryTime")
+        purge = _seconds(data.get("routePurgeTime"), "routePurgeTime")
+        hold_down = _seconds(data.get("holdDownTime"), "holdDownTime")
+        trigger_delay = _seconds(data.get("triggeredUpdateDelay"), "triggeredUpdateDelay")
+        if (type(data.get("triggeredUpdate")) is not bool or startup < 0 or interval <= 0
+                or expiry <= interval or purge <= 0 or hold_down < 0
+                or trigger_delay < 0 or trigger_delay > interval
+                or startup + interval >= duration_seconds(document["simulation"]["simTimeLimit"])):
+            raise DocumentError("UNSUPPORTED_RIPNG_PROFILE", "RIPng timers must be bounded by the simulation horizon")
+        instances_by_owner[owner] = fact
+
+    policies = {}
+    for fact in interface_facts:
+        port_id = fact.get("ownerId")
+        port = ports.get(port_id)
+        if (port_id in policies or port is None or port.get("parentId") not in routers
+                or port.get("properties", {}).get("adminState") != "up"):
+            raise DocumentError("INVALID_RIPNG_BINDING", "RIPng interface fact must own one active router interface")
+        data = fact.get("data", {})
+        metric, mode = data.get("metric"), data.get("mode")
+        if type(metric) is not int or not 1 <= metric <= 15 or mode not in RIPNG_MODES:
+            raise DocumentError("INVALID_FACT_VALUE", "RIPng interface requires metric 1..15 and a pinned INET mode")
+        policies[port_id] = data
+    router_ports = {port["id"] for router in routers for port in device_ports[router]}
+    if set(policies) != router_ports:
+        raise DocumentError("NOT_SEMANTICALLY_BOUND", "every RIPng router interface requires an explicit policy fact")
+
+    addresses = {}
+    address_rows = _facts(document, IPV6_ADDRESS)
+    for fact in address_rows:
+        port_id = fact.get("ownerId")
+        data = fact.get("data", {})
+        try:
+            address = ipaddress.IPv6Address(data["address"])
+        except (KeyError, TypeError, ValueError) as error:
+            raise DocumentError("INVALID_FACT_VALUE", "RIPng interface address is invalid") from error
+        prefix = data.get("prefixLength")
+        if (port_id not in ports or port_id in addresses or type(prefix) is not int or prefix != 64
+                or str(address) != data["address"] or address.is_link_local or address.is_multicast
+                or address.is_unspecified or address.is_loopback or address.ipv4_mapped is not None):
+            raise DocumentError("INVALID_RIPNG_PROFILE", "RIPng @1 requires one canonical global-unicast IPv6 /64 per port")
+        if address not in ipaddress.IPv6Network("2000::/3"):
+            raise DocumentError("INVALID_RIPNG_PROFILE", "RIPng @1 requires a global-unicast IPv6 interface address")
+        addresses[port_id] = (address, ipaddress.IPv6Network((address, 64), strict=False))
+    if set(addresses) != set(ports) or len({row[0] for row in addresses.values()}) != len(ports):
+        raise DocumentError("NOT_SEMANTICALLY_BOUND", "RIPng @1 requires a unique IPv6 address on every active interface")
+
+    links = [row for row in document.get("relations", []) if row.get("kind") == "network.physical-link"]
+    if len(links) != 3:
+        raise DocumentError("UNSUPPORTED_RIPNG_TOPOLOGY", "RIPng @1 requires two host links and one router link")
+    degree = {port_id: [] for port_id in ports}
+    prefixes = set()
+    for link in links:
+        left, right = link.get("sourceId"), link.get("targetId")
+        if left not in ports or right not in ports or left == right:
+            raise DocumentError("INVALID_RIPNG_TOPOLOGY", "RIPng link has an invalid endpoint")
+        left_network, right_network = addresses[left][1], addresses[right][1]
+        if left_network != right_network or left_network in prefixes:
+            raise DocumentError("INVALID_RIPNG_TOPOLOGY", "each direct Ethernet segment needs its own shared IPv6 /64")
+        prefixes.add(left_network)
+        degree[left].append(right)
+        degree[right].append(left)
+    if any(len(neighbors) != 1 for neighbors in degree.values()):
+        raise DocumentError("INVALID_RIPNG_TOPOLOGY", "RIPng @1 requires exactly one direct link per interface")
+
+    router_pairs, host_pairs = [], []
+    for port_id, neighbors in degree.items():
+        peer = neighbors[0]
+        owner, peer_owner = ports[port_id]["parentId"], ports[peer]["parentId"]
+        if owner in routers and peer_owner in routers:
+            router_pairs.append((owner, port_id, peer_owner, peer))
+        elif owner in routers and peer_owner in hosts:
+            host_pairs.append((owner, port_id, peer_owner, peer))
+    if (len(router_pairs) != 2 or len(host_pairs) != 2
+            or {pair[0] for pair in router_pairs} != routers
+            or {pair[0] for pair in host_pairs} != routers
+            or len({pair[2] for pair in host_pairs}) != 2):
+        raise DocumentError("UNSUPPORTED_RIPNG_TOPOLOGY", "RIPng @1 requires two directly linked routers and one host per router")
+
+    routes = _facts(document, IPV6_ROUTE)
+    if len(routes) != 2 or {fact.get("ownerId") for fact in routes} != hosts:
+        raise DocumentError("UNSUPPORTED_RIPNG_TOPOLOGY", "RIPng @1 requires one explicit host default route per endpoint")
+    for route in routes:
+        owner = route["ownerId"]
+        host_port, = (port["id"] for port in device_ports[owner])
+        peer_port = degree[host_port][0]
+        data = route.get("data", {})
+        outgoing = [ref.get("targetId") for ref in route.get("references", [])
+                    if ref.get("role") == "outgoing-interface"]
+        if (data.get("destination") != "::/0" or outgoing != [host_port]
+                or data.get("nextHop") != str(addresses[peer_port][0])
+                or ports[peer_port]["parentId"] not in routers):
+            raise DocumentError("INVALID_RIPNG_TOPOLOGY", "host default route must explicitly use its attached router")
+
+    normalized = []
+    for owner in sorted(routers):
+        interfaces = []
+        for port in device_ports[owner]:
+            binding = port["properties"]["binding"]
+            interfaces.append({"port": port["id"], "name": "eth[" + str(binding["index"]) + "]",
+                               "metric": policies[port["id"]]["metric"],
+                               "mode": policies[port["id"]]["mode"]})
+        normalized.append({"owner": owner, "protocol": "RIPng",
+                           "routeTablePath": "^.ipv6.routingTable",
+                           "data": instances_by_owner[owner]["data"],
+                           "interfaces": sorted(interfaces, key=lambda item: item["name"])})
+    return normalized
+
+
+def source_rip_node_contract(document: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """Independently declare Router.hasRip for either typed IP family."""
     expected: dict[str, dict[str, Any]] = {}
-    for fact in _facts(document, INSTANCE):
+    for fact in _facts(document, INSTANCE) + _facts(document, RIPNG_INSTANCE):
         owner = fact.get("ownerId")
         if not isinstance(owner, str) or owner in expected:
-            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "RIPv2 instance must be unique per router")
+            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "RIP instance must be unique per router")
         expected[owner] = {"hasRip": True}
     return expected
+
+
+# Keep the old internal name available to existing callers.
+source_ripv2_node_contract = source_rip_node_contract
 
 
 def _source_xml(item: Mapping[str, Any]) -> str:
@@ -325,9 +518,10 @@ def _source_xml(item: Mapping[str, Any]) -> str:
 
 def _source_settings(item: Mapping[str, Any]) -> tuple[EngineSetting, ...]:
     owner, data = item["owner"], item["data"]
-    return (
-        EngineSetting("module", "rip.mode", "RIPv2", module_id=owner),
-        EngineSetting("module", "rip.udpPort", 520, module_id=owner),
+    protocol = item["protocol"]
+    settings = [
+        EngineSetting("module", "rip.mode", protocol, module_id=owner),
+        EngineSetting("module", "rip.udpPort", 521 if protocol == "RIPng" else 520, module_id=owner),
         EngineSetting("module", "rip.ripConfig",
                       {"type": "xml", "value": _source_xml(item)}, module_id=owner),
         EngineSetting("module", "rip.startupTime",
@@ -343,18 +537,29 @@ def _source_settings(item: Mapping[str, Any]) -> tuple[EngineSetting, ...]:
         EngineSetting("module", "rip.triggeredUpdate", data["triggeredUpdate"], module_id=owner),
         EngineSetting("module", "rip.triggeredUpdateDelay",
                       {"type": "duration", "value": data["triggeredUpdateDelay"]}, module_id=owner),
-    )
+    ]
+    if protocol == "RIPng":
+        settings.append(EngineSetting("module", "rip.routingTableModule",
+                                      item["routeTablePath"], module_id=owner))
+    return tuple(settings)
 
 
-def source_ripv2_ini_contract(
+def source_rip_ini_contract(
     document: Mapping[str, Any], plan: EngineIR,
     inventory: Mapping[str, Any],
 ) -> tuple[EngineSetting, ...]:
-    """Build expected RIPv2 settings independently from the renderer output."""
-    if not _facts(document, INSTANCE) and not _facts(document, INTERFACE):
+    """Build independently expected RIPv2 or RIPng settings from source facts."""
+    if not any(_facts(document, kind) for kind in (INSTANCE, INTERFACE, RIPNG_INSTANCE, RIPNG_INTERFACE)):
         return ()
-    model = _profile(document, plan, inventory)
+    model = []
+    if _facts(document, INSTANCE) or _facts(document, INTERFACE):
+        model.extend(_profile(document, plan, inventory))
+    if _facts(document, RIPNG_INSTANCE) or _facts(document, RIPNG_INTERFACE):
+        model.extend(_ripng_profile(document, plan, inventory))
     return tuple(setting for item in model for setting in _source_settings(item))
+
+
+source_ripv2_ini_contract = source_rip_ini_contract
 
 
 def _render_xml(item: Mapping[str, Any]) -> str:
@@ -369,9 +574,10 @@ def _render_xml(item: Mapping[str, Any]) -> str:
 
 def _render_settings(item: Mapping[str, Any]) -> tuple[EngineSetting, ...]:
     owner, data = item["owner"], item["data"]
-    return (
-        EngineSetting("module", "rip.mode", "RIPv2", module_id=owner),
-        EngineSetting("module", "rip.udpPort", 520, module_id=owner),
+    protocol = item["protocol"]
+    settings = [
+        EngineSetting("module", "rip.mode", protocol, module_id=owner),
+        EngineSetting("module", "rip.udpPort", 521 if protocol == "RIPng" else 520, module_id=owner),
         EngineSetting("module", "rip.ripConfig",
                       {"type": "xml", "value": _render_xml(item)}, module_id=owner),
         EngineSetting("module", "rip.startupTime",
@@ -387,13 +593,21 @@ def _render_settings(item: Mapping[str, Any]) -> tuple[EngineSetting, ...]:
         EngineSetting("module", "rip.triggeredUpdate", data["triggeredUpdate"], module_id=owner),
         EngineSetting("module", "rip.triggeredUpdateDelay",
                       {"type": "duration", "value": data["triggeredUpdateDelay"]}, module_id=owner),
-    )
+    ]
+    if protocol == "RIPng":
+        settings.append(EngineSetting("module", "rip.routingTableModule",
+                                      item["routeTablePath"], module_id=owner))
+    return tuple(settings)
 
 
 def project_v3_ripv2_to_ir(
     document: dict[str, Any], plan: EngineIR, inventory: Mapping[str, Any],
 ) -> EngineIR:
-    model = _profile(document, plan, inventory)
+    model = []
+    if _facts(document, INSTANCE) or _facts(document, INTERFACE):
+        model.extend(_profile(document, plan, inventory))
+    if _facts(document, RIPNG_INSTANCE) or _facts(document, RIPNG_INTERFACE):
+        model.extend(_ripng_profile(document, plan, inventory))
     if not model:
         return plan
     by_owner = {item["owner"]: item for item in model}
@@ -408,3 +622,6 @@ def project_v3_ripv2_to_ir(
         for setting in _render_settings(item)
     )
     return replace(plan, nodes=nodes, settings=plan.settings + settings)
+
+
+project_v3_rip_to_ir = project_v3_ripv2_to_ir

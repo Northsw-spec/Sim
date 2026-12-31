@@ -162,6 +162,12 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-ripv2-evidence" \
             --timeout 55
+      - name: Verify bounded native RIPng IPv6 route learning and NoRIP control
+        run: |
+          python3 tools/run_v3_ripng_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-ripng-evidence" \
+            --timeout 55
       - name: Verify native IPv4 EIGRP routes with a passive-peer control
         run: |
           python3 tools/run_v3_eigrp_integration.py \

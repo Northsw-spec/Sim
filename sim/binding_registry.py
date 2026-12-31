@@ -145,8 +145,9 @@ from .inet_bgpv4_binding import (
     project_v3_bgpv4_to_ir, source_bgp_ini_contract, source_bgp_node_contract,
 )
 from .inet_ripv2_binding import (
-    BINDING_ID as RIPV2_BINDING_ID, KINDS as RIPV2_KINDS,
-    project_v3_ripv2_to_ir, source_ripv2_ini_contract, source_ripv2_node_contract,
+    BINDING_ID as RIP_BINDING_ID, KINDS as RIP_KINDS,
+    RIPV2_KINDS, RIPNG_KINDS, project_v3_rip_to_ir,
+    source_rip_ini_contract, source_rip_node_contract,
 )
 from .inet_link_failure_binding import (
     BINDING_ID as LINK_FAILURE_BINDING_ID,
@@ -401,16 +402,22 @@ GRAPH_BINDINGS = (
         module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
-        id=RIPV2_BINDING_ID, inet_version=INET_VERSION, kinds=RIPV2_KINDS,
-        renderer=project_v3_ripv2_to_ir, requires=frozenset({IPV4_BINDING_ID}),
+        id=RIP_BINDING_ID, inet_version=INET_VERSION, kinds=RIP_KINDS,
+        renderer=project_v3_rip_to_ir,
+        requires_by_kind=tuple(
+            (kind, frozenset({IPV4_BINDING_ID})) for kind in sorted(RIPV2_KINDS)
+        ) + tuple(
+            (kind, frozenset({IPV6_BINDING_ID})) for kind in sorted(RIPNG_KINDS)
+        ),
         setting_claims=frozenset({
             "rip.mode", "rip.udpPort", "rip.ripConfig", "rip.startupTime",
             "rip.updateInterval", "rip.routeExpiryTime", "rip.routePurgeTime",
             "rip.holdDownTime", "rip.triggeredUpdate", "rip.triggeredUpdateDelay",
+            "rip.routingTableModule",
         }),
         node_parameter_claims=frozenset({"hasRip"}),
-        node_source_contract=source_ripv2_node_contract,
-        setting_source_contract=source_ripv2_ini_contract,
+        node_source_contract=source_rip_node_contract,
+        setting_source_contract=source_rip_ini_contract,
         allowed_setting_scopes=frozenset({"module"}),
         module_targets_must_own_facts=True,
     ),

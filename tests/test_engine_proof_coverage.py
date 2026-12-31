@@ -50,7 +50,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         suites = validate_contract(MANIFEST)
         # Requiring named protocol suites is a stronger invariant than
         # freezing the count when capabilities expand.
-        self.assertEqual(len(suites), 35)
+        self.assertEqual(len(suites), 36)
         dns = next(x for x in suites if x["id"] == "v3-dns-evidence")
         self.assertEqual(dns["expectedCases"], 2)
         self.assertEqual(dns["requiredCaseIds"], ["dns-a-positive"])
@@ -838,8 +838,8 @@ class EngineProofCoverageContracts(unittest.TestCase):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 161)
-        self.assertEqual(len(MANIFEST["suites"]), 35)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 163)
+        self.assertEqual(len(MANIFEST["suites"]), 36)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):
                 expected = suite["allCaseIds"]
@@ -1086,6 +1086,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         from tools.typed_v3_dns_fixture import dns_document
         from tools.typed_v3_bgp_fixture import bgp_direct_pair_document
         from tools.typed_v3_ripv2_fixture import ripv2_direct_pair_document
+        from tools.typed_v3_ripng_fixture import ripng_direct_pair_document
         from tools.run_v3_control_integration import cases as control_cases
         from tools.typed_v3_arp_fixture import arp_document
         from tools.typed_v3_sctp_fixture import sctp_document
@@ -1125,6 +1126,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
             tftp_document(),
             bgp_direct_pair_document(),
             ripv2_direct_pair_document(),
+            ripng_direct_pair_document(),
             ospfv3_document(),
             ipv4_nat_document(),
             ipv4_acl_document("permit"),

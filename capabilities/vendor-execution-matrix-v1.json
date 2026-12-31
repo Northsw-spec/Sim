@@ -171,7 +171,7 @@
     "NTP",
     "BGP beyond the bounded direct eBGPv4 @1 profile",
     "OSPFv3 beyond the bounded two-router IPv6 direct-link profile",
-    "RIP beyond the bounded INET 4.7.0 RIPv2 @1 profile",
+    "RIP beyond the bounded INET 4.7.0 RIPv2 @1 and RIPng @1 profiles",
     "EIGRP vendor semantics",
     "IS-IS",
     "MPLS",

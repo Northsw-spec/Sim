@@ -2,12 +2,15 @@
 export function createRoutingEditors(context){
   const {state,changeSource,select,newUuid,paragraph,action,inspectorEditor}=context;
   function ripngPort(section,port){
-    const kind="network.routing.ripng";
-    const matches=f=>f.kind===kind&&f.kindVersion===1&&f.ownerId===port.parentId&&
-      f.references.some(r=>r.role==="interface"&&r.targetId===port.id);
+    const kind="network.routing.ripng.interface";
+    const instanceKind="network.routing.ripng.instance";
+    const matches=f=>f.kind===kind&&f.kindVersion===1&&f.ownerId===port.id;
     const current=state.document.facts.find(matches);
     if(current)action(section,"Stäng av RIPng på porten",()=>changeSource(d=>{
-      d.facts=d.facts.filter(f=>!matches(f));
+      d.facts=d.facts.filter(f=>f.id!==current.id);
+      if(!d.facts.some(f=>f.kind===kind&&f.kindVersion===1&&
+          d.elements.find(e=>e.id===f.ownerId)?.parentId===port.parentId))
+        d.facts=d.facts.filter(f=>!(f.kind===instanceKind&&f.kindVersion===1&&f.ownerId===port.parentId));
     }));
     const address=state.document.facts.find(f=>f.kind==="network.ipv6.address"&&f.ownerId===port.id);
     if(!address||port.properties.adminState!=="up")return;
@@ -32,8 +35,13 @@ export function createRoutingEditors(context){
         const data={metric:metric.valueAsNumber,mode:mode.value};
         const fact=d.facts.find(matches);
         if(fact)fact.data=data;
-        else d.facts.push({id:"ripng-"+newUuid().replaceAll("-",""),kind,kindVersion:1,
-          ownerId:port.parentId,data,references:[{role:"interface",targetId:port.id}]});
+        else d.facts.push({id:"ripng-interface-"+newUuid().replaceAll("-",""),kind,kindVersion:1,
+          ownerId:port.id,data,references:[]});
+        if(!d.facts.some(f=>f.kind===instanceKind&&f.kindVersion===1&&f.ownerId===port.parentId))
+          d.facts.push({id:"ripng-instance-"+newUuid().replaceAll("-",""),kind:instanceKind,kindVersion:1,
+            ownerId:port.parentId,data:{startupTime:"0.1s",updateInterval:"2s",routeExpiryTime:"30s",
+              routePurgeTime:"30s",holdDownTime:"0s",triggeredUpdate:true,triggeredUpdateDelay:"0.1s"},
+            references:[]});
       });
     });
   }

@@ -47,7 +47,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     reports = [_verified_case(label, document, expected, output=output,
                engine_root=args.engine_root.resolve(), inventory_path=args.inventory.resolve(),
-               timeout=args.timeout, record_eventlog=True, record_pcap=True)
+               timeout=args.timeout, record_eventlog=True)
                for label, document, expected in cases()]
     if (len({r["commitSha"] for r in reports}) != 1
             or not all(r["workingTreeClean"] for r in reports)):
