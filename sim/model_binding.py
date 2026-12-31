@@ -24,6 +24,7 @@ PRODUCT_EXTENSION_SOURCES = {
     "SimIpfix": ("SimIpfix",),
     "SimBfd": ("SimBfd",),
     "SimRipng": ("SimRipng",),
+    "SimMrpRelay": ("SimMrpRelay",),
     "SimNtp": ("SimNtp",),
     "SimSyslog": ("SimSyslog",),
     "SimSnmp": ("SimSnmp",),

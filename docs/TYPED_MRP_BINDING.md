@@ -15,7 +15,10 @@ Råa parametrar som konkurrerar med den typade bindningen avvisas.
 
 Adaptern kräver en explicit `L2NetworkConfigurator` med namnet
 `l2NetworkConfigurator`. INET sköter MRP-ramar, porttillstånd och
-topologiändringar. Adaptern skapar ingen separat protokollsimulator.
+topologiändringar. Sim:s `SimMrpRelay` ärver INET:s relay och avgränsar
+klassificeringen till MRP:s MAC-adresser. INET 4.7.0:s bitvisa kontroll
+klassificerar även Ethernet broadcast som MRP och hindrar då bland annat
+ARP från att passera ringportar. Tillägget byggs mot den låsta motorn.
 
 Native-provet kör en ring med avbrott och återanslutning samt en obruten
 kontroll. ICMP-resultatet och de hashbundna MRP-vektorerna kontrolleras

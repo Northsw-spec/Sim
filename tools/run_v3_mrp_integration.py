@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,13 +26,22 @@ def main() -> int:
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
+    built = subprocess.run([
+        sys.executable, str(ROOT / "tools/build_product_extension.py"),
+        "--extension", "SimMrpRelay", "--engine-root", str(args.engine_root.resolve()),
+        "--output", str(output / "native-product"),
+    ], cwd=ROOT, capture_output=True, text=True, timeout=180)
+    if built.returncode:
+        raise RuntimeError("SimMrpRelay native build failed: " + built.stderr[-8000:])
+    extension = Path(json.loads(built.stdout)["manifest"])
     results = []
     for broken in (True, False):
         document = mrp_document(broken=broken)
         label = document["id"]
         result = _verified_case(label, document, mrp_expectations(), output=output,
                                 engine_root=args.engine_root.resolve(),
-                                inventory_path=args.inventory.resolve(), timeout=args.timeout)
+                                inventory_path=args.inventory.resolve(), timeout=args.timeout,
+                                extension_manifest=extension)
         manifest_path, = (output / label).glob("scenario-*/manifest.json")
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         result["mrpObservations"] = verify_mrp_states(manifest_path.parent, manifest, document)

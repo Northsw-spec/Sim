@@ -11,13 +11,15 @@ BINDING_ID = "inet-4.7.0-mrp-single-ring-v1"
 KIND = "network.layer2.mrp"
 SWITCH = "inet.node.ethernet.EthernetSwitch"
 MRP = "inet.linklayer.mrp.Mrp"
+RELAY = "inet.linklayer.mrp.MrpRelay"
 L2_CONFIG = "inet.linklayer.configurator.common.L2NetworkConfigurator"
 SOURCE_HASHES = {
     SWITCH: "66b3183d7998d691e48761ae0245cc9ac32688710158fccca843eb5e035d3482",
     MRP: "5e9307f39289f1ca0e7d1196facf70d070b369a517af59fbc935713e39c93dad",
+    RELAY: "abca9dbb924a719088e53e0c0f38431207ee8234970a5f67b855c5e20ab8107e",
     L2_CONFIG: "3844672de6ceb641bac8296fb3d2b4c79d430caeff28e05855c268099fcc8f17",
 }
-PATHS = frozenset({"mrp.mrpRole", "mrp.ringPort1", "mrp.ringPort2",
+PATHS = frozenset({"bridging.typename", "mrp.mrpRole", "mrp.ringPort1", "mrp.ringPort2",
                    "mrp.uuid0", "mrp.uuid1", "mrp.timingProfile"})
 
 
@@ -176,6 +178,7 @@ def source_mrp_settings(document: Mapping[str, Any], plan: EngineIR,
     profiles = _profiles(document, plan, inventory)
     settings = []
     for owner, p in sorted(profiles.items()):
+        settings.append(EngineSetting("module", "bridging.typename", "sim.observers.SimMrpRelay", module_id=owner))
         for path, value in (("mrp.mrpRole", p["role"]), ("mrp.ringPort1", p["port1"]),
                             ("mrp.ringPort2", p["port2"]), ("mrp.uuid0", p["uuid0"]),
                             ("mrp.uuid1", p["uuid1"]),
@@ -193,7 +196,8 @@ def project_v3_mrp_to_ir(document: dict[str, Any], plan: EngineIR,
                   if n.identity in profiles else n for n in plan.nodes)
     settings = []
     for owner, p in sorted(profiles.items()):
-        values = {"mrp.mrpRole": p["role"], "mrp.ringPort1": p["port1"],
+        values = {"bridging.typename": "sim.observers.SimMrpRelay",
+                  "mrp.mrpRole": p["role"], "mrp.ringPort1": p["port1"],
                   "mrp.ringPort2": p["port2"], "mrp.uuid0": p["uuid0"],
                   "mrp.uuid1": p["uuid1"],
                   "mrp.timingProfile": {"type": "duration", "value": str(p["timingMs"]) + "ms"}}

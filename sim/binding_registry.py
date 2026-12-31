@@ -476,6 +476,7 @@ GRAPH_BINDINGS = (
     GraphBindingContract(
         id=MRP_BINDING_ID, inet_version=INET_VERSION,
         kinds=frozenset({MRP_KIND + "@1"}), renderer=project_v3_mrp_to_ir,
+        product_types=frozenset({"sim.observers.SimMrpRelay"}),
         node_parameter_claims=frozenset({"hasMrp"}),
         node_source_contract=source_mrp_node_contract,
         setting_claims=MRP_PATHS, setting_source_contract=source_mrp_settings,
