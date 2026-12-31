@@ -83,6 +83,8 @@ EVIDENCE_SOURCE_FILES = (
     "sim/observers/cpp/SimSyslog.cc",
     "sim/pcap_syslog.py",
     "sim/observers/SimNtp.ned",
+    "sim/observers/SimMrpRelay.ned",
+    "sim/observers/cpp/SimMrpRelay.cc",
     "sim/observers/SimRipng.ned",
     "sim/observers/cpp/SimRipng.cc",
     "sim/observers/cpp/SimNtp.cc",

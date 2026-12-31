@@ -414,6 +414,13 @@ PRODUCT_NED_CONTRACTS: tuple[NedTypeContract, ...] = (
         complete_parameter_inheritance=False,
     ),
     NedTypeContract(
+        "sim.observers.SimMrpRelay",
+        "877af74eab1e9ec39bfc08452641a7d7eecda46306b8e8b15ffbd9d4cf0c46cf",
+        parent="inet.linklayer.mrp.MrpRelay",
+        implements=frozenset({"inet.linklayer.contract.IMacRelayUnit"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
         "sim.observers.SimRipng",
         "9c0b424e46a9a2ec130c07cf031353d531c90ecda6db0cd4de8516a6b818250e",
         implements=frozenset({"inet.applications.contract.IApp"}),

@@ -11724,6 +11724,18 @@
       "status": "BINDING_IMPLEMENTED",
       "type": "sim.observers.SimRipng",
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimMrpRelay.cc",
+      "cppSourceSha256": "9656d2b04dab53fa0f1946fb05fd91fd83b932fe2f0d734f6d02ec608d03fc9f",
+      "extension": "SimMrpRelay",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimMrpRelay.ned",
+      "nedSourceSha256": "877af74eab1e9ec39bfc08452641a7d7eecda46306b8e8b15ffbd9d4cf0c46cf",
+      "scope": "INET 4.7.0 MRP relay with exact MRP multicast destination matching, preserving ordinary Ethernet broadcast forwarding. Used by the bounded single-ring MRP binding.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimMrpRelay",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     }
   ],
   "schemaVersion": 1,
