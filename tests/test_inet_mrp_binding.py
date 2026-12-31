@@ -28,6 +28,8 @@ class MrpBindingTests(unittest.TestCase):
         self.assertIn('SwitchB.mrp.mrpRole = "MRC"', output.ini_source)
         self.assertIn("SwitchA.mrp.timingProfile = 500ms", output.ini_source)
         self.assertIn('SwitchA.bridging.typename = "sim.observers.SimMrpRelay"', output.ini_source)
+        self.assertIn('**.cmdenv-log-level = "warn"', output.ini_source)
+        self.assertIn('cmdenv-event-banners = false', output.ini_source)
         for owner in ("switch-a", "switch-b", "switch-c"):
             instance(doc, owner)["references"] = []
         legacy = compile_document(doc, INVENTORY)

@@ -52,6 +52,11 @@ def mrp_document(*, broken: bool = True) -> dict:
     ):
         _add_link(doc, name, port_id(a, ai), port_id(b, bi))
     doc["inetOverrides"]["settings"].extend([
+        # MRP emits periodic control frames on every ring port. The native
+        # state and ping vectors carry the evidence, so bound the console
+        # output without changing the engine's log or evidence limits.
+        {"scope": "pattern", "pattern": "**", "path": "cmdenv-log-level", "value": "warn"},
+        {"scope": "global", "path": "cmdenv-event-banners", "value": False},
         {"scope": "pattern", "pattern": "**", "path": "fcsMode", "value": "computed"},
         {"scope": "pattern", "pattern": "**", "path": "checksumMode", "value": "computed"},
         {"scope": "pattern", "pattern": "**", "path": "llc.typename", "value": "Ieee8022Llc"},
