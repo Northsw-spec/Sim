@@ -37,7 +37,7 @@ def main() -> int:
         result = _verified_case(
             label, document, expected, output=output,
             engine_root=args.engine_root.resolve(), inventory_path=args.inventory.resolve(),
-            timeout=args.timeout, record_pcap=True,
+            timeout=args.timeout, record_eventlog=True, record_pcap=True,
         )
         manifest_path, = (output / label).glob("scenario-*/manifest.json")
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
