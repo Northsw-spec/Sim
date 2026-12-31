@@ -168,7 +168,7 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-eigrp-evidence" \
             --timeout 45
-      - name: Verify native SCTP echo with a broken-link control
+      - name: Verify native SCTP echo with a silent-server control
         run: |
           python3 tools/run_v3_sctp_integration.py \
             --engine-root "$RUNNER_TEMP/sim-engine" \

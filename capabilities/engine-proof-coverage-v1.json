@@ -1111,8 +1111,8 @@
       "format": "results",
       "expectedCases": 2,
       "requiredCaseIds": ["typed-v3-sctp-echo"],
-      "requiredNegativeIds": ["typed-v3-sctp-link-down"],
-      "allCaseIds": ["typed-v3-sctp-echo", "typed-v3-sctp-link-down"]
+      "requiredNegativeIds": ["typed-v3-sctp-server-silent"],
+      "allCaseIds": ["typed-v3-sctp-echo", "typed-v3-sctp-server-silent"]
     },
     {
       "id": "v3-ripv2-evidence",

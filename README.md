@@ -66,6 +66,9 @@ does not reply.
 The protocol editor also configures bounded IPv4 PIM-DM and PIM-SM interfaces.
 Their current native proof covers Hello packet headers with one-router controls,
 not multicast data-plane forwarding.
+The SCTP editor configures a native IPv4 client/server pair, including whether
+the server echoes received messages. Native proof compares a responding server
+with an otherwise identical silent-server control.
 IPv6 labs cover missing forward and return routes and incorrect prefixes.
 Additional IPv4 labs cover a missing client gateway, a wrong default next hop,
 and a stale specific route overriding the default.

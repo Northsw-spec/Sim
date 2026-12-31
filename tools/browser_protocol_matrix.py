@@ -322,9 +322,11 @@ def exercise_active_protocol_editors(page, origin: str, access_key: str,
         "Ekoserver": "matrix-server", "Port": 6000, "Strömmar": 5,
         "Antal meddelanden": 4, "Byte per meddelande": 256, "Starttid": "2s",
     })
-    panel.locator('input[type="checkbox"]').set_checked(False)
+    panel.get_by_label("Ordnad leverans per ström").set_checked(False)
+    panel.get_by_label("Servern ekoar meddelanden").set_checked(True)
     document = _apply(page, panel, "Skapa SCTP-anslutning", engine_compilable=True)
-    _assert_data(document, "network.service.sctp-echo", {"listenPort": 6000, "streams": 5},
+    _assert_data(document, "network.service.sctp-echo", {"listenPort": 6000, "streams": 5,
+                 "echo": True},
                  "matrix-server")
     _assert_data(document, "network.traffic.sctp-association", {
         "destinationAddress": "192.0.2.123", "destinationPort": 6000, "streams": 5,
@@ -337,9 +339,11 @@ def exercise_active_protocol_editors(page, origin: str, access_key: str,
         "Ekoserver": "matrix-server", "Port": 6001, "Strömmar": 6,
         "Antal meddelanden": 5, "Byte per meddelande": 300, "Starttid": "3s",
     })
-    panel.locator('input[type="checkbox"]').set_checked(True)
+    panel.get_by_label("Ordnad leverans per ström").set_checked(True)
+    panel.get_by_label("Servern ekoar meddelanden").set_checked(False)
     document = _apply(page, panel, "Uppdatera SCTP", engine_compilable=True)
-    _assert_data(document, "network.service.sctp-echo", {"listenPort": 6001, "streams": 6},
+    _assert_data(document, "network.service.sctp-echo", {"listenPort": 6001, "streams": 6,
+                 "echo": False},
                  "matrix-server")
     _assert_data(document, "network.traffic.sctp-association", {
         "destinationAddress": "192.0.2.123", "destinationPort": 6001, "streams": 6,

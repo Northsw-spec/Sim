@@ -19,12 +19,12 @@ INVENTORY = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text())
 
 
 class SctpBindingTests(unittest.TestCase):
-    def test_native_client_server_and_link_control(self):
+    def test_native_client_server_and_silent_control(self):
         binding, = (b for b in GRAPH_BINDINGS if b.id == BINDING_ID)
         self.assertEqual(binding.kinds, KINDS)
-        for broken in (False, True):
-            with self.subTest(broken=broken):
-                doc = sctp_document(broken=broken)
+        for silent in (False, True):
+            with self.subTest(silent=silent):
+                doc = sctp_document(silent=silent)
                 original = copy.deepcopy(doc)
                 plan = EngineIR.from_graph(doc)
                 projected = project_v3_sctp_to_ir(doc, plan, INVENTORY)
@@ -37,8 +37,8 @@ class SctpBindingTests(unittest.TestCase):
                 self.assertIn(".app[0].typename = \"SctpServer\"", ini)
                 self.assertIn(".app[0].numRequestsPerSession = 12", ini)
                 self.assertIn(".app[0].outboundStreams = 4", ini)
-                self.assertIn(".app[0].echo = true", ini)
-                self.assertEqual(any(f["kind"] == "network.fault.link-down" for f in doc["facts"]), broken)
+                self.assertIn(f".app[0].echo = {'false' if silent else 'true'}", ini)
+                self.assertFalse(any(f["kind"] == "network.fault.link-down" for f in doc["facts"]))
 
     def test_rejects_mismatches_and_raw_authorities(self):
         base = sctp_document()

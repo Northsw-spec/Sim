@@ -7,7 +7,8 @@
       "required": ["listenPort", "streams"],
       "fields": {
         "listenPort": {"type": "integer", "minimum": 1, "maximum": 65535},
-        "streams": {"type": "integer", "minimum": 1, "maximum": 16}
+        "streams": {"type": "integer", "minimum": 1, "maximum": 16},
+        "echo": {"type": "boolean"}
       },
       "roles": {}
     },

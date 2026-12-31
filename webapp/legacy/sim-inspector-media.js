@@ -184,7 +184,8 @@ export function createMediaEditors(context){
     const title=document.createElement("legend");title.textContent="SCTP över IPv4";
     panel.append(title);box.append(panel);
     if(current?.kind===serverKind){
-      paragraph(panel,"Ekoserver · port "+current.data.listenPort+" · "+current.data.streams+" strömmar");
+      paragraph(panel,"Ekoserver · port "+current.data.listenPort+" · "+current.data.streams+
+        " strömmar · eko "+(current.data.echo??true?"på":"av"));
       for(const client of clientsFor(host.id)){
         action(panel,"Redigera klient "+client.ownerId,()=>select({type:"node",id:client.ownerId}));
       }
@@ -228,12 +229,15 @@ export function createMediaEditors(context){
     const ordered=document.createElement("input");ordered.type="checkbox";
     ordered.checked=data.ordered??true;
     field("Ordnad leverans per ström ",ordered).className="";
+    const echo=document.createElement("input");echo.type="checkbox";
+    field("Servern ekoar meddelanden ",echo).className="";
     function sync(){
       const server=endpoints.get(peer.value);
       const shared=server&&clientsFor(peer.value).some(f=>f.id!==current?.id);
       port.disabled=streams.disabled=!!shared;
       port.value=server?.data.listenPort??data.destinationPort??5000;
       streams.value=server?.data.streams??data.streams??4;
+      echo.checked=server?.data.echo??true;
     }
     sync();peer.addEventListener("change",sync);
     action(panel,current?"Uppdatera SCTP":"Skapa SCTP-anslutning",()=>{
@@ -248,7 +252,7 @@ export function createMediaEditors(context){
           server={id:makeId(),kind:serverKind,kindVersion:1,ownerId:target,references:[]};
           d.facts.push(server);
         }
-        server.data={listenPort:Number(port.value),streams:Number(streams.value)};
+        server.data={listenPort:Number(port.value),streams:Number(streams.value),echo:echo.checked};
         let client=current&&d.facts.find(f=>f.id===current.id);
         if(!client){
           client={id:current?.id||makeId(),kind:clientKind,kindVersion:1,ownerId:host.id};

@@ -84,9 +84,11 @@ and start time. The adapter enables SCTP on both hosts and rejects conflicting
 raw application and transport settings.
 
 The native positive case checks the client send and receive counts. A matched
-control disconnects the Ethernet link before the association starts. The
-counters establish echo delivery, and the profile does not independently
-measure per-stream ordering, multihoming or partial reliability.
+control keeps the same association and transport setup while disabling the
+server's echo response. The counters establish that requests were sent and
+that the positive case received echoed replies while the silent-server case
+received none. The profile does not independently measure per-stream ordering,
+multihoming or partial reliability.
 
 ### IPv4 EIGRP routing
 

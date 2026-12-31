@@ -473,4 +473,13 @@ PIM-DM/PIM-SM-peerpar och respektive ensidig kontroll, återspelade från
 hashbundna Ethernet-PCAP-filer. Detta bevisar inte grannstatus eller
 multicast-forwarding. Se [PIM-koppling](TYPED_PIM_BINDING.md).
 
+## SCTP över IPv4
+
+`network.service.sctp-echo@1` och `network.traffic.sctp-association@1` styr
+INET 4.7.0:s inbyggda SCTP-server och klient. Serverns `echo`-fält är valfritt
+och är på som standard. Den native kontrollen stänger därför av serverns eko
+utan att ändra länken eller startvillkoren. Den verifierar skickade klientpaket
+och att endast ekofallet ger mottagna svar. Redigeringen exponerar samma
+serverbeteende för användaren.
+
 `MASTERPROMPT.md` och `STYRDOKUMENT.md` förblir överordnade.

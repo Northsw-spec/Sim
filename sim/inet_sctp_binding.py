@@ -117,12 +117,14 @@ def _profile(document: Mapping[str, Any], plan: EngineIR, inventory: Mapping[str
         c, s = client["data"], by_server[target]["data"]
         _require(set(c) == {"destinationAddress", "destinationPort", "streams", "messageCount",
                             "messageBytes", "ordered", "startTime"}
-                 and set(s) == {"listenPort", "streams"}, "Invalid SCTP fields")
+                 and set(s) in ({"listenPort", "streams"}, {"listenPort", "streams", "echo"}),
+                 "Invalid SCTP fields")
         for data, key, limit in ((c, "destinationPort", 65535), (s, "listenPort", 65535),
                                  (c, "streams", 16), (s, "streams", 16),
                                  (c, "messageCount", 64), (c, "messageBytes", 1200)):
             _require(type(data[key]) is int and 1 <= data[key] <= limit, "Invalid SCTP " + key)
-        _require(type(c["ordered"]) is bool and c["streams"] == s["streams"]
+        _require(type(c["ordered"]) is bool and type(s.get("echo", True)) is bool
+                 and c["streams"] == s["streams"]
                  and c["destinationPort"] == s["listenPort"], "SCTP stream or port mismatch")
         try:
             address = str(IPv4Address(c["destinationAddress"]))
@@ -145,7 +147,8 @@ def source_sctp_apps(document: Mapping[str, Any]) -> dict[str, list[dict[str, An
         streams = data["streams"]
         if kind == SERVER:
             fields = {"typename": "SctpServer", "localPort": data["listenPort"],
-                      "echo": True, "inboundStreams": streams, "outboundStreams": streams}
+                      "echo": data.get("echo", True),
+                      "inboundStreams": streams, "outboundStreams": streams}
         else:
             fields = {"typename": "SctpClient", "connectAddress": data["destinationAddress"],
                       "connectPort": data["destinationPort"], "inboundStreams": streams,

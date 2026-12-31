@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify a native SCTP echo association against a broken-link control."""
+"""Verify a native SCTP echo association against a silent-server control."""
 from __future__ import annotations
 
 import argparse
@@ -16,9 +16,9 @@ from tools.typed_v3_sctp_fixture import sctp_document, sctp_expectations
 
 
 def cases():
-    for broken in (False, True):
-        document = sctp_document(broken=broken)
-        yield document["id"], document, sctp_expectations(broken=broken)
+    for silent in (False, True):
+        document = sctp_document(silent=silent)
+        yield document["id"], document, sctp_expectations(silent=silent)
 
 
 def main():
