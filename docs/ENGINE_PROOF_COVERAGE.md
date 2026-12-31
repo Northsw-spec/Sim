@@ -38,8 +38,8 @@ independent replay before status is upgraded.
 ## Required CI acceptance
 
 The current source contract registers
-**62 executable fact kinds**, **35 source-owned suites** and
-**161 mandatory native cases**. All registered kinds must exist in the
+**64 executable fact kinds**, **36 source-owned suites** and
+**163 mandatory native cases**. All registered kinds must exist in the
 declarative fact catalogue and the release proof contract. Each adapter-owned
 Sim module must resolve to the product inventory, and its NED/C++ source must
 be packaged with the matching inventory SHA-256. A regression test checks

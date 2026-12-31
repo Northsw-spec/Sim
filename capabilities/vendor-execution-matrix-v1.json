@@ -134,6 +134,8 @@
     "network.routing.pim-sm@1",
     "network.routing.ripv2.instance@1",
     "network.routing.ripv2.interface@1",
+    "network.routing.ripng.instance@1",
+    "network.routing.ripng.interface@1",
     "network.security.ipv4.egress-acl@1",
     "network.service.dhcp-client@3",
     "network.service.dhcp-server@3",
