@@ -80,7 +80,11 @@ class ManetBindingTests(unittest.TestCase):
                 verify_manet_routes(root, manifest, manet_document(CASE_IDS[0]))
             with self.assertRaises(ValueError):
                 verify_manet_routes(root, write(raw), manet_document(CASE_IDS[2]))
-            manifest = write(b"add route MANET 192.168.42.2/32 gw:192.168.42.2 metric:1 if:wlan0")
+            dropped = (b"[WARN] No next hop found, dropping packet: source = <unspec>, "
+                       b"destination = 192.168.42.2\n")
+            self.assertEqual(verify_manet_routes(root, write(dropped), manet_document(CASE_IDS[2]))
+                             ["counts"]["droppedWithoutNextHop"], 1)
+            manifest = write(b"add route ??? 192.168.42.2/32 gw:192.168.42.2 metric:1 if:wlan0 seqNo:2 expiryTime:8.5")
             self.assertEqual(verify_manet_routes(root, manifest, manet_document(CASE_IDS[3]))
                              ["destinationRouteAdditions"], 1)
             with self.assertRaises(ValueError):
