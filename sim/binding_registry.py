@@ -41,7 +41,7 @@ from .inet_eigrp_binding import (
 )
 from .inet_pim_binding import (
     BINDING_ID as PIM_BINDING_ID, KINDS as PIM_KINDS, CLAIMS as PIM_CLAIMS,
-    ROUTER as PIM_ROUTER, project_v3_pim_to_ir, source_pim_settings,
+    MULTICAST_ROUTER as PIM_ROUTER, project_v3_pim_to_ir, source_pim_settings,
 )
 from .inet_ipv4_nat_binding import (
     BINDING_ID as IPV4_NAT_BINDING_ID, KIND as IPV4_NAT_KIND,

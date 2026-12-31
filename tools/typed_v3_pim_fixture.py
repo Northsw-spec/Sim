@@ -1,4 +1,4 @@
-"""Bounded PIM-DM and PIM-SM Hello cases on pinned INET Routers."""
+"""Bounded PIM-DM and PIM-SM Hello cases on pinned INET MulticastRouters."""
 from __future__ import annotations
 
 from tools.typed_v3_fault_fixture import direct_link_document
@@ -22,7 +22,7 @@ def pim_document(*, mode: str, enabled_pair: bool) -> dict:
 
     routers = ("router-a", "router-b")
     document["elements"].extend(
-        device(owner, "inet.node.inet.Router", "R" + owner[-1].upper(), {"ethg": 1})
+        device(owner, "inet.node.inet.MulticastRouter", "R" + owner[-1].upper(), {"ethg": 1})
         for owner in routers
     )
     ports = ("if-router-a-eth0", "if-router-b-eth0")

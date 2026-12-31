@@ -13,6 +13,7 @@ PHYSICAL_PORTS: tuple[PhysicalPortContract, ...] = (
             "sim.observers.SimControlPort",
             "inet.node.inet.StandardHost",
             "inet.node.inet.Router",
+            "inet.node.inet.MulticastRouter",
             "inet.node.ospfv2.OspfRouter",
             "inet.node.ospfv3.Ospfv3Router",
             "inet.node.ethernet.EthernetSwitch",

@@ -2,15 +2,19 @@
 
 Sim:s PIM-DM och PIM-SM-fakta är nu versionsbundna mot INET 4.7.0 och
 kompileras genom den vanliga NetworkDocument v3-adaptern. Varje PIM-fakta
-äger en Router och exakt en aktiv Ethernetport med en explicit IPv4-adress.
+kräver en `inet.node.inet.MulticastRouter` och exakt en aktiv Ethernetport
+med en explicit IPv4-adress. Vanliga `Router`-noder avvisas eftersom de inte
+aktiverar INET:s multicast-vidarebefordran.
 PIM-SM använder en gemensam, typad unicast-RP för samtliga PIM-SM-portar i
 grafen. PIM-DM behåller den uttryckliga State Refresh-inställningen.
 
-Adaptern konfigurerar INET:s `Router.hasPim`, IPv4-adressfamilj,
+INET:s `MulticastRouter` aktiverar PIM och multicast-vidarebefordran enligt
+sin pinnade NED-definition. Adaptern konfigurerar IPv4-adressfamilj,
 `PimInterfaceTable.pimConfig` och beräknade PIM-checksummor. INET:s egna
 PIM-moduler skickar och tar emot protokollpaketen. Före kompilering kontrolleras
-de relevanta upstream NED-källhasharna och rå inställningar som skulle ge
-PIM samma parameter en andra ägare avvisas.
+de relevanta upstream NED-källhasharna och rå PIM-inställningar med en andra
+ägare avvisas. Den skriver inte `hasPim` eller `multicastForwarding` som
+INI-överskrivning.
 
 ## Verifierat beteende
 
@@ -24,9 +28,9 @@ IPv4- och PIM-checksummor samt källadresser mot faktornas gränssnittsägare.
 Detta är bevis för PIM Hello-konfiguration och fångade Hello-huvuden. Det
 styrker inte PIM-grannstatus, DR-val, PIM-SM Join/Register/RP-träd,
 multicastgruppers forwarding eller leverans av multicast-applikationsdata.
-Adaptern sätter inte `multicastForwarding`, som har en separat ägare i den
-befintliga IGMP-kopplingen. PIM:s dataplan kräver ett eget typed enablement-
-kontrakt och ytterligare nativefall innan sådana beteendepåståenden kan göras.
+Adaptern ställer inte in `multicastForwarding` själv. PIM:s dataplan kräver
+ett eget typed enablement-kontrakt och ytterligare nativefall innan sådana
+beteendepåståenden kan göras.
 
 Editorns PIM-portkontroller blir tillgängliga genom samma maskinläsbara
 faktakatalog och adapterregister. RIPng, AODV, GPSR, DSDV och MRP har ännu

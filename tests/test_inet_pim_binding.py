@@ -47,14 +47,16 @@ def _native_pim_pcap(*, valid_pim_checksum: bool = True) -> bytes:
 
 
 class InetPimBindingTests(unittest.TestCase):
-    def test_pim_dm_and_sm_compile_to_pinned_router_settings_and_real_capture_ports(self):
+    def test_pim_dm_and_sm_compile_to_pinned_multicast_router_settings_and_capture_ports(self):
         for mode in ("dm", "sm"):
             with self.subTest(mode=mode):
                 generated = compile_document(
                     pim_document(mode=mode, enabled_pair=True), INVENTORY, record_pcap=True,
                 )
-                self.assertIn("*.RA.hasPim = true", generated.ini_source)
-                self.assertIn("*.RB.hasPim = true", generated.ini_source)
+                self.assertIn("RA: MulticastRouter", generated.ned_source)
+                self.assertIn("RB: MulticastRouter", generated.ned_source)
+                self.assertNotIn("*.RA.hasPim =", generated.ini_source)
+                self.assertNotIn("*.RA.multicastForwarding =", generated.ini_source)
                 self.assertIn('*.RA.pim.addressFamily = "ipv4"', generated.ini_source)
                 self.assertIn("*.RA.pim.checksumMode = \"computed\"", generated.ini_source)
                 self.assertIn('names=\\\"eth0\\\" mode=\\\"' + ("dense" if mode == "dm" else "sparse"),
@@ -75,6 +77,13 @@ class InetPimBindingTests(unittest.TestCase):
         router["properties"]["binding"]["parameters"]["hasPim"] = False
         with self.assertRaises(DocumentError):
             compile_document(raw, INVENTORY)
+
+    def test_pim_rejects_plain_router_without_multicast_profile(self):
+        document = pim_document(mode="dm", enabled_pair=True)
+        router = next(e for e in document["elements"] if e["id"] == "router-a")
+        router["properties"]["binding"]["nedType"] = "inet.node.inet.Router"
+        with self.assertRaisesRegex(DocumentError, "MulticastRouter"):
+            compile_document(document, INVENTORY)
 
     def test_pim_is_bound_to_the_pinned_inet_source_digest(self):
         inventory = copy.deepcopy(INVENTORY)

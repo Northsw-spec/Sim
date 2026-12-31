@@ -1,4 +1,4 @@
-"""Typed IPv4 PIM-DM/PIM-SM interfaces on native INET Routers."""
+"""Typed IPv4 PIM-DM/PIM-SM interfaces on INET MulticastRouters."""
 from __future__ import annotations
 
 from dataclasses import replace
@@ -15,16 +15,18 @@ DENSE = "network.routing.pim-dm"
 SPARSE = "network.routing.pim-sm"
 KINDS = frozenset({DENSE + "@1", SPARSE + "@1"})
 ROUTER = "inet.node.inet.Router"
+MULTICAST_ROUTER = "inet.node.inet.MulticastRouter"
 PIM = "inet.routing.pim.Pim"
 PIM_DM = "inet.routing.pim.modes.PimDm"
 PIM_SM = "inet.routing.pim.modes.PimSm"
 PIM_IF_TABLE = "inet.routing.pim.tables.PimInterfaceTable"
 CLAIMS = frozenset({
-    "hasPim", "pim.addressFamily", "pim.pimSM.RP",
+    "pim.addressFamily", "pim.pimSM.RP",
     "pim.pimInterfaceTable.pimConfig", "pim.checksumMode",
 })
 SOURCE_HASHES = {
     ROUTER: "49bc65b5e68ab9abed8804b3beffada4661404b902078dd88d999e0a1bd629c6",
+    MULTICAST_ROUTER: "81ca748bc62e2c265c291b80d110b5015fded85201f7ebd4369f3a89f3d6146a",
     PIM: "96e18c856b0bc2c81efd3ec0476a8053a7b5f0093e01e69a4f1d41f1ae7798ba",
     PIM_DM: "7ca25477c5fc43f27a6b5cc327df1313085c1108edc697220bdee1cb570c58ac",
     PIM_SM: "5ccf07a23d5673c92e425787904634a2f0ec93a31d376b424bdcfc79ed1da64b",
@@ -45,11 +47,16 @@ def _source_contract(inventory: Mapping[str, Any]) -> None:
     models = {name: get_generic_model_contract(name, inventory, source_index=declarations)
               for name in SOURCE_HASHES}
     router = models[ROUTER]
+    multicast_router = models[MULTICAST_ROUTER]
+    _require(any(parent.rsplit(".", 1)[-1] == "Router"
+                 for parent in multicast_router["direct"].get("extends", [])),
+             "Pinned MulticastRouter must extend Router", "MODEL_SOURCE_DRIFT")
     child, = [s for s in router["direct"]["submodules"] if s["name"] == "pim"]
     _require(child["likeType"] == "IPim" and child["likeExpression"] == '"Pim"'
              and child["condition"] == "hasPim", "Pinned Router PIM child changed", "MODEL_SOURCE_DRIFT")
     for model, name, kind, value in (
-        (router, "hasPim", "bool", "false"),
+        (multicast_router, "hasPim", "bool", "true"),
+        (multicast_router, "multicastForwarding", "bool", "true"),
         (models[PIM], "addressFamily", "string", '"ipv4"'),
         (models[PIM_IF_TABLE], "pimConfig", "xml", 'xml("<config/>")'),
     ):
@@ -88,7 +95,8 @@ def _profile(document: Mapping[str, Any], plan: EngineIR,
     for fact in facts:
         owner = fact["ownerId"]
         node = nodes.get(owner)
-        _require(node is not None and node.ned_type == ROUTER, "PIM facts require INET Router owners")
+        _require(node is not None and node.ned_type == MULTICAST_ROUTER,
+                 "PIM facts require INET MulticastRouter owners")
         dense = fact["kind"] == DENSE
         expected_fields = {"stateRefresh"} if dense else {"rpAddress"}
         _require(set(fact["data"]) == expected_fields, "Invalid PIM fields")
@@ -113,7 +121,7 @@ def _profile(document: Mapping[str, Any], plan: EngineIR,
                  and port.get("parentId") == owner
                  and port.get("properties", {}).get("mediaKind") == "network.ethernet"
                  and port["properties"].get("adminState") == "up",
-                 "PIM requires an active Ethernet interface on its Router")
+                 "PIM requires an active Ethernet interface on its MulticastRouter")
         binding = port["properties"].get("binding", {})
         index = binding.get("index")
         _require(binding.get("gate") == "ethg" and type(index) is int and index >= 0,
@@ -144,18 +152,18 @@ def _profile(document: Mapping[str, Any], plan: EngineIR,
         seen_ports.add(port_id)
         for setting in plan.settings:
             name = setting.path.casefold()
-            relevant_path = (name.rsplit(".", 1)[-1] == "haspim"
+            relevant_path = (name.rsplit(".", 1)[-1] in {"haspim", "multicastforwarding"}
                              or name.startswith("pim.") or ".pim." in name)
             if relevant_path and (setting.scope != "module" or setting.module_id == owner):
                 raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
                                     "Raw settings conflict with typed PIM")
-        if any(name.casefold() == "haspim" or name.casefold().startswith("pim.")
-               for name in node.parameters):
+        if any(name.casefold() in {"haspim", "multicastforwarding"}
+               or name.casefold().startswith("pim.") for name in node.parameters):
             raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
                                 "Raw NED parameters conflict with typed PIM")
     _require(len(sparse_rps) <= 1, "This PIM-SM profile requires one RP for the whole graph")
     for profile in profiles.values():
-        _require(len(profile["sparseRps"]) <= 1, "One Router cannot use multiple PIM-SM RPs")
+        _require(len(profile["sparseRps"]) <= 1, "One MulticastRouter cannot use multiple PIM-SM RPs")
         profile["interfaces"].sort(key=lambda row: row["name"])
     return profiles
 
@@ -176,7 +184,6 @@ def source_pim_settings(document: Mapping[str, Any], plan: EngineIR,
     settings = []
     for owner, profile in sorted(profiles.items()):
         settings.extend((
-            EngineSetting("module", "hasPim", True, module_id=owner),
             EngineSetting("module", "pim.addressFamily", "ipv4", module_id=owner),
             EngineSetting("module", "pim.checksumMode", "computed", module_id=owner),
             EngineSetting("module", "pim.pimInterfaceTable.pimConfig",

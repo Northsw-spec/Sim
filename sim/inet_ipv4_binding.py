@@ -31,7 +31,9 @@ ETHERNET_NODE_TYPES = frozenset({
 })
 # WLAN is a distinct, version-verified *logical* interface family.
 # AdhocHost static-route support is NOT granted by an IP address proof.
-IPV4_NODE_TYPES = ETHERNET_NODE_TYPES | frozenset({ADHOC_HOST, INFRASTRUCTURE_STATION})
+IPV4_NODE_TYPES = ETHERNET_NODE_TYPES | frozenset({
+    "inet.node.inet.MulticastRouter", ADHOC_HOST, INFRASTRUCTURE_STATION,
+})
 BINDING_ID = "inet-4.7.0-ipv4-network-configurator-v1"
 
 

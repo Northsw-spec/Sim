@@ -82,7 +82,7 @@ export function createInspectorNodeEditor({
          port.properties.mediaKind==="network.ethernet")
         runBoundEditor("igmpGroups",()=>
           igmpGroups(section,port,addressFacts.length>0&&port.properties.adminState==="up"));
-      if(source.properties?.binding?.nedType==="inet.node.inet.Router"&&
+      if(source.properties?.binding?.nedType==="inet.node.inet.MulticastRouter"&&
          port.properties.mediaKind==="network.ethernet"){
         runBoundEditor("ripngPort",()=>ripngPort(section,port));
         runBoundEditor("pimPort",()=>
