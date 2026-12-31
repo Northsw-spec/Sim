@@ -128,6 +128,7 @@ export function createLayer2Editors(context){
     for(const ms of [10,30,200,500])profile.add(new Option(ms+" ms",String(ms)));
     profile.value=String(manager?.data.recoveryMs??500);
     for(const [name,field] of [["Domän",domain],["Återställningsprofil",profile]]){
+      field.setAttribute("aria-label",name);
       const label=document.createElement("label");
       label.append(name,field);panel.append(label);
     }

@@ -416,6 +416,7 @@ export function createRoutingEditors(context){
     ]){
       const label=document.createElement("label");
       const input=document.createElement("input");
+      input.setAttribute("aria-label",text);
       const value=current?.data[key]??initial;
       if(typeof initial==="boolean"){
         input.type="checkbox";input.checked=value;label.append(input," "+text);
