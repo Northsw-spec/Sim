@@ -206,7 +206,6 @@ def project_v3_pim_to_ir(document: dict[str, Any], plan: EngineIR,
             if row["mode"] == "dense":
                 entry.set("state-refresh", "true" if row["stateRefresh"] else "false")
         settings.extend((
-            EngineSetting("module", "hasPim", True, module_id=owner),
             EngineSetting("module", "pim.addressFamily", "ipv4", module_id=owner),
             EngineSetting("module", "pim.checksumMode", "computed", module_id=owner),
             EngineSetting("module", "pim.pimInterfaceTable.pimConfig",
