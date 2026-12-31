@@ -6,6 +6,7 @@ import argparse
 import json
 from pathlib import Path
 import sys
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -25,6 +26,14 @@ def main() -> int:
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
+    built = subprocess.run([
+        sys.executable, str(ROOT / "tools/build_product_extension.py"),
+        "--extension", "SimRipng", "--engine-root", str(args.engine_root.resolve()),
+        "--output", str(output / "native-product"),
+    ], cwd=ROOT, capture_output=True, text=True, timeout=180)
+    if built.returncode:
+        raise RuntimeError("SimRipng native build failed: " + built.stderr[-8000:])
+    extension = Path(json.loads(built.stdout)["manifest"])
     results = []
     for expect_exchange in (True, False):
         document = ripng_direct_pair_document(disable_peer_interfaces=not expect_exchange)
@@ -33,7 +42,7 @@ def main() -> int:
             label, document, ripng_expectations(expect_delivery=expect_exchange),
             output=output, engine_root=args.engine_root.resolve(),
             inventory_path=args.inventory.resolve(), timeout=args.timeout,
-            record_eventlog=True, record_pcap=True,
+            record_eventlog=True, record_pcap=True, extension_manifest=extension,
         )
         manifests = sorted((output / label).glob("scenario-*/manifest.json"))
         if len(manifests) != 1:
