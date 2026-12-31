@@ -26,6 +26,7 @@ class ManetBindingTests(unittest.TestCase):
                     mode = "RNG" if case.endswith("rng") else "GG"
                     self.assertIn(f'hostA.gpsr.planarizationMode = "{mode}"', model.ini_source)
                     self.assertIn("hostA.gpsr.beaconInterval = 1s", model.ini_source)
+                    self.assertIn("hostA.gpsr.maxJitter = 0.5s", model.ini_source)
                 else:
                     self.assertIn("hostA.dsdv.helloInterval = 2s", model.ini_source)
                     self.assertIn("hostA.dsdv.routeLifetime = 8s", model.ini_source)

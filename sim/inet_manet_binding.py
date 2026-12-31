@@ -119,7 +119,7 @@ def _values(fact: Mapping[str, Any]) -> dict[str, Any]:
             "gpsr.interfaces": "wlan0",
             "gpsr.planarizationMode": data["planarization"],
             "gpsr.beaconInterval": {"type": "duration", "value": f'{data["beaconSeconds"]}s'},
-            "gpsr.maxJitter": {"type": "duration", "value": "0s"},
+            "gpsr.maxJitter": {"type": "duration", "value": f'{data["beaconSeconds"] / 2:g}s'},
             "gpsr.neighborValidityInterval": {"type": "duration", "value": f'{data["validitySeconds"]}s'},
         }
     return {
@@ -148,7 +148,7 @@ def project_v3_manet(document: dict[str, Any], plan: EngineIR,
                 ("gpsr.interfaces", "wlan0"),
                 ("gpsr.planarizationMode", data["planarization"]),
                 ("gpsr.beaconInterval", {"type": "duration", "value": str(data["beaconSeconds"]) + "s"}),
-                ("gpsr.maxJitter", {"type": "duration", "value": "0s"}),
+                ("gpsr.maxJitter", {"type": "duration", "value": f'{data["beaconSeconds"] / 2:g}s'}),
                 ("gpsr.neighborValidityInterval", {"type": "duration", "value": str(data["validitySeconds"]) + "s"}),
             )
         else:

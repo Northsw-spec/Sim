@@ -7,7 +7,8 @@ kabel eller position härleds från protokollfaktat. Inspektören kan byta
 protokoll på en nod och återställa den till `AdhocHost`.
 
 GPSR stöder GG och RNG, beaconintervall och grannposternas giltighetstid.
-Adaptern använder ett deterministiskt beaconintervall utan slumpmässig jitter.
+Adaptern använder INET:s jitter på halva beaconintervallet. Simuleringens
+seed gör körningen reproducerbar och minskar risken för samtidiga radiosändningar.
 INET använder ett globalt positionsregister för destinationspositioner.
 Deltagande GPSR-noder måste därför ha GPSR aktiverat. Den avgränsade
 motorprofilen kontrollerar mottagna beacons och valt direkt nästa hopp med
