@@ -6,9 +6,10 @@ import json
 from pathlib import Path
 import unittest
 
-from sim.binding_registry import describe_graph_capabilities
+from sim.binding_registry import GRAPH_BINDINGS, describe_graph_capabilities
 from sim.compiler import compile_document
 from sim.domain import DocumentError, validate_document
+from sim.host_app_composition import host_app_expectations
 from sim.pcap_ripng import inspect_ripng_capture
 from tools.typed_v3_ripng_fixture import (
     ripng_direct_pair_document, ripng_expectations,
@@ -28,21 +29,27 @@ class RipNgBindingTests(unittest.TestCase):
 
     def test_typed_ipv6_profile_owns_ripng_process_and_routing_table(self):
         document, generated = self.compile()
-        self.assertEqual(generated.ned_source.count("hasRip = true"), 2)
-        self.assertEqual(generated.ini_source.count('rip.mode = "RIPng"'), 2)
-        self.assertEqual(generated.ini_source.count("rip.udpPort = 521"), 2)
+        for router in ("RouterA", "RouterB"):
+            self.assertIn(f"*.{router}.numApps = 1", generated.ini_source)
+        self.assertEqual(generated.ned_source.count("hasUdp = true"), 2)
+        self.assertEqual(generated.ini_source.count('app[0].mode = "RIPng"'), 2)
+        self.assertEqual(generated.ini_source.count("app[0].udpPort = 521"), 2)
+        self.assertEqual(generated.ini_source.count('app[0].typename = "sim.observers.SimRipng"'), 2)
+        self.assertEqual(generated.ini_source.count('udp.checksumMode = "computed"'), 2)
         self.assertEqual(
-            generated.ini_source.count('rip.routingTableModule = "^.ipv6.routingTable"'), 2,
+            generated.ini_source.count('app[0].routingTableModule = "^.ipv6.routingTable"'), 2,
         )
         self.assertIn('names=\\"eth[1]\\" metric=\\"1\\"', generated.ini_source)
         self.assertNotIn("eth1\\\" metric", generated.ini_source)
         self.assertFalse(any(fact["kind"].startswith("network.ipv4.")
                              for fact in document["facts"]))
         binding, = (item for item in describe_graph_capabilities()
-                    if item["id"] == "inet-4.7.0-rip-ripv2-ripng-direct-router-pair-v1")
-        self.assertEqual(binding["requires"], [])
-        self.assertEqual(binding["requiresByKind"]["network.routing.ripng.instance@1"],
-                         ["inet-4.7.0-ipv6-onlink-v1"])
+                    if item["id"] == "inet-4.7.0-ripng-direct-router-pair-v1")
+        self.assertEqual(binding["requires"], ["inet-4.7.0-ipv6-onlink-v1"])
+        apps = host_app_expectations(document, GRAPH_BINDINGS)
+        self.assertEqual(apps["router-a"][binding["id"]], 1)
+        self.assertEqual(apps["router-b"][binding["id"]], 1)
+        self.assertFalse(any(owner.startswith("if-") for owner in apps))
 
     def test_negative_control_changes_one_peer_interface_to_no_rip(self):
         positive = ripng_direct_pair_document()
@@ -72,14 +79,21 @@ class RipNgBindingTests(unittest.TestCase):
                                        if fact["kind"] == "network.routing.ripng.instance"))
         duplicate["id"] = "ripng-instance-duplicate"
         source["facts"].append(duplicate)
-        with self.assertRaisesRegex(DocumentError, "exactly two|unique per router"):
+        with self.assertRaisesRegex(DocumentError, "two INET Router|unique per router"):
             self.compile(source)
 
         source = ripng_direct_pair_document()
         source["inetOverrides"]["settings"].append({
             "scope": "pattern", "pattern": "**", "path": "rip.mode", "value": "RIPng",
         })
-        with self.assertRaisesRegex(DocumentError, "owns all rip module settings"):
+        with self.assertRaisesRegex(DocumentError, "owns the router application and UDP"):
+            self.compile(source)
+
+        source = ripng_direct_pair_document()
+        source["inetOverrides"]["settings"].append({
+            "scope": "pattern", "pattern": "**", "path": "checksumMode", "value": "declared",
+        })
+        with self.assertRaisesRegex(DocumentError, "owns the router application and UDP"):
             self.compile(source)
 
         source = ripng_direct_pair_document()

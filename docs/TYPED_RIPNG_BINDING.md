@@ -3,8 +3,11 @@
 `network.routing.ripng.instance@1` och
 `network.routing.ripng.interface@1` beskriver en avgränsad IPv6-profil med
 två direktanslutna routrar och en värd på var sin routerport. Adaptern använder
-INETs generiska `inet.node.inet.Router`. INET sköter RIPng-datagram, routeval
-och simuleringstid.
+INETs generiska `inet.node.inet.Router` och en källägd `SimRipng`-modul i
+Routerns första applikationsplats. Modulen skickar RIPng-paket över INETs IPv6/UDP
+och installerar inlärda routes i Routerns IPv6-routingtabell. Den använder
+samma produktkompilator, motorstartare och native-beviskedja som övriga
+protokolladaptrar.
 
 ## Källmodell och projektion
 
@@ -13,12 +16,20 @@ Varje routerport får ett separat metric- och mode-faktum. Faktumet kräver en
 aktiv Ethernet-port med explicit gateindex och en adresserad IPv6-/64-länk.
 Profilen använder den vanliga IPv6-routingtabellen i Router-modulen.
 
-Adaptern äger `Router.hasRip` och alla `rip.*`-parametrar. Den sätter
-RIPng-läge, UDP-port 521, RIP-konfiguration och den explicita IPv6-tabellen.
+Adaptern äger Routerns applikationsplats, UDP och de tillhörande parametrarna.
+För RIPng väljer den `sim.observers.SimRipng` genom `app[0].typename`,
+UDP-port 521, beräknad UDP-kontrollsumma, RIP-konfiguration och den explicita
+IPv6-tabellen. RIPv2 använder fortsatt Routerns fasta RIP-plats.
 Interface-selektorer använder INETs indexerade NED-namn, till exempel
 `eth[1]`. RIPv2 och RIPng har skilda adressfamiljsberoenden i registret.
 Samma gemensamma RIP-adapter äger dock deras överlappande `rip.*`-effekter,
 så profilerna kombineras inte på samma router i den här versionen.
+
+INET 4.7.0:s inbyggda `Rip`-modul kan inte serialisera en RIPng-route-entry
+i den begränsade profilen. Dess `RipPacket`-schema väljer IPv4-adressfamiljen
+även när `Rip`-läget är RIPng. Därför använder profilen en separat Sim-modul
+för RFC 2080-paketen och den generiska IPv6-routingtabellen, utan att ändra
+den pinnade INET-installationen.
 
 ## Verifierad profilgräns
 

@@ -2,11 +2,15 @@
 from __future__ import annotations
 
 import ipaddress
+import hashlib
+from pathlib import Path
 import struct
+import tempfile
 import unittest
 import zlib
 
-from sim.pcap_ripng import inspect_ripng_capture
+from sim.pcap_ripng import inspect_ripng_capture, verify_ripng_captures
+from tools.typed_v3_ripng_fixture import ripng_direct_pair_document
 
 
 def _checksum(data: bytes) -> int:
@@ -55,6 +59,62 @@ def capture(frame: bytes) -> bytes:
 
 
 class RipNgCaptureTests(unittest.TestCase):
+    def test_replay_requires_hash_bound_advertisements_of_authored_prefixes(self):
+        ports = ("if-router-a-eth1", "if-router-b-eth0")
+        paths = ("results/sim-ethernet-" + "a" * 20 + ".pcap",
+                 "results/sim-ethernet-" + "b" * 20 + ".pcap")
+        frames = (
+            capture(ripng_frame(source="fe80::a", entries=(("2001:db8:1::", 0, 64, 1),))),
+            capture(ripng_frame(source="fe80::b", entries=(("2001:db8:2::", 0, 64, 1),))),
+        )
+        manifest = {"pcapCaptureRequested": True, "pcapCaptures": [
+            {"sourcePortId": port, "relativePath": path} for port, path in zip(ports, paths)
+        ], "rawFilesSha256": {path: hashlib.sha256(frame).hexdigest()
+                              for path, frame in zip(paths, frames)}}
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "results").mkdir()
+            for path, frame in zip(paths, frames):
+                (root / path).write_bytes(frame)
+            report = verify_ripng_captures(root, manifest, ripng_direct_pair_document(),
+                                           expect_exchange=True)
+            self.assertEqual(report["advertisedHostPrefixes"],
+                             ["2001:db8:1::/64", "2001:db8:2::/64"])
+            manifest["rawFilesSha256"][paths[0]] = "0" * 64
+            with self.assertRaisesRegex(ValueError, "hash-bound"):
+                verify_ripng_captures(root, manifest, ripng_direct_pair_document(),
+                                      expect_exchange=True)
+
+    def test_replay_rejects_unrelated_or_disabled_prefixes(self):
+        ports = ("if-router-a-eth1", "if-router-b-eth0")
+        paths = ("results/sim-ethernet-" + "a" * 20 + ".pcap",
+                 "results/sim-ethernet-" + "b" * 20 + ".pcap")
+        frames = [capture(ripng_frame(source=source, entries=(("2001:db8:99::", 0, 64, 1),)))
+                  for source in ("fe80::a", "fe80::b")]
+        manifest = {"pcapCaptureRequested": True, "pcapCaptures": [
+            {"sourcePortId": port, "relativePath": path} for port, path in zip(ports, paths)
+        ], "rawFilesSha256": {path: hashlib.sha256(frame).hexdigest()
+                              for path, frame in zip(paths, frames)}}
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "results").mkdir()
+            for path, frame in zip(paths, frames):
+                (root / path).write_bytes(frame)
+            with self.assertRaisesRegex(ValueError, "authored host-facing prefix"):
+                verify_ripng_captures(root, manifest, ripng_direct_pair_document(),
+                                      expect_exchange=True)
+            for path in paths:
+                frame = capture(ripng_frame(source="fe80::b", entries=(("2001:db8:2::", 0, 64, 1),)))
+                (root / path).write_bytes(frame)
+                manifest["rawFilesSha256"][path] = hashlib.sha256(frame).hexdigest()
+            negative = ripng_direct_pair_document(disable_peer_interfaces=True)
+            verify_ripng_captures(root, manifest, negative, expect_exchange=False)
+            frame = capture(ripng_frame(source="fe80::b", entries=(("2001:db8:1::", 0, 64, 1),)))
+            (root / paths[0]).write_bytes(frame)
+            manifest["rawFilesSha256"][paths[0]] = hashlib.sha256(frame).hexdigest()
+            with self.assertRaisesRegex(ValueError, "unexpected host prefixes"):
+                verify_ripng_captures(root, manifest, negative, expect_exchange=False)
+
     def test_request_response_and_prefix_entries_are_decoded(self):
         raw = capture(ripng_frame(entries=(("2001:db8:20::", 0, 64, 2),)))
         messages = inspect_ripng_capture(raw)

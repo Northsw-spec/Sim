@@ -166,6 +166,8 @@
     "sim/observers/SimIpv6NeighbourDiscovery.ned",
     "sim/observers/SimIpv6NetworkLayer.ned",
     "sim/observers/SimNtp.ned",
+    "sim/observers/SimRipng.ned",
+    "sim/observers/cpp/SimRipng.cc",
     "sim/observers/SimSnmp.ned",
     "sim/observers/SimSyslog.ned",
     "sim/observers/SimTftp.ned",

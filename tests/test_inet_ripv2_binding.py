@@ -44,18 +44,11 @@ class RipV2BindingTests(unittest.TestCase):
         self.assertNotIn('names=\\"eth1\\"', rip_configs)
         self.assertNotIn("inet.node.rip.RipRouter", generated.ned_source)
         binding = next(item for item in describe_graph_capabilities()
-                       if item["id"] == "inet-4.7.0-rip-ripv2-ripng-direct-router-pair-v1")
+                       if item["id"] == "inet-4.7.0-ripv2-direct-router-pair-v1")
         self.assertEqual(binding["factKinds"], [
-            "network.routing.ripng.instance@1",
-            "network.routing.ripng.interface@1",
-            "network.routing.ripv2.instance@1",
-            "network.routing.ripv2.interface@1",
+            "network.routing.ripv2.instance@1", "network.routing.ripv2.interface@1",
         ])
-        self.assertEqual(binding["requires"], [])
-        self.assertEqual(binding["requiresByKind"]["network.routing.ripv2.instance@1"],
-                         ["inet-4.7.0-ipv4-network-configurator-v1"])
-        self.assertEqual(binding["requiresByKind"]["network.routing.ripng.instance@1"],
-                         ["inet-4.7.0-ipv6-onlink-v1"])
+        self.assertEqual(binding["requires"], ["inet-4.7.0-ipv4-network-configurator-v1"])
 
     def test_negative_is_a_single_peer_interface_policy_change(self):
         positive = ripv2_direct_pair_document()

@@ -79,6 +79,8 @@ EVIDENCE_SOURCE_FILES = (
     "sim/observers/cpp/SimSyslog.cc",
     "sim/pcap_syslog.py",
     "sim/observers/SimNtp.ned",
+    "sim/observers/SimRipng.ned",
+    "sim/observers/cpp/SimRipng.cc",
     "sim/observers/cpp/SimNtp.cc",
     "sim/pcap_ntp.py",
     "sim/duration_values.py",

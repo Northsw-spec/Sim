@@ -37,5 +37,5 @@ ett eget typed enablement-kontrakt och ytterligare nativefall innan sådana
 beteendepåståenden kan göras.
 
 Editorns PIM-portkontroller blir tillgängliga genom samma maskinläsbara
-faktakatalog och adapterregister. RIPng, AODV, GPSR, DSDV och MRP har ännu
+faktakatalog och adapterregister. AODV, GPSR, DSDV och MRP har ännu
 ingen motsvarande verifierad adapter i denna ändring.

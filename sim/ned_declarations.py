@@ -89,6 +89,14 @@ class ResolvedNedVectorChild:
 
 NED_VECTOR_CONTRACTS: tuple[NedVectorSlotContract, ...] = (
     NedVectorSlotContract(
+        "inet.node.inet.Router",
+        "49bc65b5e68ab9abed8804b3beffada4661404b902078dd88d999e0a1bd629c6",
+        "inet.node.base.ApplicationLayerNodeBase",
+        "7ba10fd2ff3659396a141489e8cbb13596cbbc351a6779e66f7e76c441dcbda4",
+        "app", "numApps", "inet.applications.contract.IApp",
+        "a52777aaecb248d3afd3d753fc255ec8199b030fc0cad0dc79f04c87870b4d4a",
+    ),
+    NedVectorSlotContract(
         "inet.node.inet.StandardHost",
         "25b0ac998ee06b1e3c11bc3fcb611b94e04df7250b888df473837f42bfcf9112",
         "inet.node.base.ApplicationLayerNodeBase",
@@ -402,6 +410,12 @@ PRODUCT_NED_CONTRACTS: tuple[NedTypeContract, ...] = (
     NedTypeContract(
         "sim.observers.SimBfd",
         "072239c8ee85bc929e046c18617cd4355eff88bd6f42cde6629e46e59a9d9ead",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "sim.observers.SimRipng",
+        "9c0b424e46a9a2ec130c07cf031353d531c90ecda6db0cd4de8516a6b818250e",
         implements=frozenset({"inet.applications.contract.IApp"}),
         complete_parameter_inheritance=False,
     ),

@@ -94,6 +94,9 @@ class GraphBindingContract:
         [Mapping[str, Any], EngineIR, Mapping[str, Any]], Sequence[EngineConnection],
     ] | None = None
     emits_host_apps: bool = False
+    # A protocol may also own facts on interfaces or other non-host entities.
+    # Empty means every kind owned by the binding contributes an app slot.
+    host_app_fact_kinds: frozenset[str] = frozenset()
     app_source_contract: Callable[
         [Mapping[str, Any]], Mapping[str, Sequence[Mapping[str, Any]]],
     ] | None = None
@@ -248,7 +251,7 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
         "allowed_setting_scopes", "allowed_setting_patterns",
         "allowed_setting_node_types", "product_types", "source_node_types",
         "activation_node_types", "native_root_app_kinds",
-        "native_root_requires", "native_root_legacy_fields",
+        "native_root_requires", "native_root_legacy_fields", "host_app_fact_kinds",
     )
     for item in registrations:
         if (type(item.id) is not str
@@ -385,6 +388,10 @@ def plan_graph_bindings(
                 "INVALID_BINDING_REGISTRY",
                 item.id + " has an invalid native-root compatibility contract",
             )
+        if (item.host_app_fact_kinds and
+                (not item.emits_host_apps or not item.host_app_fact_kinds <= item.kinds)):
+            raise DocumentError("INVALID_BINDING_REGISTRY",
+                                item.id + " declared invalid host application fact kinds")
         if item.emits_host_apps and item.app_source_contract is None:
             raise DocumentError(
                 "INVALID_BINDING_REGISTRY",

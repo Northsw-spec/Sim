@@ -149,6 +149,18 @@ def verify_ripng_captures(root: Path, manifest: Mapping[str, Any],
     addresses = {fact["ownerId"]: ipaddress.IPv6Address(fact["data"]["address"])
                  for fact in document["facts"] if fact.get("kind") == "network.ipv6.address"
                  and fact.get("kindVersion") == 1}
+    router_by_port = {port: elements[port]["parentId"] for port in peer_ports}
+    host_prefix_by_router = {}
+    for link in document["relations"]:
+        if link.get("kind") != "network.physical-link":
+            continue
+        left, right = link["sourceId"], link["targetId"]
+        for router_port, other_port in ((left, right), (right, left)):
+            owner = elements[router_port].get("parentId")
+            if owner in router_ids and other_port not in peer_ports:
+                host_prefix_by_router[owner] = ipaddress.IPv6Network((addresses[router_port], 64), strict=False)
+    if set(host_prefix_by_router) != router_ids:
+        raise ValueError("RIPng replay lacks one host-facing prefix per router")
     events_by_port, hashes = {}, {}
     for port in sorted(peer_ports):
         relative = by_port[port].get("relativePath")
@@ -163,6 +175,11 @@ def verify_ripng_captures(root: Path, manifest: Mapping[str, Any],
         events_by_port[port] = inspect_ripng_capture(raw)
         hashes[port] = digest
     all_events = [event for rows in events_by_port.values() for event in rows]
+    advertised = {
+        ipaddress.IPv6Network((entry["address"], entry["prefixLength"]), strict=False)
+        for event in all_events if event["command"] == "response"
+        for entry in event["entries"] if entry["type"] == "prefix" and entry["metric"] < 16
+    }
     if expect_exchange:
         if not all_events or not any(event["command"] == "response" and event["entries"]
                                      for event in all_events):
@@ -173,14 +190,22 @@ def verify_ripng_captures(root: Path, manifest: Mapping[str, Any],
         observed_sources = {event["source"] for event in all_events}
         if len(observed_sources) != 2:
             raise ValueError("native RIPng exchange did not observe both router sources")
+        if not set(host_prefix_by_router.values()) <= advertised:
+            raise ValueError("native RIPng exchange lacks an authored host-facing prefix")
     else:
         if not all_events or not all(any(event["command"] == "response" for event in events_by_port[port])
                                      for port in peer_ports):
             raise ValueError("RIPng disabled-peer control lacks native one-way advertisements")
         if len({event["source"] for event in all_events}) != 1:
             raise ValueError("RIPng disabled-peer control observed an unexpected second router source")
+        enabled_router = router_by_port[next(iter(peer_ports - disabled_ports))]
+        disabled_router = router_by_port[next(iter(disabled_ports))]
+        if (host_prefix_by_router[enabled_router] not in advertised
+                or host_prefix_by_router[disabled_router] in advertised):
+            raise ValueError("RIPng disabled-peer control advertises unexpected host prefixes")
     return {"claim": "NATIVE_RFC2080_RIPNG_MESSAGES_AND_HOP_LIMIT",
             "peerPortIds": sorted(peer_ports), "expectedExchange": expect_exchange,
             "messageCountByPort": {port: len(events_by_port[port]) for port in sorted(peer_ports)},
             "messagesByPort": events_by_port, "rawCaptureSha256ByPort": hashes,
-            "routeDeliveryVerifiedSeparatelyByIcmpv6": True}
+            "advertisedHostPrefixes": sorted(str(p) for p in advertised
+                                              if p in host_prefix_by_router.values())}

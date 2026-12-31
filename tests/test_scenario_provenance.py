@@ -39,6 +39,8 @@ class ScenarioProvenanceTests(unittest.TestCase):
             "sim/pcap_wifi.py",
             "sim/pcap_pim.py",
             "sim/pcap_ripng.py",
+            "sim/observers/SimRipng.ned",
+            "sim/observers/cpp/SimRipng.cc",
             "sim/pcap_igmp.py",
             "sim/sca.py",
             "sim/inet_eigrp_binding.py",

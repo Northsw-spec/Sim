@@ -7,11 +7,19 @@ import unittest
 
 from sim.compiler import compile_document
 from sim.model_binding import executable_ned_types_for_document
+from tools.typed_v3_ripng_fixture import ripng_direct_pair_document
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class ProductProtocolBindingTests(unittest.TestCase):
+    def test_ripng_selects_its_native_ipv6_module(self):
+        inventory = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text())
+        document = ripng_direct_pair_document()
+        result = compile_document(document, inventory)
+        self.assertIn("sim.observers.SimRipng", executable_ned_types_for_document(document))
+        self.assertIn('app[0].typename = "sim.observers.SimRipng"', result.ini_source)
+
     def test_incident_and_repair_documents_select_the_native_app(self):
         inventory = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text())
         catalogue = json.loads((ROOT / "capabilities/scenarios.json").read_text())

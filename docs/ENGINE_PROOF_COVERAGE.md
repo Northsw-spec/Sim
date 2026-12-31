@@ -166,8 +166,9 @@ test-file names.
   interface while preserving the source topology and traffic. Independent
   replay checks the original hash-bound INET `.rt` file. Broader topologies,
   route expiry and general RFC 2453 conformance remain outside its contract.
-- RIPng @1 now has separate router-timer and interface facts and a bounded
-  IPv6 direct-pair profile. Its required native suite checks ICMPv6 route
+- RIPng @1 uses a source-owned native SimRipng module because the pinned
+  INET `RipPacket` schema serializes IPv4 route-entry addresses in RIPng mode.
+  The bounded IPv6 direct-pair suite checks ICMPv6 route
   delivery, one-sided `NoRIP` behavior and independently replayed RIPng PCAP
   messages. The suite is mandatory on the exact product HEAD before these fact
   kinds receive native coverage. Broader topologies, redistribution, route

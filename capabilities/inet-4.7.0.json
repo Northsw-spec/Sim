@@ -11712,6 +11712,18 @@
       "status": "BINDING_IMPLEMENTED",
       "type": "sim.observers.SimDns",
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimRipng.cc",
+      "cppSourceSha256": "347f461a85721e4ad52e06b729da1c80309ee6948821e04f5bbaad239addf0a9",
+      "extension": "SimRipng",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimRipng.ned",
+      "nedSourceSha256": "9c0b424e46a9a2ec130c07cf031353d531c90ecda6db0cd4de8516a6b818250e",
+      "scope": "Bounded RFC 2080 RIPng over IPv6/UDP on two directly connected routers with explicit Ethernet interface policies. Installs learned routes in the INET IPv6 routing table. No general multi-router or full RFC conformance claim.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimRipng",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     }
   ],
   "schemaVersion": 1,

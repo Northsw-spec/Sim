@@ -37,7 +37,7 @@ def host_app_expectations(
     app_owner_by_kind: dict[str, str] = {}
     for adapter in schedule:
         if adapter.emits_host_apps:
-            for kind in adapter.kinds:
+            for kind in adapter.host_app_fact_kinds or adapter.kinds:
                 app_owner_by_kind[kind] = adapter.id
 
     counts: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))

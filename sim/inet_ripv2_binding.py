@@ -12,7 +12,8 @@ from .duration_values import duration_seconds
 from .engine_ir import EngineIR, EngineSetting
 
 INET_VERSION = "4.7.0"
-BINDING_ID = "inet-4.7.0-rip-ripv2-ripng-direct-router-pair-v1"
+BINDING_ID = "inet-4.7.0-ripv2-direct-router-pair-v1"
+RIPNG_BINDING_ID = "inet-4.7.0-ripng-direct-router-pair-v1"
 INSTANCE = "network.routing.ripv2.instance"
 INTERFACE = "network.routing.ripv2.interface"
 RIPNG_INSTANCE = "network.routing.ripng.instance"
@@ -371,8 +372,17 @@ def _ripng_profile(document: Mapping[str, Any], plan: EngineIR,
         raise DocumentError("UNSUPPORTED_RIPNG_COMPOSITION", "RIPng @1 rejects facts outside its declared IPv6 route profile")
     if any(fact.get("kind", "").startswith("network.ipv4.") for fact in document.get("facts", [])):
         raise DocumentError("UNSUPPORTED_RIPNG_PROFILE", "RIPng @1 is an IPv6-only profile")
-    if any(setting.path.casefold().startswith("rip.") for setting in plan.settings):
-        raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "typed RIPng owns all rip module settings")
+    for router in routers:
+        if any(name.casefold() in {"hasrip", "hasudp", "numapps"} or name.casefold().startswith("app[")
+               for name in nodes[router].parameters):
+            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "typed RIPng owns the router application and UDP")
+    for setting in plan.settings:
+        path = setting.path.casefold()
+        if (path.startswith(("rip.", "app["))
+                or path in {"numapps", "hasudp", "hasrip", "checksummode", "udp.checksummode"}):
+            if setting.scope != "module" or setting.module_id in routers:
+                raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY",
+                                    "typed RIPng owns the router application and UDP settings")
     instances_by_owner = {}
     for fact in instances:
         owner = fact.get("ownerId")
@@ -490,19 +500,12 @@ def _ripng_profile(document: Mapping[str, Any], plan: EngineIR,
     return normalized
 
 
-def source_rip_node_contract(document: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    """Independently declare Router.hasRip for either typed IP family."""
-    expected: dict[str, dict[str, Any]] = {}
-    for fact in _facts(document, INSTANCE) + _facts(document, RIPNG_INSTANCE):
-        owner = fact.get("ownerId")
-        if not isinstance(owner, str) or owner in expected:
-            raise DocumentError("DUPLICATE_SEMANTIC_AUTHORITY", "RIP instance must be unique per router")
-        expected[owner] = {"hasRip": True}
-    return expected
+def source_ripv2_node_contract(document: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    return {f["ownerId"]: {"hasRip": True} for f in _facts(document, INSTANCE)}
 
 
-# Keep the old internal name available to existing callers.
-source_ripv2_node_contract = source_rip_node_contract
+def source_ripng_node_contract(document: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    return {f["ownerId"]: {"hasUdp": True} for f in _facts(document, RIPNG_INSTANCE)}
 
 
 def _source_xml(item: Mapping[str, Any]) -> str:
@@ -519,47 +522,76 @@ def _source_xml(item: Mapping[str, Any]) -> str:
 def _source_settings(item: Mapping[str, Any]) -> tuple[EngineSetting, ...]:
     owner, data = item["owner"], item["data"]
     protocol = item["protocol"]
+    module = "app[0]" if protocol == "RIPng" else "rip"
     settings = [
-        EngineSetting("module", "rip.mode", protocol, module_id=owner),
-        EngineSetting("module", "rip.udpPort", 521 if protocol == "RIPng" else 520, module_id=owner),
-        EngineSetting("module", "rip.ripConfig",
+        EngineSetting("module", module + ".mode", protocol, module_id=owner),
+        EngineSetting("module", module + ".udpPort", 521 if protocol == "RIPng" else 520, module_id=owner),
+        EngineSetting("module", module + ".ripConfig",
                       {"type": "xml", "value": _source_xml(item)}, module_id=owner),
-        EngineSetting("module", "rip.startupTime",
+        EngineSetting("module", module + ".startupTime",
                       {"type": "duration", "value": data["startupTime"]}, module_id=owner),
-        EngineSetting("module", "rip.updateInterval",
+        EngineSetting("module", module + ".updateInterval",
                       {"type": "duration", "value": data["updateInterval"]}, module_id=owner),
-        EngineSetting("module", "rip.routeExpiryTime",
+        EngineSetting("module", module + ".routeExpiryTime",
                       {"type": "duration", "value": data["routeExpiryTime"]}, module_id=owner),
-        EngineSetting("module", "rip.routePurgeTime",
+        EngineSetting("module", module + ".routePurgeTime",
                       {"type": "duration", "value": data["routePurgeTime"]}, module_id=owner),
-        EngineSetting("module", "rip.holdDownTime",
+        EngineSetting("module", module + ".holdDownTime",
                       {"type": "duration", "value": data["holdDownTime"]}, module_id=owner),
-        EngineSetting("module", "rip.triggeredUpdate", data["triggeredUpdate"], module_id=owner),
-        EngineSetting("module", "rip.triggeredUpdateDelay",
+        EngineSetting("module", module + ".triggeredUpdate", data["triggeredUpdate"], module_id=owner),
+        EngineSetting("module", module + ".triggeredUpdateDelay",
                       {"type": "duration", "value": data["triggeredUpdateDelay"]}, module_id=owner),
     ]
     if protocol == "RIPng":
-        settings.append(EngineSetting("module", "rip.routingTableModule",
-                                      item["routeTablePath"], module_id=owner))
+        settings.extend((
+            EngineSetting("module", module + ".typename", "sim.observers.SimRipng", module_id=owner),
+            EngineSetting("module", "udp.checksumMode", "computed", module_id=owner),
+            EngineSetting("module", module + ".routingTableModule",
+                          item["routeTablePath"], module_id=owner),
+        ))
     return tuple(settings)
 
 
-def source_rip_ini_contract(
+def source_ripv2_ini_contract(
     document: Mapping[str, Any], plan: EngineIR,
     inventory: Mapping[str, Any],
 ) -> tuple[EngineSetting, ...]:
-    """Build independently expected RIPv2 or RIPng settings from source facts."""
-    if not any(_facts(document, kind) for kind in (INSTANCE, INTERFACE, RIPNG_INSTANCE, RIPNG_INTERFACE)):
+    """Build independently expected RIPv2 settings from source facts."""
+    if not any(_facts(document, kind) for kind in (INSTANCE, INTERFACE)):
         return ()
     model = []
     if _facts(document, INSTANCE) or _facts(document, INTERFACE):
         model.extend(_profile(document, plan, inventory))
-    if _facts(document, RIPNG_INSTANCE) or _facts(document, RIPNG_INTERFACE):
-        model.extend(_ripng_profile(document, plan, inventory))
     return tuple(setting for item in model for setting in _source_settings(item))
 
 
-source_ripv2_ini_contract = source_rip_ini_contract
+
+
+def source_ripng_apps(document: Mapping[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    ports = {e["id"]: e for e in document["elements"] if e["kind"] == "network.interface"}
+    policies = {f["ownerId"]: f["data"] for f in _facts(document, RIPNG_INTERFACE)}
+    apps = {}
+    for instance in _facts(document, RIPNG_INSTANCE):
+        owner = instance["ownerId"]
+        interfaces = []
+        for port_id, port in ports.items():
+            if port["parentId"] == owner and port_id in policies:
+                policy = policies[port_id]
+                interfaces.append({"name": "eth[" + str(port["properties"]["binding"]["index"]) + "]",
+                                   "metric": policy["metric"], "mode": policy["mode"]})
+        item = {"owner": owner, "protocol": "RIPng", "data": instance["data"],
+                "interfaces": sorted(interfaces, key=lambda row: row["name"]),
+                "routeTablePath": "^.ipv6.routingTable"}
+        apps[owner] = [{setting.path.removeprefix("app[0]."): setting.value
+                        for setting in _source_settings(item) if setting.path.startswith("app[0].")}]
+    return apps
+
+
+def source_ripng_ini_contract(document: Mapping[str, Any], plan: EngineIR,
+                               inventory: Mapping[str, Any]) -> tuple[EngineSetting, ...]:
+    return tuple(setting for item in _ripng_profile(document, plan, inventory)
+                 for setting in (EngineSetting("module", "numApps", 1, module_id=item["owner"]),
+                                 *_source_settings(item)))
 
 
 def _render_xml(item: Mapping[str, Any]) -> str:
@@ -575,28 +607,33 @@ def _render_xml(item: Mapping[str, Any]) -> str:
 def _render_settings(item: Mapping[str, Any]) -> tuple[EngineSetting, ...]:
     owner, data = item["owner"], item["data"]
     protocol = item["protocol"]
+    module = "app[0]" if protocol == "RIPng" else "rip"
     settings = [
-        EngineSetting("module", "rip.mode", protocol, module_id=owner),
-        EngineSetting("module", "rip.udpPort", 521 if protocol == "RIPng" else 520, module_id=owner),
-        EngineSetting("module", "rip.ripConfig",
+        EngineSetting("module", module + ".mode", protocol, module_id=owner),
+        EngineSetting("module", module + ".udpPort", 521 if protocol == "RIPng" else 520, module_id=owner),
+        EngineSetting("module", module + ".ripConfig",
                       {"type": "xml", "value": _render_xml(item)}, module_id=owner),
-        EngineSetting("module", "rip.startupTime",
+        EngineSetting("module", module + ".startupTime",
                       {"type": "duration", "value": data["startupTime"]}, module_id=owner),
-        EngineSetting("module", "rip.updateInterval",
+        EngineSetting("module", module + ".updateInterval",
                       {"type": "duration", "value": data["updateInterval"]}, module_id=owner),
-        EngineSetting("module", "rip.routeExpiryTime",
+        EngineSetting("module", module + ".routeExpiryTime",
                       {"type": "duration", "value": data["routeExpiryTime"]}, module_id=owner),
-        EngineSetting("module", "rip.routePurgeTime",
+        EngineSetting("module", module + ".routePurgeTime",
                       {"type": "duration", "value": data["routePurgeTime"]}, module_id=owner),
-        EngineSetting("module", "rip.holdDownTime",
+        EngineSetting("module", module + ".holdDownTime",
                       {"type": "duration", "value": data["holdDownTime"]}, module_id=owner),
-        EngineSetting("module", "rip.triggeredUpdate", data["triggeredUpdate"], module_id=owner),
-        EngineSetting("module", "rip.triggeredUpdateDelay",
+        EngineSetting("module", module + ".triggeredUpdate", data["triggeredUpdate"], module_id=owner),
+        EngineSetting("module", module + ".triggeredUpdateDelay",
                       {"type": "duration", "value": data["triggeredUpdateDelay"]}, module_id=owner),
     ]
     if protocol == "RIPng":
-        settings.append(EngineSetting("module", "rip.routingTableModule",
-                                      item["routeTablePath"], module_id=owner))
+        settings.extend((
+            EngineSetting("module", module + ".typename", "sim.observers.SimRipng", module_id=owner),
+            EngineSetting("module", "udp.checksumMode", "computed", module_id=owner),
+            EngineSetting("module", module + ".routingTableModule",
+                          item["routeTablePath"], module_id=owner),
+        ))
     return tuple(settings)
 
 
@@ -606,21 +643,33 @@ def project_v3_ripv2_to_ir(
     model = []
     if _facts(document, INSTANCE) or _facts(document, INTERFACE):
         model.extend(_profile(document, plan, inventory))
-    if _facts(document, RIPNG_INSTANCE) or _facts(document, RIPNG_INTERFACE):
-        model.extend(_ripng_profile(document, plan, inventory))
+    return _project_rip_model(plan, model)
+
+
+def project_v3_ripng_to_ir(
+    document: dict[str, Any], plan: EngineIR, inventory: Mapping[str, Any],
+) -> EngineIR:
+    model = _ripng_profile(document, plan, inventory)
+    return _project_rip_model(plan, model)
+
+
+def _project_rip_model(plan: EngineIR, model: list[dict[str, Any]]) -> EngineIR:
     if not model:
         return plan
     by_owner = {item["owner"]: item for item in model}
     nodes = tuple(
-        replace(node, parameters={**node.parameters, "hasRip": True})
-        if node.identity in by_owner else node
+        replace(node, parameters={
+            **node.parameters,
+            **({"hasUdp": True} if by_owner[node.identity]["protocol"] == "RIPng"
+               else {"hasRip": True}),
+        }) if node.identity in by_owner else node
         for node in plan.nodes
     )
-    settings = tuple(
-        setting
-        for item in model
-        for setting in _render_settings(item)
-    )
+    settings = tuple(setting for item in model for setting in (
+        *((EngineSetting("module", "numApps", 1, module_id=item["owner"]),)
+          if item["protocol"] == "RIPng" else ()),
+        *_render_settings(item),
+    ))
     return replace(plan, nodes=nodes, settings=plan.settings + settings)
 
 
