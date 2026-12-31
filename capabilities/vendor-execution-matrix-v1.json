@@ -103,6 +103,7 @@
     "network.aggregation.lacp@1",
     "network.discovery.lldp@1",
     "network.redundancy.vrrp@1",
+    "network.routing.aodv@1",
     "network.routing.bfd.session@1",
     "network.service.ipfix-collector@1",
     "network.traffic.ipfix-export@1",

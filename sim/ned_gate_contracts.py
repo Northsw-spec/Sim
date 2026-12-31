@@ -64,6 +64,11 @@ NED_GATE_CONTRACTS: tuple[NedGateContract, ...] = (
         ),
     ),
     NedGateContract(
+        "inet.routing.aodv.Aodv",
+        "893a082ca2670c7764e62db01927f025931474f107437dd548db893171da2682", "simple",
+        (NedGateShape("socketIn", "input"), NedGateShape("socketOut", "output")),
+    ),
+    NedGateContract(
         "inet.applications.pingapp.PingApp",
         "40fca9c813225d405967d613d5e3d19d337b0044df2959951306ea8925f2e64a", "simple",
         (

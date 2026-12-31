@@ -71,6 +71,9 @@ assert.ok(schemas["network.ipv4.arp@1"]);
 assert.ok(schemas["network.ipv4.igmp-querier@1"]);
 assert.ok(schemas["network.ipv4.igmp-membership@1"]);
 assert.ok(schemas["network.routing.eigrp@1"]);
+assert.ok(schemas["network.routing.aodv@1"]);
+const withoutAodv=new Set(bound);withoutAodv.delete("network.routing.aodv@1");
+assert.equal(isProtocolEditorAvailable("aodvEditor",withoutAodv),false);
 assert.ok(schemas["network.routing.pim-dm@1"]);
 assert.ok(schemas["network.routing.pim-sm@1"]);
 assert.ok(schemas["network.layer2.mrp@1"]);
@@ -83,9 +86,9 @@ assert.equal(isProtocolEditorAvailable("ripngPort",withoutRipng),false);
 assert.ok(schemas["network.service.sctp-echo@1"]);
 assert.ok(schemas["network.traffic.sctp-association@1"]);
 for(const name of ["arpEditor","bfdSessionEditor","vxlanEditor","ipfixEditor","spanningTreeEditor","ntpEditor","snmpEditor",
-  "syslogEditor","tftpEditor","igmpQuerier","igmpGroups","eigrpEditor","sctpEditor","mrpEditor","ripngPort"])
+  "syslogEditor","tftpEditor","igmpQuerier","igmpGroups","eigrpEditor","sctpEditor","mrpEditor","ripngPort","aodvEditor"])
   assert.equal(isProtocolEditorAvailable(name,bound),true,name);
-for(const name of ["aodvEditor","gpsrEditor","dsdvEditor",
+for(const name of ["gpsrEditor","dsdvEditor",
   "timingTreeEditor","stunEditor","httpEditor","telnetEditor",
   "ldapEditor","ftpEditor","coapEditor","modbusEditor","mqttEditor",
   "smtpEditor","sipEditor","rtpEditor","mdnsEditor","llmnrEditor",

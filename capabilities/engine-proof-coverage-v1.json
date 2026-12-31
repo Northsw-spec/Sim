@@ -23,6 +23,7 @@
     "network.nat.ipv4.static-map@1",
     "network.overlay.vxlan.vtep@1",
     "network.redundancy.vrrp@1",
+    "network.routing.aodv@1",
     "network.routing.bfd.session@1",
     "network.routing.bgpv4.instance@1",
     "network.routing.eigrp@1",
@@ -98,7 +99,8 @@
     "v3-udp-evidence",
     "v3-wlan-infrastructure-evidence",
     "v3-ripng-evidence",
-    "v3-mrp-evidence"
+    "v3-mrp-evidence",
+    "v3-aodv-evidence"
   ],
   "suites": [
     {
@@ -1525,6 +1527,58 @@
               "kind": "network.layer2.mrp",
               "kindVersion": 1,
               "ownerId": "switch-c",
+              "count": 1
+            }
+          ],
+          "events": []
+        }
+      }
+    },
+    {
+      "id": "v3-aodv-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": [
+        "typed-v3-aodv-discovery"
+      ],
+      "requiredNegativeIds": [
+        "typed-v3-aodv-no-destination"
+      ],
+      "allCaseIds": [
+        "typed-v3-aodv-discovery",
+        "typed-v3-aodv-no-destination"
+      ],
+      "requiredSourceByCase": {
+        "typed-v3-aodv-discovery": {
+          "documentId": "typed-v3-aodv-discovery",
+          "seed": 17,
+          "simTimeLimit": "16s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.aodv",
+              "kindVersion": 1,
+              "ownerId": "host-a",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.aodv",
+              "kindVersion": 1,
+              "ownerId": "host-b",
+              "count": 1
+            }
+          ],
+          "events": []
+        },
+        "typed-v3-aodv-no-destination": {
+          "documentId": "typed-v3-aodv-no-destination",
+          "seed": 17,
+          "simTimeLimit": "16s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.aodv",
+              "kindVersion": 1,
+              "ownerId": "host-a",
               "count": 1
             }
           ],

@@ -66,6 +66,9 @@ does not reply.
 The MRP editor configures a single Ethernet ring with a fixed manager and
 clients. Native checks compare ring and port states during a cable break and
 restoration with an intact-ring control. See [MRP binding](docs/TYPED_MRP_BINDING.md).
+The AODV editor configures native INET AODV on an ad hoc IPv4 interface.
+Its bounded proof covers direct route discovery and a disabled-destination
+control. See [AODV binding](docs/TYPED_AODV_BINDING.md).
 The protocol editor also configures bounded IPv4 PIM-DM and PIM-SM interfaces.
 Their current native proof covers Hello packet headers with one-router controls,
 not multicast data-plane forwarding.

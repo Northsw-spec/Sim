@@ -203,6 +203,13 @@ NED_CONTRACTS: tuple[NedTypeContract, ...] = (
     # Their NED extends/like declarations have been independently reviewed.
     # Parameter completeness is intentionally NOT asserted by these records.
     NedTypeContract(
+        "inet.routing.aodv.Aodv",
+        "893a082ca2670c7764e62db01927f025931474f107437dd548db893171da2682",
+        parent="inet.common.SimpleModule",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
         "inet.applications.pingapp.PingApp",
         "40fca9c813225d405967d613d5e3d19d337b0044df2959951306ea8925f2e64a",
         parent="inet.common.SimpleModule",

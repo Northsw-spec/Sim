@@ -39,6 +39,10 @@ from .inet_eigrp_binding import (
     BINDING_ID as EIGRP_BINDING_ID, KINDS as EIGRP_KINDS, PATHS as EIGRP_PATHS,
     ROUTER as EIGRP_ROUTER, project_v3_eigrp_to_ir, source_eigrp_settings,
 )
+from .inet_aodv_binding import (
+    BINDING_ID as AODV_BINDING_ID, KIND as AODV_KIND,
+    project_v3_aodv, source_aodv_apps,
+)
 from .inet_pim_binding import (
     BINDING_ID as PIM_BINDING_ID, KINDS as PIM_KINDS, CLAIMS as PIM_CLAIMS,
     MULTICAST_ROUTER as PIM_ROUTER, project_v3_pim_to_ir, source_pim_settings,
@@ -418,6 +422,13 @@ GRAPH_BINDINGS = (
         setting_source_contract=source_ripv2_ini_contract,
         allowed_setting_scopes=frozenset({"module"}),
         module_targets_must_own_facts=True,
+    ),
+    GraphBindingContract(
+        id=AODV_BINDING_ID, inet_version=INET_VERSION, kinds=frozenset({AODV_KIND}),
+        renderer=project_v3_aodv, requires=frozenset({IPV4_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True, app_source_contract=source_aodv_apps,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
         id=RIPNG_BINDING_ID, inet_version=INET_VERSION, kinds=RIPNG_KINDS,

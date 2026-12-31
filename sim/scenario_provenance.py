@@ -10,6 +10,10 @@ from typing import Any
 
 
 EVIDENCE_SOURCE_FILES = (
+    "sim/inet_aodv_binding.py",
+    "sim/verified_aodv_discovery.py",
+    "tools/run_v3_aodv_integration.py",
+    "tools/typed_v3_aodv_fixture.py",
     "sim/inet_mrp_binding.py",
     "sim/verified_mrp_states.py",
     "tools/run_v3_mrp_integration.py",

@@ -1033,6 +1033,20 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 )
                 if case.get("ripv2RouteObservations") != observations:
                     _fail("RIPv2 report differs from independently replayed INET route state")
+            if name == "v3-aodv-evidence":
+                from sim.verified_aodv_discovery import verify_aodv_discovery
+                from tools.typed_v3_aodv_fixture import aodv_document, aodv_expectations
+                if identity not in {"typed-v3-aodv-discovery", "typed-v3-aodv-no-destination"}:
+                    _fail("unknown AODV evidence case")
+                enabled = identity == "typed-v3-aodv-discovery"
+                document = _json(folder / identity / "document.json")
+                if (document != aodv_document(destination_enabled=enabled)
+                        or _json(folder / identity / "expectations.json") !=
+                        aodv_expectations(destination_enabled=enabled)):
+                    _fail("AODV source or assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                if case.get("aodvObservations") != verify_aodv_discovery(original.parent, _json(original), document):
+                    _fail("AODV report differs from independently replayed native diagnostics")
             if name == "v3-mrp-evidence":
                 from sim.verified_mrp_states import verify_mrp_states
                 from tools.typed_v3_mrp_fixture import mrp_document, mrp_expectations

@@ -37,5 +37,5 @@ ett eget typed enablement-kontrakt och ytterligare nativefall innan sådana
 beteendepåståenden kan göras.
 
 Editorns PIM-portkontroller blir tillgängliga genom samma maskinläsbara
-faktakatalog och adapterregister. AODV, GPSR och DSDV har ännu ingen motsvarande adapter. MRP beskrivs i
+faktakatalog och adapterregister. AODV beskrivs i [TYPED_AODV_BINDING.md](TYPED_AODV_BINDING.md). GPSR och DSDV saknar ännu adapter. MRP beskrivs i
 [TYPED_MRP_BINDING.md](TYPED_MRP_BINDING.md).

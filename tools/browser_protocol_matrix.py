@@ -340,6 +340,20 @@ def exercise_active_protocol_editors(page, origin: str, access_key: str,
     document = _apply(page, panel, "Ta bort hela MRP-ringen", engine_compilable=True)
     assert not any(f["kind"] == "network.layer2.mrp" for f in document["facts"])
 
+    # AODV is an ordinary typed host application alongside PingApp.
+    from tools.typed_v3_wireless_fixture import typed_adhoc_ping_document
+    _save_and_open_matrix(page, origin, access_key, csrf_token, typed_adhoc_ping_document())
+    _selected_node(page, "host-a")
+    panel = _panel(page, "AODV · trådlös routing")
+    panel.get_by_label("Nya sökförsök", exact=True).fill("3")
+    document = _apply(page, panel, "Aktivera AODV", engine_compilable=True)
+    _assert_data(document, "network.routing.aodv", {
+        "hello": False, "destinationOnly": False, "retries": 3, "lifetimeSeconds": 3,
+    }, "host-a")
+    panel = _panel(page, "AODV · trådlös routing")
+    document = _apply(page, panel, "Stäng av AODV", engine_compilable=True)
+    assert not any(f["kind"] == "network.routing.aodv" for f in document["facts"])
+
     _save_and_open_matrix(page, origin, access_key, csrf_token,
                           direct_protocol_document())
     _selected_node(page, "matrix-client")

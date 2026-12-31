@@ -497,3 +497,11 @@ ringmedlemmar. Gemensam domän och återställningsprofil valideras före
 generering. CFM, MRA och sammankopplade ringar ingår inte. Native-provet
 kontrollerar ring- och porttillstånd vid avbrott och återställning samt en
 obruten kontroll. Se [MRP-koppling](TYPED_MRP_BINDING.md).
+
+## AODV på ad hoc-WLAN
+
+`network.routing.aodv@1` binder en explicit IPv4-adresserad `AdhocHost`
+med en aktiv `wlan0` till INET:s Aodv-app. Den använder värdens ordinarie
+applikationsvektor tillsammans med andra typade appar. Native-grinden kräver
+route discovery, svar och ICMP-leverans i ett direktpar samt en kontroll utan
+AODV på destinationen. Se [adapterkontraktet](TYPED_AODV_BINDING.md).
