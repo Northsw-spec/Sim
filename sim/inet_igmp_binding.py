@@ -85,6 +85,10 @@ def _policies(document: Mapping[str, Any], plan: EngineIR,
              and inventory.get("inet", {}).get("version") == "4.7.0",
              "IGMP requires NetworkDocument v3 and INET 4.7.0")
     elements = {item["id"]: item for item in document["elements"]}
+    interfaces_by_parent: dict[str, list[Mapping[str, Any]]] = {}
+    for element in elements.values():
+        if element["kind"] == "network.interface" and element["properties"].get("adminState") == "up":
+            interfaces_by_parent.setdefault(element.get("parentId"), []).append(element)
     nodes = {node.identity: node for node in plan.nodes}
     addresses = {fact["ownerId"] for fact in document["facts"]
                  if fact["kind"] == "network.ipv4.address" and fact["kindVersion"] == 1}
@@ -121,9 +125,7 @@ def _policies(document: Mapping[str, Any], plan: EngineIR,
             _require(node_id in nodes and nodes[node_id].ned_type in {ROUTER, MULTICAST_ROUTER},
                      "IGMP querier requires an INET Router or MulticastRouter")
             policies[node_id] = dict(data)
-            ports = [item for item in elements.values() if item["kind"] == "network.interface"
-                     and item.get("parentId") == node_id
-                     and item["properties"].get("adminState") == "up"]
+            ports = interfaces_by_parent.get(node_id, [])
             _require(bool(ports) and all(
                 port["id"] in addresses and port["properties"].get("mediaKind") == "network.ethernet"
                 and port["properties"].get("binding", {}).get("gate") == "ethg" for port in ports),
@@ -140,7 +142,7 @@ def _policies(document: Mapping[str, Any], plan: EngineIR,
             _require(set(data) == {"group"}, "Unexpected IGMP membership fields")
             try:
                 address = IPv4Address(data["group"])
-            except ValueError as error:
+            except (ValueError, TypeError) as error:
                 raise DocumentError("INVALID_IGMP_PROFILE", "Invalid IGMP group address") from error
             _require(address.is_multicast and address.packed[:3] != bytes((224, 0, 0))
                      and str(address) == data["group"], "IGMP group must be outside 224.0.0.0/24")
