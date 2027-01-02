@@ -8,8 +8,7 @@ export function createOperationsEditors(context){
     return state.document.elements.filter(e=>e.kind==="network.interface"&&
       e.parentId===host.id&&e.properties?.adminState==="up"&&addressed.has(e.id));
   }
-  function interfaceSelector(panel,host,current){
-    const choices=interfaceChoices(host);
+  function interfaceSelector(panel,host,current,choices=interfaceChoices(host)){
     if(!choices.length)return null;
     const label=document.createElement("label");
     label.append("Nätverksport");
@@ -41,8 +40,15 @@ export function createOperationsEditors(context){
       [source,sink].includes(f.kind));
     const panel=document.createElement("fieldset");panel.className="panel-section";
     const title=document.createElement("legend");title.textContent="UDP-multicast";panel.append(title);box.append(panel);
-    const port=interfaceSelector(panel,host,current);
-    if(!port){paragraph(panel,"Lägg till en aktiv port med IPv4-adress.");return;}
+    if(current)action(panel,"Ta bort UDP-multicast",()=>changeSource(d=>{
+      d.facts=d.facts.filter(f=>f.id!==current.id);
+    }));
+    const hostPorts=state.document.elements.filter(e=>e.kind==="network.interface"&&e.parentId===host.id);
+    const choices=hostPorts.length===1?interfaceChoices(host).filter(e=>
+      e.properties?.mediaKind==="network.ethernet"&&e.properties?.binding?.gate==="ethg"&&
+      e.properties?.binding?.index===0):[];
+    const port=interfaceSelector(panel,host,current,choices);
+    if(!port){paragraph(panel,"UDP-multicast kräver en enda aktiv IPv4-adresserad Ethernetport (eth0).");return;}
     function field(label,control){
       const row=document.createElement("label");row.textContent=label;
       control.className="control";control.setAttribute("aria-label",label);row.append(control);panel.append(row);
@@ -56,9 +62,6 @@ export function createOperationsEditors(context){
         else d.facts.push(fact);
       });
     }
-    if(current)action(panel,"Ta bort UDP-multicast",()=>changeSource(d=>{
-      d.facts=d.facts.filter(f=>f.id!==current.id);
-    }));
     const listen=field("UDP-port",document.createElement("input"));
     Object.assign(listen,{type:"number",min:1,max:65535,step:1,required:true,
       value:current?.data.listenPort??current?.data.destinationPort??5000});

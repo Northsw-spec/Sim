@@ -1,4 +1,5 @@
 import {projectFromV3,positionsFromProjection} from "../sim-adapter.js";
+import {newUuid} from "../sim-inspector-contracts.js";
 
 /* Owns NetworkDocument transitions and their single validated UI projection. */
 export function attachWorkspaceSession({
@@ -12,7 +13,7 @@ export function attachWorkspaceSession({
   const inspector=()=>getInspector?.();
 
   function emptyDocument(){
-    return {schemaVersion:3,id:"sim-"+crypto.randomUUID().replaceAll("-","").slice(0,20),
+    return {schemaVersion:3,id:"sim-"+newUuid().replaceAll("-","").slice(0,20),
       revision:0,elements:[],relations:[],facts:[],
       simulation:{simTimeLimit:"10s",seed:1},
       inetOverrides:{settings:[],status:"NO_OVERRIDES"}};
@@ -81,6 +82,8 @@ export function attachWorkspaceSession({
     documentation()?.resetWorkspace();
     state.document=verified.document;
     state.sourceDocumentSha256=verified.sourceDocumentSha256;
+    state.engineCompilable=verified.engineCompilable;
+    state.engineBlocker=verified.engineBlocker;
     state.layout=verified.viewLayout;
     state.name=name||"Sim-projekt";
     state.sourceRevision=state.document.revision;
@@ -149,7 +152,10 @@ export function attachWorkspaceSession({
           selection.type==="link"?state.view.links:state.view.zones;
         if(records.some(x=>x.id===selection.id))select(selection);
       }
-      dirty();details("Nätverksändringen validerades av Sim. Motordata är oförändrade tills ny körning begärs.");
+      dirty();details(verified.engineCompilable===false?
+        "Nätverksändringen sparades i arbetsytan. Motorn kan ännu inte kompilera: "+
+          (verified.engineBlocker?.message||"ofullständig bindning"):
+        "Nätverksändringen validerades av Sim. Kör motorn för nya resultat.");
     }finally{state.busy=false;}
   }
   function select(record){
@@ -203,6 +209,7 @@ export function attachWorkspaceSession({
     $("save-indicator").title="Placering ändrad – ej sparad";
   }
   async function selectPort(end){
+    if(state.busy)return;
     if(!state.pending){
       state.pending=end;drawCurrent();
       notice("Port "+end.port+" vald. Välj en annan, ledig port för en kabel.");
@@ -216,15 +223,23 @@ export function attachWorkspaceSession({
     if(!a||!b||a.kind!=="network.interface"||b.kind!=="network.interface"){
       notice("Fysisk kabel kräver två deklarerade nätverksgränssnitt.");return;
     }
-    if(a.properties?.mediaKind!=="network.ethernet"||
-        b.properties?.mediaKind!=="network.ethernet"){
-      notice("Endast explicit Ethernet-kabel skapbar här; andra media kräver fullständig bindning.");return;
+    const medium=a.properties?.mediaKind;
+    if(medium!==b.properties?.mediaKind||!["network.ethernet","network.ppp"].includes(medium)){
+      notice("Välj två portar med samma fysiska medium (Ethernet eller PPP).");return;
     }
-    const id="cable-"+crypto.randomUUID().replaceAll("-","").slice(0,14);
+    if(state.document.relations.some(r=>r.kind==="network.physical-link"&&
+        [r.sourceId,r.targetId].some(port=>port===a.id||port===b.id))){
+      notice("En av portarna har redan en fysisk kabel.");return;
+    }
+    const id="cable-"+newUuid().replaceAll("-","").slice(0,20);
+    const properties=medium==="network.ppp"?
+      {channelType:"inet.common.Cable",channelParameters:{
+        datarate:{type:"quantity",value:"100Mbps"},delay:{type:"duration",value:"1ms"}}}:
+      {channelType:"inet.node.ethernet.Eth100M",channelParameters:{}};
     try{
       await changeSource(d=>d.relations.push({
         id,kind:"network.physical-link",sourceId:a.id,targetId:b.id,
-        properties:{channelType:"inet.node.ethernet.Eth100M",channelParameters:{}}
+        properties
       }));
     }catch(e){details("Kabel avvisad av Sim: "+e.message);}
   }

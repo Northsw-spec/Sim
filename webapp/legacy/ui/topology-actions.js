@@ -1,4 +1,15 @@
 import {addressChoices} from "../sim-adapter.js";
+import {newUuid} from "../sim-inspector-contracts.js";
+
+// Keep this authoring menu limited to the reviewed physical node profiles.
+const NODE_PROFILES=Object.freeze({
+  host:{nedType:"inet.node.inet.StandardHost",ethg:1},
+  switch:{nedType:"inet.node.ethernet.EthernetSwitch",ethg:2},
+  router:{nedType:"inet.node.inet.Router",ethg:2},
+  multicast:{nedType:"inet.node.inet.MulticastRouter",ethg:2},
+  ospf:{nedType:"inet.node.ospfv2.OspfRouter",ethg:2},
+  ipv4:{nedType:"inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator"},
+});
 
 /* Owns topology-specific actions and the fail-closed legacy-control guard. */
 export function attachTopologyActions({$,state,changeSource,select,notice,details}){
@@ -34,23 +45,35 @@ export function attachTopologyActions({$,state,changeSource,select,notice,detail
     const id=window.prompt("Nytt ID (bokstäver, siffror, bindestreck), max 128 tecken:");
     if(id===null)return;
     if(!/^[A-Za-z0-9_-]{1,128}$/.test(id))throw Error("Ogiltigt ID.");
-    const kind=window.prompt("Typ: host eller switch?","host");
+    const kind=window.prompt("Typ: host, switch, router, multicast, ospf eller ipv4 (adresskonfigurator)?","host");
     if(kind===null)return;
-    if(!["host","switch"].includes(kind))throw Error("Typen måste vara host eller switch.");
-    const count=kind==="switch"?2:1;
+    if(!Object.hasOwn(NODE_PROFILES,kind))throw Error("Välj en typ från listan.");
+    const profile=NODE_PROFILES[kind];
+    const gateSizes=Object.fromEntries(["ethg","pppg"].filter(gate=>Object.hasOwn(profile,gate))
+      .map(gate=>[gate,profile[gate]]));
     await changeSource(d=>{
+      if(d.elements.some(e=>e.id===id)||d.relations.some(r=>r.id===id)||d.facts.some(f=>f.id===id))
+        throw Error("ID används redan.");
+      if(kind==="ipv4"&&d.elements.some(e=>e.properties?.binding?.nedType===profile.nedType))
+        throw Error("Projektet har redan en IPv4-konfigurator.");
       d.elements.push({
         id,kind:"network.device",
         properties:{binding:{engine:"inet",
-          nedType:kind==="switch"?"inet.node.ethernet.EthernetSwitch":"inet.node.inet.StandardHost",
-          nedName:"node"+id.replace(/[^A-Za-z0-9]/g,"").slice(0,30),
-          gateSizes:{ethg:count},parameters:kind==="switch"?{numEthInterfaces:count}:{}}}
+          nedType:profile.nedType,
+          gateSizes,parameters:kind==="switch"?{numEthInterfaces:profile.ethg}:{}}}
       });
-      for(let i=0;i<count;i++)d.elements.push({
-        id:id+"-ethg-"+i,kind:"network.interface",parentId:id,
-        properties:{mediaKind:"network.ethernet",adminState:"up",
-          binding:{gate:"ethg",index:i}}
-      });
+      for(const [gate,count] of Object.entries(gateSizes))
+        for(let i=0;i<count;i++){
+          const preferred=id+"-"+gate+"-"+i;
+          const portId=preferred.length<=128&&
+            ![...d.elements,...d.relations,...d.facts].some(e=>e.id===preferred)?
+            preferred:"port-"+newUuid().replaceAll("-","");
+          d.elements.push({
+            id:portId,kind:"network.interface",parentId:id,
+            properties:{mediaKind:gate==="ethg"?"network.ethernet":"network.ppp",adminState:"up",
+              binding:{gate,index:i}}
+          });
+        }
     });
   }
   async function addZone(){

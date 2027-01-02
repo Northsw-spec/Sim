@@ -1,5 +1,5 @@
 /* Device and port inspector editor dispatch. */
-import {isProtocolEditorAvailable} from "./sim-inspector-contracts.js";
+import {isProtocolEditorAvailable,planSourceRemoval,applySourceRemoval} from "./sim-inspector-contracts.js";
 
 export function createInspectorNodeEditor({
   $,state,changeSource,newUuid,paragraph,action,editors
@@ -80,7 +80,7 @@ export function createInspectorNodeEditor({
       paragraph(section,"Media: "+port.properties.mediaKind+
         " · admin: "+port.properties.adminState);
       const addressFacts=state.document.facts.filter(f=>
-        f.kind==="network.ipv4.address"&&f.ownerId===port.id);
+        f.kind==="network.ipv4.address"&&f.kindVersion===1&&f.ownerId===port.id);
       if(source.properties?.binding?.nedType==="inet.node.inet.StandardHost"&&
          port.properties.mediaKind==="network.ethernet")
         runBoundEditor("igmpGroups",()=>
@@ -131,8 +131,9 @@ export function createInspectorNodeEditor({
       }));
       action(section,"Ta bort sista oanvända port",()=>{
         const binding=port.properties.binding, parent=source.properties.binding;
-        if(binding?.gate!=="ethg"||binding.index!==parent?.gateSizes?.ethg-1)
-          throw Error("Endast högsta ethg-index kan tas bort utan omnumrering.");
+        const gate=binding?.gate;
+        if(!["ethg","pppg"].includes(gate)||binding.index!==parent?.gateSizes?.[gate]-1)
+          throw Error("Endast högsta portindex i respektive gate-vektor kan tas bort utan omnumrering.");
         if(state.document.relations.some(x=>x.sourceId===port.id||x.targetId===port.id)||
            state.document.facts.some(x=>x.ownerId===port.id||
              x.references?.some(ref=>ref.targetId===port.id)))
@@ -141,9 +142,9 @@ export function createInspectorNodeEditor({
         return changeSource(d=>{
           d.elements=d.elements.filter(x=>x.id!==port.id);
           const binding=d.elements.find(x=>x.id===source.id).properties.binding;
-          binding.gateSizes.ethg--;
-          if(Object.hasOwn(binding.parameters||{},"numEthInterfaces"))
-            binding.parameters.numEthInterfaces--;
+          binding.gateSizes[gate]--;
+          const parameter=gate==="ethg"?"numEthInterfaces":"numPppInterfaces";
+          if(Object.hasOwn(binding.parameters||{},parameter))binding.parameters[parameter]--;
         });
       });
       inspectorVlanMembership(section,port);
@@ -153,70 +154,100 @@ export function createInspectorNodeEditor({
     }
     if(source.kind!=="network.device")return;
     inspectorBoundVlanPolicy(box,source.id);
-    action(box,"Lägg till Ethernetport",()=>{
+    function addPort(gate,mediaKind,label){
       const binding=source.properties?.binding;
-      const count=binding?.gateSizes?.ethg;
-      if(!Number.isInteger(count)||count>=2024)
-        throw Error("Endast explicit ethg-vektor med ledigt portutrymme stöds.");
-      const id=source.id+"-ethg-"+String(count).padStart(3,"0");
-      if(state.document.elements.some(e=>e.id===id))
-        throw Error("Port-ID redan upptaget.");
-      return changeSource(d=>{
-        const b=d.elements.find(e=>e.id===source.id).properties.binding;
-        b.gateSizes.ethg=count+1;
-        if(Object.hasOwn(b.parameters||{},"numEthInterfaces"))
-          b.parameters.numEthInterfaces=count+1;
-        d.elements.push({id,kind:"network.interface",parentId:source.id,
-          properties:{mediaKind:"network.ethernet",adminState:"up",
-            binding:{gate:"ethg",index:count}}});
+      action(box,label,()=>{
+        const count=binding?.gateSizes?.[gate]??0;
+        if(!Number.isInteger(count)||count<0||count>=8192)
+          throw Error("Portvektorn kan inte utökas.");
+        const preferred=source.id+"-"+gate+"-"+String(count).padStart(3,"0");
+        const occupied=id=>[...state.document.elements,...state.document.relations,...state.document.facts]
+          .some(e=>e.id===id);
+        const id=preferred.length<=128&&!occupied(preferred)?preferred:
+          "port-"+newUuid().replaceAll("-","");
+        return changeSource(d=>{
+          const b=d.elements.find(e=>e.id===source.id).properties.binding;
+          b.gateSizes??={};
+          b.gateSizes[gate]=count+1;
+          const parameter=gate==="ethg"?"numEthInterfaces":"numPppInterfaces";
+          if(Object.hasOwn(b.parameters||{},parameter))b.parameters[parameter]=count+1;
+          d.elements.push({id,kind:"network.interface",parentId:source.id,
+            properties:{mediaKind,adminState:"up",binding:{gate,index:count}}});
+        });
       });
-    });
-    const routes=state.document.facts.filter(f=>
-      f.kind==="network.ipv4.static-route"&&f.ownerId===source.id);
-    paragraph(box,"Statiska rutter: "+routes.length);
-    for(const route of routes){
-      paragraph(box,route.data.destination+" via "+route.data.nextHop);
-      inspectorEditor(box,"destination CIDR",route.data.destination,value=>changeSource(d=>{
-        d.facts.find(f=>f.id===route.id).data.destination=value;
-      }));
-      inspectorEditor(box,"nästa hopp IPv4",route.data.nextHop,value=>changeSource(d=>{
-        d.facts.find(f=>f.id===route.id).data.nextHop=value;
-      }));
-      action(box,"Ta bort statisk route "+route.id,()=>changeSource(d=>{
-        d.facts=d.facts.filter(f=>f.id!==route.id);
-      }));
     }
-    action(box,"Lägg till statisk route",()=>{
-      const destination=window.prompt("Destination CIDR (ex. 192.0.2.0/24):");
-      if(destination===null)return;
-      const nextHop=window.prompt("Nästa hopp IPv4 (ex. 10.0.0.1):");
-      if(nextHop===null)return;
-      return changeSource(d=>d.facts.push({
-        id:"ui-route-"+newUuid().replaceAll("-","").slice(0,20),
-        kind:"network.ipv4.static-route",kindVersion:1,ownerId:source.id,
-        data:{destination:destination.trim(),nextHop:nextHop.trim()},references:[]
-      }));
-    });
+    const binding=source.properties?.binding;
+    if(Number.isInteger(binding?.gateSizes?.ethg))
+      addPort("ethg","network.ethernet","Lägg till Ethernetport");
+    if(["inet.node.inet.StandardHost","inet.node.inet.Router","inet.node.ospfv2.OspfRouter"]
+        .includes(binding?.nedType))
+      addPort("pppg","network.ppp","Lägg till PPP-port");
+
+    const routeKind="network.ipv4.static-route";
+    const routes=state.document.facts.filter(f=>
+      f.kind===routeKind&&f.kindVersion===1&&f.ownerId===source.id);
+    const ports=related.filter(e=>e.kind==="network.interface"&&
+      ["network.ethernet","network.ppp"].includes(e.properties?.mediaKind));
+    const addresses=new Map();
+    for(const f of state.document.facts)
+      if(f.kind==="network.ipv4.address"&&f.kindVersion===1)
+        addresses.set(f.ownerId,f.data.address);
+    function routeEditor(route){
+      const section=document.createElement("fieldset");
+      const legend=document.createElement("legend");
+      legend.textContent=route?route.data.destination:"Ny statisk IPv4-route";
+      section.append(legend);box.append(section);
+      function field(label,control){
+        const row=document.createElement("label");row.textContent=label;
+        control.className="control";row.append(control);section.append(row);return control;
+      }
+      const destination=field("Destination CIDR",document.createElement("input"));
+      destination.value=route?.data.destination??"0.0.0.0/0";
+      const nextHop=field("Nästa hopp IPv4",document.createElement("input"));
+      nextHop.value=route?.data.nextHop??"";
+      const metric=field("Metrik (valfri)",document.createElement("input"));
+      Object.assign(metric,{type:"number",min:0,max:65535,step:1,value:route?.data.metric??""});
+      const outgoing=field("Utgående gränssnitt",document.createElement("select"));
+      outgoing.add(new Option("Välj automatiskt utifrån nästa hopp",""));
+      for(const port of ports)
+        outgoing.add(new Option(port.id+(addresses.has(port.id)?" · "+addresses.get(port.id):"")+
+          (port.properties.adminState==="down"?" · stängd":""),port.id));
+      const currentPort=route?.references.find(r=>r.role==="outgoing-interface")?.targetId;
+      if(currentPort&&!ports.some(p=>p.id===currentPort))
+        outgoing.add(new Option(currentPort+" · befintlig referens",currentPort));
+      outgoing.value=currentPort??"";
+      action(section,route?"Spara statisk route":"Lägg till statisk route",()=>{
+        if(!destination.value.trim()||!nextHop.value.trim()||!metric.reportValidity())
+          throw Error("Ange destination, nästa hopp och giltig metrik.");
+        const data={destination:destination.value.trim(),nextHop:nextHop.value.trim()};
+        if(metric.value!=="")data.metric=metric.valueAsNumber;
+        const references=outgoing.value?[{role:"outgoing-interface",targetId:outgoing.value}]:[];
+        return changeSource(d=>{
+          if(route){
+            const target=d.facts.find(f=>f.id===route.id);
+            target.data=data;target.references=references;
+          }else d.facts.push({id:"ui-route-"+newUuid().replaceAll("-","").slice(0,20),
+            kind:routeKind,kindVersion:1,ownerId:source.id,data,references});
+        });
+      });
+      if(route)action(section,"Ta bort statisk route",()=>changeSource(d=>
+        applySourceRemoval(d,planSourceRemoval(d,[],[],[route.id]))));
+    }
+    if(routes.length||["inet.node.inet.StandardHost","inet.node.inet.Router",
+        "inet.node.inet.MulticastRouter","inet.node.ospfv2.OspfRouter"].includes(binding?.nedType)){
+      paragraph(box,"Statiska rutter: "+routes.length);
+      for(const route of routes)routeEditor(route);
+      routeEditor(null);
+    }
     action(box,"Ta bort enhet",()=>{
       const children=state.document.elements.filter(e=>e.parentId===source.id);
       if(children.some(e=>e.kind!=="network.interface"))
         throw Error("Nästlade moduler/grupper får inte tas bort som en enkel enhet.");
-      const removed=new Set([source.id,...children.map(e=>e.id)]);
-      for(const f of state.document.facts.filter(f=>removed.has(f.ownerId)))
-        removed.add(f.id);
-      if(state.document.facts.some(f=>!removed.has(f.id)&&
-         f.references?.some(r=>removed.has(r.targetId))))
-        throw Error("Externa fakta refererar till enheten; åtgärden avvisades.");
-      const nLinks=state.document.relations.filter(l=>
-        removed.has(l.sourceId)||removed.has(l.targetId)).length;
+      const ids=[source.id,...children.map(e=>e.id)];
+      const plan=planSourceRemoval(state.document,ids);
       if(!window.confirm("Ta bort enheten, "+children.length+
-        " portar och "+nLinks+" kablar?"))return;
-      return changeSource(d=>{
-        d.relations=d.relations.filter(l=>
-          !removed.has(l.sourceId)&&!removed.has(l.targetId));
-        d.facts=d.facts.filter(f=>!removed.has(f.id));
-        d.elements=d.elements.filter(e=>!removed.has(e.id));
-      });
+        " portar, "+plan.relationCount+" relationer och "+plan.factCount+" fakta?"))return;
+      return changeSource(d=>applySourceRemoval(d,planSourceRemoval(d,ids)));
     });
   }
   return editorForNode;

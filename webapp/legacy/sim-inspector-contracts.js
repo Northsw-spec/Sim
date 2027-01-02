@@ -9,6 +9,42 @@ export function newUuid(){
   return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
 }
 
+// Compute deletion from canonical source identities, including facts owned by
+// relations and other facts. Cross-references are protected, not cascaded.
+export function planSourceRemoval(document,elementIds=[],relationIds=[],factIds=[]){
+  const removed=new Set([...elementIds,...relationIds,...factIds]);
+  const relations=document.relations.filter(r=>removed.has(r.id)||
+    removed.has(r.sourceId)||removed.has(r.targetId));
+  for(const relation of relations)removed.add(relation.id);
+  const factsByOwner=new Map();
+  for(const fact of document.facts){
+    if(!factsByOwner.has(fact.ownerId))factsByOwner.set(fact.ownerId,[]);
+    factsByOwner.get(fact.ownerId).push(fact.id);
+  }
+  const queue=[...removed];
+  for(let i=0;i<queue.length;i++){
+    for(const id of factsByOwner.get(queue[i])||[]){
+      if(!removed.has(id)){removed.add(id);queue.push(id);}
+    }
+  }
+  const dependent=document.facts.find(f=>!removed.has(f.id)&&
+    f.references.some(r=>removed.has(r.targetId)));
+  if(dependent)throw Error("Faktum "+dependent.id+" refererar till objektet. Ändra referensen först.");
+  if(document.elements.some(e=>!removed.has(e.id)&&removed.has(e.parentId)))
+    throw Error("Objektet har kvarvarande underordnade nätverksobjekt.");
+  if(document.inetOverrides.settings.some(s=>removed.has(s.moduleId)))
+    throw Error("Ta bort modulens explicita INET-inställningar först.");
+  return {removed,relationCount:relations.length,
+    factCount:document.facts.filter(f=>removed.has(f.id)).length};
+}
+
+export function applySourceRemoval(document,plan){
+  const {removed}=plan;
+  document.elements=document.elements.filter(e=>!removed.has(e.id));
+  document.relations=document.relations.filter(r=>!removed.has(r.id));
+  document.facts=document.facts.filter(f=>!removed.has(f.id));
+}
+
 export function boundFactKindsFromCapabilities(capabilities){
   const contracts=capabilities?.graphBindingContracts;
   if(!Array.isArray(contracts)||contracts.length===0)

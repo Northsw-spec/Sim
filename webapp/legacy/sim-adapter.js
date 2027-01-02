@@ -21,7 +21,7 @@ export function projectFromV3(document, viewLayout = {}, name = "Sim") {
   }
   const addresses = new Map();
   for (const fact of document.facts) {
-    if (fact.kind !== "network.ipv4.address") continue;
+    if (fact.kind !== "network.ipv4.address" || fact.kindVersion !== 1) continue;
     if (!byId.has(fact.ownerId) || !fact.data?.address ||
         !Number.isInteger(fact.data?.prefixLength)) continue;
     if (!addresses.has(fact.ownerId)) addresses.set(fact.ownerId,[]);
@@ -138,7 +138,7 @@ export function projectFromV3(document, viewLayout = {}, name = "Sim") {
       id:relation.id,
       a:{node:from.parentId,port:from.id},
       b:{node:to.parentId,port:to.id},
-      enabled:relation.properties?.adminState!=="down",
+      enabled:from.properties?.adminState!=="down"&&to.properties?.adminState!=="down",
       sourceKind:relation.kind,
       scopeGroupId:relation.properties?.scopeGroupId||null,
     });
@@ -180,7 +180,7 @@ export function addressChoices(document, nodeId) {
     .map(x=>({interfaceId:x.id,address:x.ipv4,prefixLength:x.prefix}));
   const ownerIds=new Set(document.elements.filter(e=>e.parentId===nodeId &&
     e.kind==="network.interface").map(e=>e.id));
-  return document.facts.filter(f=>f.kind==="network.ipv4.address"&&ownerIds.has(f.ownerId))
+  return document.facts.filter(f=>f.kind==="network.ipv4.address"&&f.kindVersion===1&&ownerIds.has(f.ownerId))
     .map(f=>({interfaceId:f.ownerId,address:f.data.address,
       prefixLength:f.data.prefixLength}));
 }
