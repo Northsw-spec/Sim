@@ -659,7 +659,7 @@ def normalize_legacy_v3_source(
         raise DocumentError("RESOURCE_LIMIT", str(error)) from error
     try:
         normalized = owner.native_root_legacy_normalizer(
-            deepcopy(dict(document)), inventory,
+            deepcopy(dict(document)), deepcopy(inventory),
         )
     except DocumentError:
         raise
@@ -699,6 +699,7 @@ def normalize_legacy_v3_source(
         kind = application.get("kind") if isinstance(application, Mapping) else None
         version = application.get("kindVersion") if isinstance(application, Mapping) else None
         if (not isinstance(kind, str)
+                or type(version) is not int
                 or kind + "@" + str(version) not in owned_kinds):
             raise DocumentError(
                 "NOT_SEMANTICALLY_BOUND",
@@ -707,7 +708,7 @@ def normalize_legacy_v3_source(
     # Re-run the independent source oracle after generic mutation checks. The
     # normalizer cannot grant itself executable authority by returning claims.
     try:
-        owner.native_root_app_source_contract(normalized, inventory)
+        owner.native_root_app_source_contract(deepcopy(normalized), deepcopy(inventory))
     except DocumentError:
         raise
     except Exception as error:
