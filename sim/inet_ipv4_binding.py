@@ -15,7 +15,7 @@ from typing import Any
 
 from .domain import DocumentError
 from .physical_bindings import resolve_port
-from .inet_wlan_interface_binding import ADHOC_HOST, INFRASTRUCTURE_STATION, resolve_wlan_interface
+from .inet_wlan_interface_binding import ADHOC_HOST, INFRASTRUCTURE_STATION, MANET_ROUTERS, resolve_wlan_interface
 # A data-only kind key avoids a protocol-adapter import cycle here.
 # Only executable @3 DHCP clients may reserve an unaddressed IPv4 port.
 RUNTIME_DHCP_CLIENT = "network.service.dhcp-client@3"
@@ -27,11 +27,14 @@ CONFIGURATOR = "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator"
 ETHERNET_NODE_TYPES = frozenset({
     "inet.node.inet.StandardHost",
     "inet.node.inet.Router",
+    "inet.node.inet.MulticastRouter",
     "inet.node.ospfv2.OspfRouter",
 })
 # WLAN is a distinct, version-verified *logical* interface family.
 # AdhocHost static-route support is NOT granted by an IP address proof.
-IPV4_NODE_TYPES = ETHERNET_NODE_TYPES | frozenset({ADHOC_HOST, INFRASTRUCTURE_STATION})
+IPV4_NODE_TYPES = ETHERNET_NODE_TYPES | frozenset({
+    ADHOC_HOST, INFRASTRUCTURE_STATION,
+}) | MANET_ROUTERS
 BINDING_ID = "inet-4.7.0-ipv4-network-configurator-v1"
 
 
@@ -153,6 +156,7 @@ def _render_ipv4_settings(
     inventory: Mapping[str, Any],
     *, config_module_path: str | None = None,
     dynamic_ports: list[dict[str, Any]] | None = None,
+    multicast_groups: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Render typed v3 IPv4 facts into the pinned INET configuration."""
     dynamic_ports = dynamic_ports or []
@@ -279,6 +283,14 @@ def _render_ipv4_settings(
             args["metric"] = str(route["metric"])
         ET.SubElement(root, "route", args)
 
+    for group in sorted(multicast_groups or [], key=lambda item: item["id"]):
+        port = ports[group["interfaceId"]]
+        ET.SubElement(root, "multicast-group", {
+            "hosts": "{{module:" + port["deviceId"] + "}}",
+            "interfaces": _interface_name(port, devices, inventory),
+            "address": str(ipaddress.IPv4Address(group["group"])),
+        })
+
     # IMPORTANT: even a document with ZERO static-route facts must not
     # inherit INET's addStaticRoutes=true shortest-path default. The
     # fail-closed MANUAL_ONLY policy is emitted above for every typed IPv4
@@ -394,6 +406,11 @@ def source_ipv4_ini_contract(
     dynamic_facts = sorted(
         (fact for fact in document["facts"]
          if fact["kind"] + "@" + str(fact["kindVersion"]) == RUNTIME_DHCP_CLIENT),
+        key=lambda item: item["id"],
+    )
+    groups = sorted(
+        (fact for fact in document["facts"]
+         if fact["kind"] == "network.ipv4.igmp-membership" and fact["kindVersion"] == 1),
         key=lambda item: item["id"],
     )
     if not addresses and not routes and not dynamic_facts:
@@ -516,6 +533,20 @@ def source_ipv4_ini_contract(
         if "metric" in fact["data"]:
             args["metric"] = str(fact["data"]["metric"])
         ET.SubElement(root, "route", args)
+    for fact in groups:
+        port = elements[fact["ownerId"]]
+        owner = port["parentId"]
+        binding = {
+            "deviceId": owner,
+            "kind": {"network.ethernet": "ethernet"}.get(
+                port["properties"]["mediaKind"], "other"),
+            "binding": port["properties"]["binding"],
+        }
+        ET.SubElement(root, "multicast-group", {
+            "hosts": "{{module:" + owner + "}}",
+            "interfaces": _interface_name(binding, devices, inventory),
+            "address": str(ipaddress.IPv4Address(fact["data"]["group"])),
+        })
     settings.append(EngineSetting(
         "module", "config", {"type": "xml", "value": ET.tostring(
             root, encoding="unicode", short_empty_elements=True)},
@@ -548,6 +579,7 @@ def project_v3_ipv4_to_ir(
     ]
     ipv4_addresses = []
     static_routes = []
+    multicast_groups = []
     for fact in document["facts"]:
         if fact["kind"] == "network.ipv4.address":
             ipv4_addresses.append({"id": fact["id"], "interfaceId": fact["ownerId"], **fact["data"]})
@@ -557,6 +589,9 @@ def project_v3_ipv4_to_ir(
                 if reference["role"] == "outgoing-interface":
                     route["outgoingInterfaceId"] = reference["targetId"]
             static_routes.append(route)
+        elif fact["kind"] == "network.ipv4.igmp-membership" and fact["kindVersion"] == 1:
+            multicast_groups.append({"id": fact["id"], "interfaceId": fact["ownerId"],
+                                     "group": fact["data"]["group"]})
     dynamic_facts = [
         fact for fact in document["facts"]
         if fact["kind"] + "@" + str(fact["kindVersion"]) == RUNTIME_DHCP_CLIENT
@@ -585,6 +620,9 @@ def project_v3_ipv4_to_ir(
             raise DocumentError("NOT_SEMANTICALLY_BOUND",
                                 "manual IPv4 execution requires explicit address facts for every "
                                 "active supported IP interface; missing " + ", ".join(missing[:8]))
+    if any(group["interfaceId"] not in {a["interfaceId"] for a in ipv4_addresses}
+           for group in multicast_groups):
+        raise DocumentError("MISSING_BINDING", "IGMP membership requires an explicit IPv4 address")
     # No round-trip through v2 or the v2 adapter: v3 owns its facts and only
     # emits a normalized IPv4 projection for the common, pinned INET writer.
     from dataclasses import replace
@@ -612,6 +650,7 @@ def project_v3_ipv4_to_ir(
             interface for interface in interfaces
             if interface["id"] in dynamic_ids
         ],
+        multicast_groups=multicast_groups,
     )
     return replace(
         plan,

@@ -38,13 +38,14 @@ class DomainAndCompilerTests(unittest.TestCase):
         self.assertTrue(all(entry["status"] == "DISCOVERED_UPSTREAM" for entry in INVENTORY["declarations"]))
         self.assertTrue(all(entry["productBinding"] is None for entry in INVENTORY["declarations"]))
         self.assertEqual([entry["type"] for entry in INVENTORY["productModules"]],
-                         ["sim.observers.SimDhcpv6Information",
+                         ["sim.observers.SimVxlan", "sim.observers.SimIpfix", "sim.observers.SimBfd",
+                          "sim.observers.SimControlPort", "sim.observers.SimDhcpv6Information",
                           "sim.observers.StpResultRecorder",
                           "sim.observers.CheckedDhcpServer",
                           "sim.observers.Rfc2131DhcpClient",
                           "sim.observers.SimDhcpv6IaNa", "sim.observers.SimIpv6NetworkLayer",
                           "sim.observers.SimIpv6NeighbourDiscovery",
-                          "sim.observers.SimSnmp", "sim.observers.SimSyslog", "sim.observers.SimNtp", "sim.observers.SimTftp", "sim.observers.SimDns"])
+                          "sim.observers.SimSnmp", "sim.observers.SimSyslog", "sim.observers.SimNtp", "sim.observers.SimTftp", "sim.observers.SimDns", "sim.observers.SimRipng", "sim.observers.SimMrpRelay"])
 
     def test_module_and_pattern_cannot_emit_the_same_ini_key(self):
         source = generic_ini_fixture()

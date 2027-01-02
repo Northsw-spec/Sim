@@ -33,6 +33,7 @@ VENDOR_EXECUTION_BINDINGS: tuple[VendorBehaviorContract, ...] = (
         supported_ned_types=frozenset({
             "inet.node.inet.StandardHost",
             "inet.node.inet.Router",
+            "inet.node.inet.MulticastRouter",
             "inet.node.ospfv2.OspfRouter",
             "inet.node.ethernet.EthernetSwitch",
             "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator",

@@ -46,8 +46,7 @@ class RipV2BindingTests(unittest.TestCase):
         binding = next(item for item in describe_graph_capabilities()
                        if item["id"] == "inet-4.7.0-ripv2-direct-router-pair-v1")
         self.assertEqual(binding["factKinds"], [
-            "network.routing.ripv2.instance@1",
-            "network.routing.ripv2.interface@1",
+            "network.routing.ripv2.instance@1", "network.routing.ripv2.interface@1",
         ])
         self.assertEqual(binding["requires"], ["inet-4.7.0-ipv4-network-configurator-v1"])
 

@@ -38,8 +38,8 @@ independent replay before status is upgraded.
 ## Required CI acceptance
 
 The current source contract registers
-**47 executable fact kinds**, **29 source-owned suites** and
-**137 mandatory native cases**. All registered kinds must exist in the
+**70 executable fact kinds**, **39 source-owned suites** and
+**176 mandatory native cases**. All registered kinds must exist in the
 declarative fact catalogue and the release proof contract. Each adapter-owned
 Sim module must resolve to the product inventory, and its NED/C++ source must
 be packaged with the matching inventory SHA-256. A regression test checks
@@ -59,6 +59,66 @@ application-protocol or RFC conformance.
 The [NTPv4 specification](https://www.rfc-editor.org/rfc/rfc5905) defines the timestamp format and offset calculation. The bounded NTPv4 unicast suite requires positive and negative server clock offsets and a silent-server control. Replay checks the request, reply, origin and four timestamps on a direct IPv4 Ethernet link. Clock discipline, authentication and multicast are outside this profile.
 
 The bounded TFTP octet-read suite requires a small file, a 512-byte boundary transfer with an empty final block, and a missing-file error. It replays the original UDP datagrams and transfer identifiers. Writes, option negotiation, other transfer modes and loss recovery are outside the verified scope.
+
+### IPv4 ARP policy
+
+The bounded ARP profile configures INET 4.7.0's native Arp module on an
+addressed Ethernet StandardHost or Router. It exposes retry count, retry
+interval and cache lifetime. Proxy ARP is available on Router interfaces
+collectively. The source contract pins the IPv4 network-layer and ARP
+declarations and rejects competing raw settings.
+
+The required native cases use two Ethernet segments and a router. The source
+host considers the remote destination on-link, so successful delivery depends
+on the router answering its ARP request. The disabled control checks failed
+resolution and no ICMP replies. Both cases retain packet captures alongside
+the replayed native counters. General ARP conformance and per-interface proxy policy
+are outside this profile. Native results apply only to the tested commit.
+
+### IPv4 SCTP echo associations
+
+The bounded profile configures INET's native SCTP client and echo server on
+separate StandardHosts. Each server has one client. Each pair specifies the
+port and stream count, while the client controls message size, count, ordering
+and start time. The adapter enables SCTP on both hosts and rejects conflicting
+raw application and transport settings.
+
+The native positive case checks the client send and receive counts. A matched
+control keeps the same association and transport setup while disabling the
+server's echo response. The counters establish that requests were sent and
+that the positive case received echoed replies while the silent-server case
+received none. The profile does not independently measure per-stream ordering,
+multihoming or partial reliability.
+
+### IPv4 EIGRP routing
+
+The bounded EIGRP profile configures INET 4.7.0's native Router EIGRP
+process with an AS number, maximum paths, variance, explicit IPv4 Ethernet
+prefixes and optional passive interfaces. It rejects overlapping prefixes,
+competing routing or IPv6 facts, router-owned static routes and conflicting
+raw settings. Router IDs are selected from the configured IPv4 addresses and
+must be unique among the EIGRP routers.
+
+The required direct-pair and passive-peer control compare ICMP delivery and
+independently replay the hash-bound routing-table log before the probe.
+This profile does not cover IPv6 EIGRP, redistribution, complex topologies,
+vendor equivalence or general EIGRP conformance. Native results apply only to
+the tested commit.
+
+### IGMPv2 queries and Ethernet host memberships
+
+The bounded profile configures INET 4.7.0's native Igmpv2 module on
+StandardHost and Router. A Router querier owns the query interval, response
+time and robustness. A membership owns one multicast group on an explicitly
+addressed, active StandardHost Ethernet interface. The IPv4 configurator
+applies group membership to the exact interface. Link-local multicast groups
+and competing raw IGMP settings are rejected.
+
+The two required native cases compare a host with and without membership on
+the same direct link. SHA-bound Ethernet captures are replayed for
+checksum-valid queries, the authored query interval and response time, and
+the presence or absence of the membership report. Multicast forwarding,
+IGMPv3 and general RFC conformance are outside this profile.
 
 These counts define required evidence and do not certify behavior outside each
 profile. Each suite has named case identities, an original source document,
@@ -104,10 +164,15 @@ test-file names.
   policy facts. Its required positive case checks learned-route state and ICMP
   delivery. A causal negative case disables RIP on one explicitly typed peer
   interface while preserving the source topology and traffic. Independent
-  replay checks the original hash-bound INET `.rt` file. Its native behavior
-  was included in the exact-head suite checkpoint above. RIPng, broader
-  topologies, route expiry and general RFC 2453 conformance remain out of
-  scope.
+  replay checks the original hash-bound INET `.rt` file. Broader topologies,
+  route expiry and general RFC 2453 conformance remain outside its contract.
+- RIPng @1 uses a source-owned native SimRipng module because the pinned
+  INET `RipPacket` schema serializes IPv4 route-entry addresses in RIPng mode.
+  The bounded IPv6 direct-pair suite checks ICMPv6 route
+  delivery, one-sided `NoRIP` behavior and independently replayed RIPng PCAP
+  messages. The suite is mandatory on the exact product HEAD before these fact
+  kinds receive native coverage. Broader topologies, redistribution, route
+  expiry and general RFC 2080 conformance remain outside the profile.
 
 The static audit checks the exact set of registered fact kinds and
 required suite IDs before any expensive engine run. The native
@@ -175,3 +240,10 @@ the exact two-source document and four scalar rubrics are mandated by
 The bounded [RFC 5424](https://www.rfc-editor.org/rfc/rfc5424) / [RFC 5426](https://www.rfc-editor.org/rfc/rfc5426) syslog profile requires delivery and a severity-filter control over IPv4 UDP. Replay checks the exact header, message, endpoints and schedule. TCP, TLS, persistence and general syslog conformance remain outside this profile.
 
 The bounded [SNMPv2c](https://www.rfc-editor.org/rfc/rfc1901) [GET](https://www.rfc-editor.org/rfc/rfc3416) profile verifies sysName.0 and an unknown-object response over UDP. Independent replay validates BER, community, OID, request identifiers, values and endpoints. Writes, traps, bulk and SNMPv3 are outside this profile.
+
+The bounded IPv4 PIM-DM and PIM-SM profile verifies native PIMv2 Hello
+headers and UDP multicast delivery through two routers, with one-peer and
+downstream-disabled controls. Hash-bound PCAP replay checks all six ports,
+payloads, checksums and the PIM-SM shared-tree Join to a directly connected
+RP. Register, remote RP, full neighbor state and State Refresh are outside
+the verified profile. State Refresh is rejected on the pinned engine.

@@ -11514,6 +11514,54 @@
   ],
   "productModules": [
     {
+      "cppSource": "sim/observers/cpp/SimVxlan.cc",
+      "cppSourceSha256": "4066bfa6725c4f5874d8d80cb4ce1b3266a33070fc8b303601c73eb42c95eac0",
+      "extension": "SimVxlan",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimVxlan.ned",
+      "nedSourceSha256": "c82556046ee3093d59e1cc9f5302d9961e2e8c06d5f56cb8c4fbda2aaade0cb2",
+      "scope": "Static unicast VXLAN pair over INET UDP/IPv4, one synthetic ARP endpoint per VTEP and VNI filtering. No EVPN or arbitrary Ethernet transit.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimVxlan",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimIpfix.cc",
+      "cppSourceSha256": "a0a1ccebb57b802342bdfa6b6aa0efc77fea222c08fce53704ae7965f7101689",
+      "extension": "SimIpfix",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimIpfix.ned",
+      "nedSourceSha256": "54b86d780822d1b29612544285e05f202d9384046f4d6c1516b076d4fe2c9bbf",
+      "scope": "IPFIX v10 over IPv4 UDP 4739. One template and one measured reverse UDP flow, fixed-width counters. No sampling or transit monitoring.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimIpfix",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimBfd.cc",
+      "cppSourceSha256": "9b7de59b909cb7fe3ae1b5e53603a23203bd5dcd5fe8e3735397918c973dadad",
+      "extension": "SimBfd",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimBfd.ned",
+      "nedSourceSha256": "072239c8ee85bc929e046c18617cd4355eff88bd6f42cde6629e46e59a9d9ead",
+      "scope": "Single-hop asynchronous BFD over INET UDP/IPv4 on a directly connected pair of StandardHosts. No echo, authentication, demand mode or routing protocol coupling.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimBfd",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimControlPort.cc",
+      "cppSourceSha256": "5b4834d4df2b98fca4b7ba42b02caa691b6649af7d8faa936d088224cb27a99e",
+      "extension": "SimControlPort",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimControlPort.ned",
+      "nedSourceSha256": "4f16bebba7f53ca3bf7f2e53541cb74c36d5566d04ba33643a402df54766fa78",
+      "scope": "Isolated LLDP, fast LACP and IPv4 VRRPv3 control packets over Eth100M. No bridge forwarding, IP data plane or traffic distribution.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimControlPort",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
       "cppSource": "sim/observers/cpp/SimDhcpv6Information.cc",
       "cppSourceSha256": "b06f648bdc02df2eeae22f608fb284a20f94643bafe9d4e5332071754d51314b",
       "extension": "SimDhcpv6",
@@ -11663,6 +11711,30 @@
       "scope": "Bounded DNS A query and authoritative UDP/IPv4 server over one direct Ethernet link; positive A answer and NXDOMAIN only. No recursion, cache, zone transfer, TCP fallback, or other resource-record types.",
       "status": "BINDING_IMPLEMENTED",
       "type": "sim.observers.SimDns",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimRipng.cc",
+      "cppSourceSha256": "347f461a85721e4ad52e06b729da1c80309ee6948821e04f5bbaad239addf0a9",
+      "extension": "SimRipng",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimRipng.ned",
+      "nedSourceSha256": "9c0b424e46a9a2ec130c07cf031353d531c90ecda6db0cd4de8516a6b818250e",
+      "scope": "Bounded RFC 2080 RIPng over IPv6/UDP on two directly connected routers with explicit Ethernet interface policies. Installs learned routes in the INET IPv6 routing table. No general multi-router or full RFC conformance claim.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimRipng",
+      "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
+    },
+    {
+      "cppSource": "sim/observers/cpp/SimMrpRelay.cc",
+      "cppSourceSha256": "9656d2b04dab53fa0f1946fb05fd91fd83b932fe2f0d734f6d02ec608d03fc9f",
+      "extension": "SimMrpRelay",
+      "kind": "simple",
+      "nedSource": "sim/observers/SimMrpRelay.ned",
+      "nedSourceSha256": "877af74eab1e9ec39bfc08452641a7d7eecda46306b8e8b15ffbd9d4cf0c46cf",
+      "scope": "INET 4.7.0 MRP relay with exact MRP multicast destination matching, preserving ordinary Ethernet broadcast forwarding. Used by the bounded single-ring MRP binding.",
+      "status": "BINDING_IMPLEMENTED",
+      "type": "sim.observers.SimMrpRelay",
       "engineStatus": "ENGINE_REVALIDATION_REQUIRED"
     }
   ],

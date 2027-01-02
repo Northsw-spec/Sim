@@ -9,6 +9,49 @@ export function newUuid(){
   return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
 }
 
+// Compute deletion from canonical source identities, including facts owned by
+// relations and other facts. Cross-references are protected, not cascaded.
+export function planSourceRemoval(document,elementIds=[],relationIds=[],factIds=[],includeModuleOverrides=false){
+  const removed=new Set([...elementIds,...relationIds,...factIds]);
+  const relations=document.relations.filter(r=>removed.has(r.id)||
+    removed.has(r.sourceId)||removed.has(r.targetId));
+  for(const relation of relations)removed.add(relation.id);
+  const factsByOwner=new Map();
+  for(const fact of document.facts){
+    if(!factsByOwner.has(fact.ownerId))factsByOwner.set(fact.ownerId,[]);
+    factsByOwner.get(fact.ownerId).push(fact.id);
+  }
+  const queue=[...removed];
+  for(let i=0;i<queue.length;i++){
+    for(const id of factsByOwner.get(queue[i])||[]){
+      if(!removed.has(id)){removed.add(id);queue.push(id);}
+    }
+  }
+  const dependent=document.facts.find(f=>!removed.has(f.id)&&
+    f.references.some(r=>removed.has(r.targetId)));
+  if(dependent)throw Error("Faktum "+dependent.id+" refererar till objektet. Ändra referensen först.");
+  if(document.elements.some(e=>!removed.has(e.id)&&removed.has(e.parentId)))
+    throw Error("Objektet har kvarvarande underordnade nätverksobjekt.");
+  const overrideCount=document.inetOverrides.settings.filter(s=>
+    s.scope==="module"&&removed.has(s.moduleId)).length;
+  if(overrideCount&&!includeModuleOverrides)
+    throw Error("Ta bort modulens explicita INET-inställningar först.");
+  return {removed,relationCount:relations.length,overrideCount,
+    factCount:document.facts.filter(f=>removed.has(f.id)).length};
+}
+
+export function applySourceRemoval(document,plan){
+  const {removed}=plan;
+  document.elements=document.elements.filter(e=>!removed.has(e.id));
+  document.relations=document.relations.filter(r=>!removed.has(r.id));
+  document.facts=document.facts.filter(f=>!removed.has(f.id));
+  if(plan.overrideCount){
+    document.inetOverrides.settings=document.inetOverrides.settings.filter(s=>
+      s.scope!=="module"||!removed.has(s.moduleId));
+    if(!document.inetOverrides.settings.length)document.inetOverrides.status="NO_OVERRIDES";
+  }
+}
+
 export function boundFactKindsFromCapabilities(capabilities){
   const contracts=capabilities?.graphBindingContracts;
   if(!Array.isArray(contracts)||contracts.length===0)
@@ -58,9 +101,12 @@ export const PROTOCOL_EDITOR_FACTS=Object.freeze({
   gpsrEditor:["network.routing.gpsr@1"],
   dsdvEditor:["network.routing.dsdv@1"],
   spanningTreeEditor:["network.layer2.stp.instance@1"],
-  mrpEditor:["network.layer2.mrp@1","network.layer2.cfm-ccm@1"],
+  mrpEditor:["network.layer2.mrp@1"],
   timingTreeEditor:["network.layer2.gptp@1"],
   sctpEditor:["network.service.sctp-echo@1","network.traffic.sctp-association@1"],
+  bfdSessionEditor:["network.routing.bfd.session@1"],
+  vxlanEditor:["network.overlay.vxlan.vtep@1"],
+  ipfixEditor:["network.traffic.ipfix-export@1","network.service.ipfix-collector@1"],
   ntpEditor:["network.service.ntp-server@2","network.traffic.ntp-query@1"],
   snmpEditor:["network.service.snmp-agent@1","network.traffic.snmp-get@1"],
   syslogEditor:["network.service.syslog-collector@1","network.traffic.syslog-send@1"],
@@ -86,7 +132,8 @@ export const PROTOCOL_EDITOR_FACTS=Object.freeze({
   eigrpEditor:["network.routing.eigrp@1"],
   igmpQuerier:["network.ipv4.igmp-querier@1"],
   igmpGroups:["network.ipv4.igmp-membership@1"],
-  ripngPort:["network.routing.ripng@1"],
+  udpMulticastEditor:["network.service.udp-multicast@1","network.traffic.udp-multicast@1"],
+  ripngPort:["network.routing.ripng.instance@1","network.routing.ripng.interface@1"],
   pimPort:["network.routing.pim-dm@1","network.routing.pim-sm@1"],
   inspectorVlanMembership:["network.layer2.vlan@1"],
 });

@@ -20,7 +20,8 @@ export function attachWorkbenchEditor({
   });
   parts.canvas=canvas;
   const inspector=attachSimInspector({$,state,changeSource:workspaceSession.changeSource,
-    select:workspaceSession.select,notice,details,addressChoices});
+    select:workspaceSession.select,notice,details,addressChoices,
+    historyState:workspaceSession.historyState,undo:workspaceSession.undo,redo:workspaceSession.redo});
   parts.inspector=inspector;
   const documentation=attachSimDocumentation({$,state,drawCurrent:workspaceSession.drawCurrent,
     getCanvas:()=>canvas});

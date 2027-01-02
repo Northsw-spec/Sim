@@ -133,6 +133,7 @@ class SimRequestHandler(BaseHTTPRequestHandler):
             "styles.css", "sim-overrides.css", "sim-ui.js", "sim-adapter.js",
             "ui/workbench-controls.js", "ui/workbench-editor.js",
             "ui/workbench-execution.js", "ui/workbench-runtime.js",
+            "ui/lldp.js", "ui/lacp.js", "ui/vrrp.js", "ui/native-control.js",
             "documentation-layout.js", "documentation-rail-router.js",
             "sim-import.js", "sim-import-coverage.js", "sim-import-documentation.js",
             "sim-import-guided-documentation.js", "sim-import-inspection.js", "sim-import-mapping.js",

@@ -2,6 +2,362 @@
   "schemaVersion": 1,
   "description": "Versioned fact schemas, data validation and reference contracts. Engine support is separately registered.",
   "kinds": {
+    "network.service.sctp-echo@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["listenPort", "streams"],
+      "fields": {
+        "listenPort": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "streams": {"type": "integer", "minimum": 1, "maximum": 16},
+        "echo": {"type": "boolean"}
+      },
+      "roles": {}
+    },
+    "network.traffic.sctp-association@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["destinationAddress", "destinationPort", "streams", "messageCount", "messageBytes", "ordered", "startTime"],
+      "fields": {
+        "destinationAddress": {"type": "ipv4"},
+        "destinationPort": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "streams": {"type": "integer", "minimum": 1, "maximum": 16},
+        "messageCount": {"type": "integer", "minimum": 1, "maximum": 64},
+        "messageBytes": {"type": "integer", "minimum": 1, "maximum": 1200},
+        "ordered": {"type": "boolean"},
+        "startTime": {"type": "duration"}
+      },
+      "roles": {
+        "destination": {"targetKinds": ["network.device"], "minimum": 1, "maximum": 1}
+      }
+    },
+    "network.routing.pim-dm@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["stateRefresh"],
+      "fields": {"stateRefresh": {"type": "boolean"}},
+      "roles": {
+        "interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1}
+      }
+    },
+    "network.routing.pim-sm@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["rpAddress"],
+      "fields": {"rpAddress": {"type": "ipv4"}},
+      "roles": {
+        "interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1}
+      }
+    },
+    "network.routing.eigrp@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["asNumber", "maximumPaths", "variance"],
+      "fields": {
+        "asNumber": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "maximumPaths": {"type": "integer", "minimum": 1, "maximum": 255},
+        "variance": {"type": "integer", "minimum": 1, "maximum": 128}
+      },
+      "roles": {
+        "passive": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 0, "maximum": 256}
+      }
+    },
+    "network.ipv4.igmp-querier@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["querySeconds", "responseSeconds", "robustness"],
+      "fields": {
+        "querySeconds": {"type": "integer", "minimum": 2, "maximum": 3600},
+        "responseSeconds": {"type": "integer", "minimum": 1, "maximum": 25},
+        "robustness": {"type": "integer", "minimum": 2, "maximum": 10}
+      },
+      "roles": {}
+    },
+    "network.ipv4.igmp-membership@1": {
+      "ownerKinds": ["network.interface"],
+      "required": ["group"],
+      "fields": {"group": {"type": "ipv4"}},
+      "roles": {}
+    },
+    "network.ipv4.arp@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["retryCount", "retrySeconds", "cacheSeconds", "proxyArp"],
+      "fields": {
+        "retryCount": {"type": "integer", "minimum": 1, "maximum": 32},
+        "retrySeconds": {"type": "integer", "minimum": 1, "maximum": 60},
+        "cacheSeconds": {"type": "integer", "minimum": 1, "maximum": 86400},
+        "proxyArp": {"type": "boolean"}
+      },
+      "roles": {}
+    },
+    "network.discovery.lldp@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "systemId",
+        "portId",
+        "failure",
+        "chassisId",
+        "portName"
+      ],
+      "fields": {
+        "systemId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "portId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "failure": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "chassisId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "portName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        }
+      },
+      "roles": {}
+    },
+    "network.aggregation.lacp@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "systemId",
+        "portId",
+        "failure",
+        "activeMode",
+        "actorKey"
+      ],
+      "fields": {
+        "systemId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "portId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "failure": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "activeMode": {
+          "type": "boolean"
+        },
+        "actorKey": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      },
+      "roles": {}
+    },
+    "network.redundancy.vrrp@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "systemId",
+        "portId",
+        "failure",
+        "routerAddress",
+        "virtualAddress",
+        "priority",
+        "preempt"
+      ],
+      "fields": {
+        "systemId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "portId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "failure": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "routerAddress": {
+          "type": "ipv4"
+        },
+        "virtualAddress": {
+          "type": "ipv4"
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 254
+        },
+        "preempt": {
+          "type": "boolean"
+        }
+      },
+      "roles": {}
+    },
+    "network.overlay.vxlan.vtep@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "vni",
+        "tenantAddress",
+        "initiate"
+      ],
+      "fields": {
+        "vni": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16777215
+        },
+        "tenantAddress": {
+          "type": "ipv4"
+        },
+        "initiate": {
+          "type": "boolean"
+        }
+      },
+      "roles": {
+        "interface": {
+          "targetKinds": [
+            "network.interface"
+          ],
+          "sameOwner": true,
+          "minimum": 1,
+          "maximum": 1
+        },
+        "destination": {
+          "targetKinds": [
+            "network.device"
+          ],
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
+    "network.service.ipfix-collector@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "probeCount"
+      ],
+      "fields": {
+        "probeCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        }
+      },
+      "roles": {
+        "interface": {
+          "targetKinds": [
+            "network.interface"
+          ],
+          "sameOwner": true,
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
+    "network.traffic.ipfix-export@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "domainId",
+        "sendTemplate"
+      ],
+      "fields": {
+        "domainId": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "sendTemplate": {
+          "type": "boolean"
+        }
+      },
+      "roles": {
+        "interface": {
+          "targetKinds": [
+            "network.interface"
+          ],
+          "sameOwner": true,
+          "minimum": 1,
+          "maximum": 1
+        },
+        "destination": {
+          "targetKinds": [
+            "network.device"
+          ],
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
+    "network.routing.bfd.session@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "discriminator",
+        "intervalMs",
+        "detectMultiplier",
+        "silenceAt"
+      ],
+      "fields": {
+        "discriminator": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "intervalMs": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 1000
+        },
+        "detectMultiplier": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 10
+        },
+        "silenceAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 300
+        }
+      },
+      "roles": {
+        "interface": {
+          "targetKinds": [
+            "network.interface"
+          ],
+          "sameOwner": true,
+          "minimum": 1,
+          "maximum": 1
+        },
+        "destination": {
+          "targetKinds": [
+            "network.device"
+          ],
+          "minimum": 1,
+          "maximum": 1
+        }
+      }
+    },
     "network.routing.bgpv4.instance@1": {
       "ownerKinds": ["network.device"],
       "required": [
@@ -48,6 +404,34 @@
         "metric": {"type": "integer", "minimum": 1, "maximum": 15},
         "mode": {"type": "string", "enum": [
           "NoRIP", "NoSplitHorizon", "SplitHorizon", "SplitHorizonPoisonedReverse"
+        ]}
+      },
+      "roles": {}
+    },
+    "network.routing.ripng.instance@1": {
+      "ownerKinds": ["network.device"],
+      "required": [
+        "startupTime", "updateInterval", "routeExpiryTime", "routePurgeTime",
+        "holdDownTime", "triggeredUpdate", "triggeredUpdateDelay"
+      ],
+      "fields": {
+        "startupTime": {"type": "duration"},
+        "updateInterval": {"type": "duration"},
+        "routeExpiryTime": {"type": "duration"},
+        "routePurgeTime": {"type": "duration"},
+        "holdDownTime": {"type": "duration"},
+        "triggeredUpdate": {"type": "boolean"},
+        "triggeredUpdateDelay": {"type": "duration"}
+      },
+      "roles": {}
+    },
+    "network.routing.ripng.interface@1": {
+      "ownerKinds": ["network.interface"],
+      "required": ["metric", "mode"],
+      "fields": {
+        "metric": {"type": "integer", "minimum": 1, "maximum": 15},
+        "mode": {"type": "string", "enum": [
+          "NoRIP", "PASSIVE", "NoSplitHorizon", "SplitHorizon", "SplitHorizonPoisonedReverse"
         ]}
       },
       "roles": {}
@@ -661,6 +1045,53 @@
       },
       "roles": {}
     },
+    "network.layer2.mrp@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "manager",
+        "domain",
+        "recoveryMs"
+      ],
+      "fields": {
+        "manager": {
+          "type": "boolean"
+        },
+        "domain": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "recoveryMs": {
+          "type": "integer",
+          "enum": [
+            10,
+            30,
+            200,
+            500
+          ]
+        }
+      },
+      "roles": {
+        "primary": {
+          "targetKinds": [
+            "network.interface"
+          ],
+          "sameOwner": true,
+          "minimum": 0,
+          "maximum": 1
+        },
+        "secondary": {
+          "targetKinds": [
+            "network.interface"
+          ],
+          "sameOwner": true,
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
     "network.layer2.stp.instance@1": {
       "ownerKinds": [
         "network.device"
@@ -770,6 +1201,26 @@
         "deadIntervalSeconds": {"type": "integer", "minimum": 1, "maximum": 32767}
       },
       "roles": {}
+    },
+    "network.service.udp-multicast@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["listenPort"],
+      "fields": {"listenPort": {"type": "integer", "minimum": 1, "maximum": 65535}},
+      "roles": {"interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1}}
+    },
+    "network.traffic.udp-multicast@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["destinationAddress", "destinationPort", "messageBytes", "sendInterval", "startTime", "stopTime", "timeToLive"],
+      "fields": {
+        "destinationAddress": {"type": "ipv4"},
+        "destinationPort": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "messageBytes": {"type": "integer", "minimum": 1, "maximum": 1200},
+        "sendInterval": {"type": "duration"},
+        "startTime": {"type": "duration"},
+        "stopTime": {"type": "duration"},
+        "timeToLive": {"type": "integer", "minimum": 2, "maximum": 255}
+      },
+      "roles": {"interface": {"targetKinds": ["network.interface"], "sameOwner": true, "minimum": 1, "maximum": 1}}
     },
     "network.service.udp-echo@1": {
       "ownerKinds": [
@@ -988,6 +1439,55 @@
           "maximum": 1
         }
       }
+    },
+    "network.routing.aodv@1": {
+      "ownerKinds": [
+        "network.device"
+      ],
+      "required": [
+        "hello",
+        "destinationOnly",
+        "retries",
+        "lifetimeSeconds"
+      ],
+      "fields": {
+        "hello": {
+          "type": "boolean"
+        },
+        "destinationOnly": {
+          "type": "boolean"
+        },
+        "retries": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "lifetimeSeconds": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 300
+        }
+      },
+      "roles": {}
+    },
+    "network.routing.gpsr@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["planarization", "beaconSeconds", "validitySeconds"],
+      "fields": {
+        "planarization": {"type": "string", "enum": ["GG", "RNG"]},
+        "beaconSeconds": {"type": "integer", "minimum": 1, "maximum": 60},
+        "validitySeconds": {"type": "integer", "minimum": 2, "maximum": 600}
+      },
+      "roles": {}
+    },
+    "network.routing.dsdv@1": {
+      "ownerKinds": ["network.device"],
+      "required": ["helloSeconds", "lifetimeSeconds"],
+      "fields": {
+        "helloSeconds": {"type": "integer", "minimum": 1, "maximum": 60},
+        "lifetimeSeconds": {"type": "integer", "minimum": 2, "maximum": 600}
+      },
+      "roles": {}
     }
   }
 }

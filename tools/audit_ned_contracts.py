@@ -19,7 +19,7 @@ if str(ROOT) not in sys.path:
 
 from tools.ned_reference_resolution import resolve_ned_reference
 from tools.ned_parametric_types import verify_reviewed_like_candidate
-from tools.audit_ned_gates import audit_direct_gate_contracts
+from tools.audit_ned_gates import audit_direct_gate_contracts, audit_product_direct_gate_contracts
 from tools.audit_ned_effective_gates import audit_effective_gate_contracts
 from tools.audit_ned_gate_vector_sizes import audit_ned_gate_vector_size_sources
 from tools.audit_ned_channels import audit_ned_channel_source_contracts
@@ -371,6 +371,9 @@ def audit_reviewed_contracts(
 
     gates = audit_direct_gate_contracts(by_name, gate_contracts)
     findings.extend(gates["findings"])
+    inventory = json.loads((ROOT / "capabilities/inet-4.7.0.json").read_text(encoding="utf-8"))
+    product_gates = audit_product_direct_gate_contracts(inventory, ROOT)
+    findings.extend(product_gates["findings"])
     inherited_gates = audit_effective_gate_contracts(
         by_name, gates["verifiedDirectGateShapes"], effective_gate_contracts,
     )
@@ -398,6 +401,8 @@ def audit_reviewed_contracts(
         "vectorContractsChecked": len(vector_contracts),
         "directGateContractsChecked": gates["contractsChecked"],
         "verifiedDirectGateShapes": gates["verifiedDirectGateShapes"],
+        "productDirectGateContractsChecked": product_gates["contractsChecked"],
+        "verifiedProductDirectGates": product_gates["verifiedProductDirectGates"],
         "inheritedGateContractsChecked": inherited_gates["contractsChecked"],
         "verifiedInheritedGateShapes": inherited_gates["verifiedInheritedGateShapes"],
         "gateVectorSizeSourceContractsChecked": gate_vector_sources["contractsChecked"],

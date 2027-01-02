@@ -2,12 +2,15 @@
 export function createRoutingEditors(context){
   const {state,changeSource,select,newUuid,paragraph,action,inspectorEditor}=context;
   function ripngPort(section,port){
-    const kind="network.routing.ripng";
-    const matches=f=>f.kind===kind&&f.kindVersion===1&&f.ownerId===port.parentId&&
-      f.references.some(r=>r.role==="interface"&&r.targetId===port.id);
+    const kind="network.routing.ripng.interface";
+    const instanceKind="network.routing.ripng.instance";
+    const matches=f=>f.kind===kind&&f.kindVersion===1&&f.ownerId===port.id;
     const current=state.document.facts.find(matches);
     if(current)action(section,"Stäng av RIPng på porten",()=>changeSource(d=>{
-      d.facts=d.facts.filter(f=>!matches(f));
+      d.facts=d.facts.filter(f=>f.id!==current.id);
+      if(!d.facts.some(f=>f.kind===kind&&f.kindVersion===1&&
+          d.elements.find(e=>e.id===f.ownerId)?.parentId===port.parentId))
+        d.facts=d.facts.filter(f=>!(f.kind===instanceKind&&f.kindVersion===1&&f.ownerId===port.parentId));
     }));
     const address=state.document.facts.find(f=>f.kind==="network.ipv6.address"&&f.ownerId===port.id);
     if(!address||port.properties.adminState!=="up")return;
@@ -20,7 +23,8 @@ export function createRoutingEditors(context){
     const mode=document.createElement("select");
     mode.setAttribute("aria-label","RIPng-läge");
     for(const [value,name] of [["SplitHorizonPoisonedReverse","Split horizon med poisoned reverse"],
-        ["SplitHorizon","Split horizon"],["NoSplitHorizon","Utan split horizon"],["PASSIVE","Passiv"]])
+        ["SplitHorizon","Split horizon"],["NoSplitHorizon","Utan split horizon"],
+        ["PASSIVE","Passiv"],["NoRIP","Avstängd på porten"]])
       mode.add(new Option(name,value));
     mode.value=current?.data.mode??"SplitHorizonPoisonedReverse";
     section.append(label,mode);
@@ -32,8 +36,13 @@ export function createRoutingEditors(context){
         const data={metric:metric.valueAsNumber,mode:mode.value};
         const fact=d.facts.find(matches);
         if(fact)fact.data=data;
-        else d.facts.push({id:"ripng-"+newUuid().replaceAll("-",""),kind,kindVersion:1,
-          ownerId:port.parentId,data,references:[{role:"interface",targetId:port.id}]});
+        else d.facts.push({id:"ripng-interface-"+newUuid().replaceAll("-",""),kind,kindVersion:1,
+          ownerId:port.id,data,references:[]});
+        if(!d.facts.some(f=>f.kind===instanceKind&&f.kindVersion===1&&f.ownerId===port.parentId))
+          d.facts.push({id:"ripng-instance-"+newUuid().replaceAll("-",""),kind:instanceKind,kindVersion:1,
+            ownerId:port.parentId,data:{startupTime:"0.1s",updateInterval:"2s",routeExpiryTime:"30s",
+              routePurgeTime:"30s",holdDownTime:"0s",triggeredUpdate:true,triggeredUpdateDelay:"0.1s"},
+            references:[]});
       });
     });
   }
@@ -66,11 +75,8 @@ export function createRoutingEditors(context){
     mode.add(new Option("PIM-DM",dense));
     mode.add(new Option("PIM-SM",sparse));
     mode.value=current?.kind??dense;
-    const refreshLabel=document.createElement("label");
-    const refresh=document.createElement("input");
-    refresh.type="checkbox";
-    refresh.checked=current?.data.stateRefresh??false;
-    refreshLabel.append(refresh," State Refresh");
+    const refreshLabel=document.createElement("p");
+    refreshLabel.textContent="State Refresh är avstängt på grund av ett fel i INET 4.7.0.";
     const rpLabel=document.createElement("label");
     const select=document.createElement("select");
     for(const f of addresses)
@@ -96,7 +102,7 @@ export function createRoutingEditors(context){
       if(mode.value===sparse){
         if(!select.value)throw Error("Välj en IPv4-adress för mötespunkten.");
         for(const member of d.facts.filter(isSparse))member.data={rpAddress:select.value};
-      }else fact.data={stateRefresh:refresh.checked};
+      }else fact.data={stateRefresh:false};
     }));
   }
 
@@ -273,111 +279,81 @@ export function createRoutingEditors(context){
     });
   }
 
+  const manetTypes={
+    "network.routing.aodv":"inet.node.inet.AdhocHost",
+    "network.routing.gpsr":"inet.node.gpsr.GpsrRouter",
+    "network.routing.dsdv":"inet.node.dsdv.DsdvRouter"
+  };
   function setManetProtocol(d,source,kind,data){
-    const shared=["network.routing.gpsr","network.routing.dsdv"];
-    const targets=new Set([source.id]);
-    for(const fact of d.facts){
-      if(fact.kindVersion===1&&shared.includes(fact.kind)&&fact.kind!==kind)
-        targets.add(fact.ownerId);
-    }
-    for(const node of d.elements){
-      if(targets.has(node.id))node.properties.binding.nedType="inet.node.inet.ManetRouter";
-    }
-    for(const fact of d.facts){
-      if(!targets.has(fact.ownerId)||fact.kindVersion!==1||
-         !(shared.includes(fact.kind)||fact.kind==="network.routing.aodv"))continue;
-      fact.kind=kind;fact.data={...data};
-      targets.delete(fact.ownerId);
-    }
-    for(const ownerId of targets)d.facts.push({
-      id:"manet-"+newUuid().replaceAll("-",""),kind,kindVersion:1,ownerId,
-      data:{...data},references:[]
-    });
+    const node=d.elements.find(e=>e.id===source.id);
+    node.properties.binding.nedType=manetTypes[kind];
+    const current=d.facts.find(f=>f.ownerId===source.id&&Object.hasOwn(manetTypes,f.kind));
+    d.facts=d.facts.filter(f=>f.ownerId!==source.id||!Object.hasOwn(manetTypes,f.kind));
+    d.facts.push({id:current?.id??"manet-"+newUuid().replaceAll("-",""),
+      kind,kindVersion:1,ownerId:source.id,data:{...data},references:[]});
   }
 
-  function dsdvEditor(box,source){
-    const kind="network.routing.dsdv";
+  function manetRadioReady(source){
+    const doc=state.document;
+    const radio=doc.elements.find(e=>e.kind==="network.interface"&&e.parentId===source.id&&
+      e.properties.mediaKind==="network.wlan"&&e.properties.adminState==="up"&&
+      e.properties.binding?.wlanIndex===0);
+    return radio&&doc.facts.some(f=>f.kind==="network.ipv4.address"&&f.ownerId===radio.id);
+  }
+
+  function manetEditor(box,source,kind){
+    const gpsr=kind==="network.routing.gpsr";
+    const name=gpsr?"GPSR":"DSDV";
     const matches=f=>f.kind===kind&&f.kindVersion===1&&f.ownerId===source.id;
-    const facts=state.document.facts;
-    const current=facts.find(matches);
-    const panel=document.createElement("fieldset");
-    const title=document.createElement("legend");
-    title.textContent="DSDV · proaktiv routing";
-    panel.append(title);box.append(panel);
-    paragraph(panel,"Noden lär sig vägar via återkommande HELLO-meddelanden. INET stöder inte fullständiga tabelluppdateringar.");
-    const seconds=(text,value,min,max)=>{
-      const row=document.createElement("label");
-      const input=document.createElement("input");
-      input.type="number";input.required=true;input.className="control";
-      input.min=String(min);input.max=String(max);input.value=String(value);
-      row.append(text,input);panel.append(row);
-      return input;
-    };
-    const hello=seconds("HELLO-intervall (s)",current?.data.helloSeconds??2,1,60);
-    const lifetime=seconds("Ruttens livslängd (s)",current?.data.lifetimeSeconds??8,2,600);
-    const gpsr=facts.filter(f=>f.kind==="network.routing.gpsr");
-    const aodv=facts.some(f=>f.ownerId===source.id&&f.kind==="network.routing.aodv");
-    if(gpsr.length)paragraph(panel,"Bytet gäller vald nod och alla GPSR-noder. De får samma tidsinställningar.");
-    const save=gpsr.length?"Byt alla GPSR-noder och vald nod till DSDV":
-      current?"Uppdatera DSDV":aodv?"Ersätt AODV med DSDV på noden":"Aktivera DSDV";
-    action(panel,save,()=>{
-      if(!hello.reportValidity()||!lifetime.reportValidity())return;
-      if(lifetime.valueAsNumber<=hello.valueAsNumber)
-        throw Error("Ruttens livslängd måste överstiga HELLO-intervallet.");
-      return changeSource(d=>setManetProtocol(d,source,kind,{
-        helloSeconds:hello.valueAsNumber,lifetimeSeconds:lifetime.valueAsNumber
-      }));
-    });
-    if(current)action(panel,"Stäng av DSDV och återgå till AdhocHost",()=>changeSource(d=>{
-      d.facts=d.facts.filter(f=>!matches(f));
-      d.elements.find(e=>e.id===source.id).properties.binding.nedType="inet.node.inet.AdhocHost";
-    }));
-  }
-
-  function gpsrEditor(box,source){
-    const kind="network.routing.gpsr";
-    const owned=f=>f.ownerId===source.id&&f.kindVersion===1;
-    const matches=f=>owned(f)&&f.kind===kind;
-    const aodv=f=>owned(f)&&f.kind==="network.routing.aodv";
     const current=state.document.facts.find(matches);
     const panel=document.createElement("fieldset");
     const title=document.createElement("legend");
-    title.textContent="GPSR · geografisk routing";
+    title.textContent=name+(gpsr?" · geografisk routing":" · proaktiv routing");
     panel.append(title);box.append(panel);
-    paragraph(panel,"GPSR väljer nästa hopp utifrån nodernas positioner. Använd GPSR på alla deltagande noder.");
-    const label=document.createElement("label");
-    const graph=document.createElement("select");
-    graph.add(new Option("Gabriel Graph (GG)","GG"));
-    graph.add(new Option("Relative Neighborhood Graph (RNG)","RNG"));
-    graph.value=current?.data.planarization??"GG";
-    label.append("Graf för vägval runt hinder",graph);panel.append(label);
+    if(current)action(panel,"Stäng av "+name,()=>changeSource(d=>{
+      d.facts=d.facts.filter(f=>!matches(f));
+      d.elements.find(e=>e.id===source.id).properties.binding.nedType="inet.node.inet.AdhocHost";
+    }));
+    if(!manetRadioReady(source)){
+      paragraph(panel,"Ange en IPv4-adress på en aktiv wlan0-port först.");return;
+    }
+    paragraph(panel,gpsr?"GPSR använder nodernas positioner. Aktivera GPSR på deltagande noder.":
+      "INETs DSDV har begränsat stöd för fullständiga tabelluppdateringar.");
+    let graph;
+    if(gpsr){
+      const label=document.createElement("label");
+      graph=document.createElement("select");
+      graph.setAttribute("aria-label","Planarisering");
+      graph.add(new Option("Gabriel Graph (GG)","GG"));
+      graph.add(new Option("Relative Neighborhood Graph (RNG)","RNG"));
+      graph.value=current?.data.planarization??"GG";
+      label.append("Planarisering",graph);panel.append(label);
+    }
     const seconds=(text,value,min,max)=>{
       const row=document.createElement("label");
       const input=document.createElement("input");
       input.type="number";input.required=true;input.className="control";
+      input.setAttribute("aria-label",text);
       input.min=String(min);input.max=String(max);input.value=String(value);
-      row.append(text,input);panel.append(row);
-      return input;
+      row.append(text,input);panel.append(row);return input;
     };
-    const beacon=seconds("Intervall för positionsmeddelanden (s)",current?.data.beaconSeconds??1,1,60);
-    const validity=seconds("Grannpostens giltighetstid (s)",current?.data.validitySeconds??5,2,600);
-    const replacing=state.document.facts.some(aodv);
-    const dsdv=state.document.facts.some(f=>f.kind==="network.routing.dsdv");
-    const save=dsdv?"Byt alla DSDV-noder och vald nod till GPSR":
-      current?"Uppdatera GPSR":replacing?"Ersätt AODV med GPSR på noden":"Aktivera GPSR";
-    action(panel,save,()=>{
-      if(!beacon.reportValidity()||!validity.reportValidity())return;
-      if(validity.valueAsNumber<2*beacon.valueAsNumber)
-        throw Error("Giltighetstiden måste täcka minst två intervall.");
-      return changeSource(d=>setManetProtocol(d,source,kind,{
-        planarization:graph.value,beaconSeconds:beacon.valueAsNumber,validitySeconds:validity.valueAsNumber
-      }));
+    const interval=seconds(gpsr?"Positionsintervall (s)":"HELLO-intervall (s)",
+      gpsr?(current?.data.beaconSeconds??1):(current?.data.helloSeconds??2),1,60);
+    const lifetime=seconds(gpsr?"Grannpostens giltighetstid (s)":"Ruttens livslängd (s)",
+      gpsr?(current?.data.validitySeconds??5):(current?.data.lifetimeSeconds??8),2,600);
+    action(panel,(current?"Uppdatera ":"Aktivera ")+name,()=>{
+      if(!interval.reportValidity()||!lifetime.reportValidity())return;
+      if(gpsr?lifetime.valueAsNumber<2*interval.valueAsNumber:lifetime.valueAsNumber<=interval.valueAsNumber)
+        throw Error(gpsr?"Giltighetstiden måste täcka minst två intervall.":
+          "Ruttens livslängd måste överstiga HELLO-intervallet.");
+      const data=gpsr?{planarization:graph.value,beaconSeconds:interval.valueAsNumber,
+        validitySeconds:lifetime.valueAsNumber}:{helloSeconds:interval.valueAsNumber,
+        lifetimeSeconds:lifetime.valueAsNumber};
+      return changeSource(d=>setManetProtocol(d,source,kind,data));
     });
-    if(current)action(panel,"Stäng av GPSR och återgå till AdhocHost",()=>changeSource(d=>{
-      d.facts=d.facts.filter(f=>!matches(f));
-      d.elements.find(e=>e.id===source.id).properties.binding.nedType="inet.node.inet.AdhocHost";
-    }));
   }
+  const gpsrEditor=(box,source)=>manetEditor(box,source,"network.routing.gpsr");
+  const dsdvEditor=(box,source)=>manetEditor(box,source,"network.routing.dsdv");
 
   function aodvEditor(box,source){
     const matches=f=>f.kind==="network.routing.aodv"&&f.kindVersion===1&&f.ownerId===source.id;
@@ -407,6 +383,7 @@ export function createRoutingEditors(context){
     ]){
       const label=document.createElement("label");
       const input=document.createElement("input");
+      input.setAttribute("aria-label",text);
       const value=current?.data[key]??initial;
       if(typeof initial==="boolean"){
         input.type="checkbox";input.checked=value;label.append(input," "+text);
@@ -420,12 +397,7 @@ export function createRoutingEditors(context){
       if(!controls.every(([,input])=>input.reportValidity()))return;
       const data=Object.fromEntries(controls.map(([key,input])=>
         [key,input.type==="checkbox"?input.checked:input.valueAsNumber]));
-      return changeSource(d=>{
-        const fact=d.facts.find(matches);
-        if(fact)fact.data=data;
-        else d.facts.push({id:"aodv-"+newUuid().replaceAll("-",""),
-          kind:"network.routing.aodv",kindVersion:1,ownerId:source.id,data,references:[]});
-      });
+      return changeSource(d=>setManetProtocol(d,source,"network.routing.aodv",data));
     });
   }
 

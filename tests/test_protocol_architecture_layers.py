@@ -156,7 +156,9 @@ class ProductionProtocolArchitectureTests(unittest.TestCase):
             kind for item in forward for kind in item["factKinds"]
         }
         self.assertEqual(len(owned), sum(len(x.kinds) for x in GRAPH_BINDINGS))
-        self.assertEqual(len(owned), 47)
+        proof = json.loads((ROOT / "capabilities/engine-proof-coverage-v1.json").read_text())
+        self.assertEqual(owned, set(proof["requiredBoundFactKinds"]))
+        self.assertIn("network.discovery.lldp@1", owned)
         self.assertIn("network.nat.ipv4.static-map@1", owned)
         self.assertTrue(all(
             row["status"] == "REGISTERED_SOURCE_ADAPTER_NATIVE_PROOF_REQUIRED"
@@ -192,6 +194,8 @@ class ProductionProtocolArchitectureTests(unittest.TestCase):
             replace(foreign(), kinds=frozenset({"network.future.no-version"})),
             replace(foreign(), inet_version="latest"),
             replace(foreign(), requires=frozenset({1})),
+            replace(foreign(), requires_by_kind=(("network.future.protocol@1", frozenset({1})),)),
+            replace(foreign(), requires_by_kind=(("network.future.unknown@1", frozenset()),)),
             replace(foreign(), allowed_setting_scopes=frozenset({"all"})),
             replace(foreign(), emits_host_apps="yes"),
         ):
@@ -213,6 +217,37 @@ class ProductionProtocolArchitectureTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(DocumentError, "CYCLIC_BINDING_DEPENDENCY"):
             plan_graph_bindings({"facts": []}, GRAPH_BINDINGS + (left, right))
+
+    def test_per_fact_dependencies_only_activate_for_the_authored_kind(self):
+        provider4 = replace(
+            foreign(identity="future-ipv4"),
+            kinds=frozenset({"network.future.ipv4-address@1"}),
+        )
+        provider6 = replace(
+            foreign(identity="future-ipv6"),
+            kinds=frozenset({"network.future.ipv6-address@1"}),
+        )
+        dual = replace(
+            foreign(identity="future-dual"),
+            kinds=frozenset({"network.future.v4@1", "network.future.v6@1"}),
+            requires_by_kind=(
+                ("network.future.v4@1", frozenset({provider4.id})),
+                ("network.future.v6@1", frozenset({provider6.id})),
+            ),
+        )
+        registrations = (dual, provider6, provider4)
+        only_v4 = plan_core(
+            {"facts": [{"kind": "network.future.ipv4-address", "kindVersion": 1},
+                       {"kind": "network.future.v4", "kindVersion": 1}]},
+            registrations,
+        )
+        self.assertEqual([item.id for item in only_v4], [provider4.id, dual.id])
+        only_v6 = plan_core(
+            {"facts": [{"kind": "network.future.ipv6-address", "kindVersion": 1},
+                       {"kind": "network.future.v6", "kindVersion": 1}]},
+            registrations,
+        )
+        self.assertEqual([item.id for item in only_v6], [provider6.id, dual.id])
 
     def test_hundreds_of_registered_families_plan_stably_without_source_inference(self):
         # A broad future registry is a graph, not a series of hand-ordered

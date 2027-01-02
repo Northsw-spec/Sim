@@ -18,7 +18,7 @@ def runner_control(directory: str, *, status: str = "SCENARIO_VERIFIED", exit_co
 class EngineMatrixTests(unittest.TestCase):
     def test_scenario_matrix_contains_all_catalogue_cases(self):
         names = [entry["id"] for entry in SCENARIOS]
-        self.assertEqual(len(names), 53)
+        self.assertEqual(len(names), 56)
         self.assertEqual(len(set(names)), len(names))
         self.assertTrue({"direct-hosts", "switched-hosts", "missing-route", "vlan-two-switch",
                          "vlan-two-switch-bad-tag", "dhcpv4-late-server", "dhcpv4-scope-exhausted", "ospfv2-path", "ospfv2-area-mismatch",
@@ -29,7 +29,7 @@ class EngineMatrixTests(unittest.TestCase):
                          "ripv2-peer-interface-disabled", "dhcpv6-ia-na-no-advertise",
                          "dhcpv6-lease-renewal-fails", "dhcpv6-dns-information-not-requested",
                          "ntp-server-silent"}.issubset(names))
-        self.assertEqual(sum(bool(entry.get("repairDocument")) for entry in SCENARIOS), 48)
+        self.assertEqual(sum(bool(entry.get("repairDocument")) for entry in SCENARIOS), 51)
 
     def test_catalogue_selects_registered_native_product_extensions(self):
         inventory = json.loads(

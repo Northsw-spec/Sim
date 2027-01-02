@@ -82,6 +82,18 @@ class InetIpv4BindingTests(unittest.TestCase):
         self.assertIn("addStaticRoutes = false", result.ini_source)
         self.assertIn('interface=\\"eth1\\"', result.ini_source)
 
+    def test_multicast_router_static_route_uses_explicit_output_interface(self):
+        doc = router_document()
+        router = next(item for item in doc["elements"] if item["id"] == "router-a")
+        router["properties"]["binding"]["nedType"] = "inet.node.inet.MulticastRouter"
+        add_route(doc, "multicast-router-route", "router-a", "10.99.0.0/24",
+                  "192.168.60.2", port(doc, "router-a", 1)["id"])
+        result = compile_document(doc, INV)
+        self.assertIn("10.99.0.0", result.ini_source)
+        self.assertIn("192.168.60.2", result.ini_source)
+        self.assertIn("addStaticRoutes = false", result.ini_source)
+        self.assertIn('interface=\\"eth1\\"', result.ini_source)
+
     def test_v3_manual_routes_must_remain_enabled_without_shortest_path_synthesis(self):
         doc = ethernet_ppp_document()
         output = compile_document(validate_document(doc, INV), INV)

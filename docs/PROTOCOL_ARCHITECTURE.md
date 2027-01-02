@@ -368,7 +368,8 @@ validering av peer-timers har en riktad regression. Historiska native- och exact
 | OSPFv3 @1, begränsad profil | Två `Ospfv3Router`-moduler, två `StandardHost`, en IPv6-configurator, tre direkta Ethernet-/64-länkar, explicita host-defaultvägar och typade process-/interfacefakta. Se [adapterkontraktet](TYPED_OSPFV3_BINDING.md) | Nativefallen för routing och area mismatch, OSPFv3 Hello/LSU-PCAP, ICMPv6-forwarding och oberoende replay passerade på exact HEAD `98b3715fb492e1d821c255b5c7bcf21248a9c547`. Detta verifierar endast den dokumenterade profilen och SHA:n | 
  | Resterande OSPFv2/v3-bredd | Fler områden, redistribution, flerroutersadjacens och omkonvergens utöver verifierade profiler | Negativa adjacensfall, faktisk route-installation och omkonvergens för varje uttryckligen stödd profil |
 | BGPv4 @1, bounded native-profil | Exakt två direktanslutna eBGP-routrar på Ethernet-/30, ett explicit anslutet prefix per router och typade AS-nummer, router-ID:n och timers. INET 4.7.0 kräver router-ID lika med lokal peer-interfaceadress. Peers måste ha olika `connectRetryTime`-värden. | Native OPEN/UPDATE, ICMP före/under/efter peer-länkbortfall, route install/withdraw/reinstall och oberoende replay av INET-routingtabell passerade på produktkod-HEAD `5c5e3db`. iBGP, policyfilter, multipath, redistribution, alternativ failoverväg, IPv6/MP-BGP och generell RFC-konformitet ingår inte |
-| RIPv2 @1, bounded direkt router-par | Två INET Router-moduler, direkt Ethernet-/30, en StandardHost på eget /24 per router, inga routerägda statiska rutter, och separata typade timer- och interfacefakta. | Positiv route learning och ICMP, kausal `NoRIP`-kontroll på peer-port samt oberoende replay av hashbunden `.rt`-fil. Registreringen kräver exakt-head native-bevis innan stöd rapporteras. Se `docs/TYPED_RIPV2_BINDING.md`. Flerroutersnät, RIPng, route-utgång och allmän RFC-konformitet ingår inte |
+| RIPv2 @1, bounded direkt router-par | Två INET Router-moduler, direkt Ethernet-/30, en StandardHost på eget /24 per router, inga routerägda statiska rutter, och separata typade timer- och interfacefakta. | Positiv route learning och ICMP, kausal `NoRIP`-kontroll på peer-port samt oberoende replay av hashbunden `.rt`-fil. Se `docs/TYPED_RIPV2_BINDING.md`. Flerroutersnät, route-utgång och allmän RFC-konformitet ingår inte |
+| RIPng @1, bounded direkt IPv6-router-par | Två INET Router-moduler, två StandardHost, en IPv6-configurator, tre direkta Ethernet-/64-länkar, explicita host-defaultvägar och typade timer-/interfacefakta. En versionsbunden SimRipng-modul använder INETs IPv6-routingtabell och UDP/IPv6 via Routerns applikationsplats. | Positiv RIPng route learning och ICMPv6, kausal `NoRIP`-kontroll på en peer-port samt oberoende replay av hashbundna native-PCAP-filer. Native-grinden kör båda fallen på samma exakta HEAD. Se `docs/TYPED_RIPNG_BINDING.md`. Flerroutersnät, route-utgång, RIPv2-kombination och allmän RFC-konformitet ingår inte |
 | L2, VLAN, STP, LACP | Dynamiska trunks, loopar, aggregat, MAC-tabeller | Fysiska porttillstånd, broadcastkontroll och loopskydd |
 | IPv4 statisk UDP-adressöversättning @1 | En `Router`, en direktansluten `StandardHost`, explicit adresserade inside/outside-interface och en address-wide UDP-map. Se [adapterkontraktet](TYPED_IPV4_NAT_BINDING.md) | Positiv request/reply med översatta adresser, bevarade portar och payload samt en matchad kontroll utan map. Hashbunden PCAP-replay, checksummor och tidsordning krävs. Stateful NAT, TCP, PAT, ACL och flera maps ingår inte |
 | IPv4 UDP egress ACL @1 | En Router, två direktanslutna StandardHosts, en uttrycklig UDP-destinationsport med discard och bypass som standard. Se [adapterkontraktet](TYPED_IPV4_ACL_BINDING.md). | Native kräver deny, permit och kontroll utan policy med oberoende PCAP-replay. Resultat gäller endast exakt verifierad SHA. |
@@ -462,4 +463,56 @@ inklusive de ursprungliga råevidensgrindarna. En okänd protokolltyp,
 oauktoriserad effekt eller en inkompatibel protokollkombination
 ska avslutas som ett tydligt fel – aldrig en tyst ändring av grafen.
 
+## PIM-DM och PIM-SM
+
+`network.routing.pim-dm@1` och `network.routing.pim-sm@1` går via en
+versionsbunden INET 4.7.0-adapter. Den kräver INET:s `MulticastRouter`, som
+aktiverar PIM och multicast-vidarebefordran i sin pinnade NED-profil.
+Adaptern äger IPv4-interfacekonfiguration, PIM-SM:s gemensamma RP och
+checksumläge.
+Editorns PIM-portkontroller och typade UDP-multicastappar använder det
+bundna faktaregistret. Åtta obligatoriska nativefall täcker Hello, leverans
+över två routrar och motsvarande kontroller utan den andra PIM-routern.
+Hashbundna Ethernet-PCAP-filer återspelas oberoende. PIM-SM-provet
+verifierar även ett (*,G) Join till en direktansluten RP. State Refresh
+avvisas på den pinnade motorn eftersom trafik med funktionen aktiverad
+kraschar. Se [PIM-koppling](TYPED_PIM_BINDING.md) för profilens gränser.
+
+## SCTP över IPv4
+
+`network.service.sctp-echo@1` och `network.traffic.sctp-association@1` styr
+INET 4.7.0:s inbyggda SCTP-server och klient. Serverns `echo`-fält är valfritt
+och är på som standard. Den native kontrollen stänger därför av serverns eko
+utan att ändra länken eller startvillkoren. Den verifierar skickade klientpaket
+och att endast ekofallet ger mottagna svar. Redigeringen exponerar samma
+serverbeteende för användaren.
+
 `MASTERPROMPT.md` och `STYRDOKUMENT.md` förblir överordnade.
+
+
+## MRP och redundanta Ethernet-ringar
+
+`network.layer2.mrp@1` konfigurerar INET:s MRP på 3–50 EthernetSwitch-noder
+med en fast manager och två ringlänkar per switch. Portarna kan anges med
+referenser eller härledas från de två entydiga kablarna till andra
+ringmedlemmar. Gemensam domän och återställningsprofil valideras före
+generering. CFM, MRA och sammankopplade ringar ingår inte. Native-provet
+kontrollerar ring- och porttillstånd vid avbrott och återställning samt en
+obruten kontroll. Se [MRP-koppling](TYPED_MRP_BINDING.md).
+
+## AODV på ad hoc-WLAN
+
+`network.routing.aodv@1` binder en explicit IPv4-adresserad `AdhocHost`
+med en aktiv `wlan0` till INET:s Aodv-app. Den använder värdens ordinarie
+applikationsvektor tillsammans med andra typade appar. Native-grinden kräver
+route discovery, svar och ICMP-leverans i ett direktpar samt en kontroll utan
+AODV på destinationen. Se [adapterkontraktet](TYPED_AODV_BINDING.md).
+
+## GPSR och DSDV på ad hoc-WLAN
+
+Typade GPSR- och DSDV-fakta väljer respektive native INET-router. Bindningen
+kräver en adresserad wlan0 och den befintliga stationära radiomodellen.
+GPSR:s direkta grannval och DSDV:s direkta routeinstallation granskas mot
+motorloggar med kausala kontrollfall. INET:s DSDV är ofullständig och
+perimetertrafik för GPSR ingår inte i det avgränsade beviset. Se
+[bindningskontraktet](TYPED_MANET_BINDING.md).

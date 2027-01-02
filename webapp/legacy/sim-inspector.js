@@ -1,5 +1,6 @@
 /* Inspector composition and inventory rendering. */
-import {newUuid,isProtocolEditorAvailable,PROTOCOL_EDITOR_FACTS} from "./sim-inspector-contracts.js";
+import {newUuid,isProtocolEditorAvailable,PROTOCOL_EDITOR_FACTS,
+  planSourceRemoval,applySourceRemoval} from "./sim-inspector-contracts.js";
 import {createFactEditors} from "./sim-inspector-facts.js";
 import {createLayer2Editors} from "./sim-inspector-layer2.js";
 import {createRoutingEditors} from "./sim-inspector-routing.js";
@@ -11,7 +12,7 @@ import {createInspectorNodeEditor} from "./sim-inspector-node-editor.js";
 export {boundFactKindsFromCapabilities,boundFactSchemasFromCapabilities,
   areFactKindsBound,PROTOCOL_EDITOR_FACTS,isProtocolEditorAvailable} from "./sim-inspector-contracts.js";
 
-export function attachSimInspector({$,state,changeSource,select,notice,details,addressChoices}){
+export function attachSimInspector({$,state,changeSource,select,notice,details,addressChoices,historyState,undo,redo}){
   function renderInventory(){
     const view=state.view;if(!view)return;
     $("count-nodes").textContent=view.nodes.length;
@@ -76,12 +77,76 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     ...createMediaEditors(sharedEditorContext),
     ...createOperationsEditors(sharedEditorContext),
   };
-  const {registeredFactEditor}=editors;
+  const {registeredFactEditor,factTransaction}=editors;
   const editorForNode=createInspectorNodeEditor({...editorContext,editors});
+
+  function physicalLinkEditor(box,source){
+    const endpoints=[source.sourceId,source.targetId].map(id=>
+      state.document.elements.find(e=>e.id===id));
+    const medium=endpoints[0]?.properties?.mediaKind;
+    const types=medium==="network.ethernet"?
+      ["inet.node.ethernet.Eth100M","inet.node.ethernet.Eth1G"]:
+      medium==="network.ppp"?["inet.common.Cable"]:[];
+    const current=source.properties?.channelType;
+    if(types.includes(current)&&endpoints.every(e=>e?.properties?.mediaKind===medium)){
+      const section=document.createElement("fieldset");
+      const legend=document.createElement("legend");legend.textContent="Fysisk kabel";
+      section.append(legend);box.append(section);
+      function field(label,control){
+        const row=document.createElement("label");row.textContent=label;
+        control.className="control";row.append(control);section.append(row);return control;
+      }
+      const type=field("Kabeltyp",document.createElement("select"));
+      for(const value of types)type.add(new Option(value.split(".").at(-1),value));
+      type.value=current;
+      const parameters=source.properties.channelParameters||{};
+      const delay=field("Fördröjning"+(medium==="network.ethernet"?" (valfri)":""),document.createElement("input"));
+      delay.value=parameters.delay?.value??(medium==="network.ppp"?"1ms":"");
+      let rate=null;
+      if(medium==="network.ppp"){
+        rate=field("Bithastighet",document.createElement("input"));
+        rate.value=parameters.datarate?.value??"100Mbps";
+      }
+      action(section,"Spara kabelinställningar",()=>{
+        const nextParameters={};
+        if(delay.value.trim())nextParameters.delay={type:"duration",value:delay.value.trim()};
+        else if(rate)throw Error("PPP kräver en explicit fördröjning.");
+        if(rate){
+          if(!rate.value.trim())throw Error("PPP kräver en explicit bithastighet.");
+          nextParameters.datarate={type:"quantity",value:rate.value.trim()};
+        }
+        // Preserve unrecognized author-supplied parameters for source fidelity.
+        // They are still subject to the backend's normal channel validation.
+        for(const [key,value] of Object.entries(parameters))
+          if(!["delay","datarate"].includes(key)||(key==="datarate"&&!rate))
+            nextParameters[key]=value;
+        return changeSource(d=>{
+          const link=d.relations.find(r=>r.id===source.id);
+          link.properties.channelType=type.value;
+          link.properties.channelParameters=nextParameters;
+        });
+      });
+    }
+    action(box,"Ta bort kabel",()=>{
+      const plan=planSourceRemoval(state.document,[],[source.id]);
+      if(!window.confirm("Ta bort kabeln och "+plan.factCount+" tillhörande fakta?"))return;
+      return changeSource(d=>applySourceRemoval(d,planSourceRemoval(d,[],[source.id])));
+    });
+  }
 
   function renderInspector(){
     const box=$("inspector");box.replaceChildren();
     const rec=state.selected;
+    if(historyState){
+      const history=historyState();
+      if(history.undo||history.redo){
+        const group=document.createElement("div");group.className="panel-section";
+        action(group,"Ångra nätverksändring ("+history.undo+")",undo).disabled=!history.undo;
+        action(group,"Gör om nätverksändring ("+history.redo+")",redo).disabled=!history.redo;
+        paragraph(group,"Historiken gäller osparade källändringar med tillhörande vy; sparning eller projektbyte avslutar historiken.");
+        box.append(group);
+      }
+    }
     if(state.boundFactKinds===null){
       paragraph(box,"Sim-motorns protokollregister kunde inte verifieras. "+
         "Protokollredigering är avstängd tills bindningsregistret har laddats.");
@@ -102,12 +167,34 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       paragraph(box,"Källa: "+state.document.id);
       paragraph(box,"Simuleringstid: "+state.document.simulation.simTimeLimit+
         " · Seed: "+state.document.simulation.seed);
+      if(state.engineCompilable===false)
+        paragraph(box,"Motorn kan ännu inte kompilera: "+(state.engineBlocker?.message||"ofullständig bindning"));
+      else if(state.engineCompilable===true)
+        paragraph(box,"Källan kan kompileras. Kör motorn för att observera nätverksbeteendet.");
+      const settings=document.createElement("fieldset");
+      const legend=document.createElement("legend");legend.textContent="Simuleringsinställningar";
+      settings.append(legend);box.append(settings);
+      const timeLabel=document.createElement("label");timeLabel.textContent="Simuleringstid";
+      const time=document.createElement("input");time.className="control";
+      time.value=state.document.simulation.simTimeLimit;timeLabel.append(time);settings.append(timeLabel);
+      const seedLabel=document.createElement("label");seedLabel.textContent="Seed";
+      const seed=document.createElement("input");seed.className="control";
+      Object.assign(seed,{type:"number",min:0,max:Number.MAX_SAFE_INTEGER,step:1,required:true,
+        value:state.document.simulation.seed});seedLabel.append(seed);settings.append(seedLabel);
+      action(settings,"Spara simuleringsinställningar",()=>{
+        if(!seed.reportValidity()||!Number.isSafeInteger(seed.valueAsNumber)||!time.value.trim())
+          throw Error("Ange en giltig simuleringstid och ett heltals-seed.");
+        return changeSource(d=>{
+          d.simulation.simTimeLimit=time.value.trim();d.simulation.seed=seed.valueAsNumber;
+        });
+      });
       const documentationOnly=state.document.provenance?.documentationOverview?.scope === "DOCUMENTATION_ONLY";
       paragraph(box,(documentationOnly?"Dokumenterade samband: ":"Relationer: ")+
         state.document.relations.length+" · versionerade fakta: "+state.document.facts.length);
       if(documentationOnly)paragraph(box,"DOKUMENTATION – EJ MOTOR: portidentitet och "+
         "riktig kabelkonfiguration saknas i källan. Inga motorhändelser antas.");
       registeredFactEditor(box,null);
+      factTransaction(box);
       return;
     }
     const el=rec.type==="node"?state.view.nodes.find(n=>n.id===rec.id):
@@ -130,7 +217,11 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
         paragraph(box,"Källtyp: "+el.sourceKind);
       }
       const source=state.document.relations.find(x=>x.id===el.id);
-      if(source)registeredFactEditor(box,source);
+      if(source){
+        if(source.kind==="network.physical-link"&&!el.documentationOnly)
+          physicalLinkEditor(box,source);
+        registeredFactEditor(box,source);
+      }
     }else if(rec.type==="node"){
       paragraph(box,"Visuell position: "+el.x+", "+el.y);
       if(el.documentationOnly){

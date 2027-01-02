@@ -1,4 +1,5 @@
 import {projectFromV3,positionsFromProjection} from "../sim-adapter.js";
+import {newUuid} from "../sim-inspector-contracts.js";
 
 /* Owns NetworkDocument transitions and their single validated UI projection. */
 export function attachWorkspaceSession({
@@ -11,8 +12,70 @@ export function attachWorkspaceSession({
   const documentation=()=>getDocumentation?.();
   const inspector=()=>getInspector?.();
 
+  // The history is scoped to the current unsaved source session. Keep
+  // serialized snapshots rather than another mutable graph, and bound the
+  // total memory retained across undo and redo. External loads/saves reset it.
+  const undoStack=[],redoStack=[];
+  const HISTORY_LIMIT=24,HISTORY_BYTES=24*1024*1024;
+  function clearHistory(){undoStack.length=0;redoStack.length=0;}
+  function historyState(){return {undo:undoStack.length,redo:redoStack.length};}
+  function snapshotSource(){
+    const text=JSON.stringify({document:state.document,layout:state.layout,selection:state.selected});
+    return {text,bytes:text.length*2};
+  }
+  function pushHistory(stack,entry){
+    if(entry.bytes>HISTORY_BYTES){clearHistory();return;}
+    stack.push(entry);
+    while(undoStack.length+redoStack.length>HISTORY_LIMIT||
+          [...undoStack,...redoStack].reduce((sum,item)=>sum+item.bytes,0)>HISTORY_BYTES){
+      // Drop the farthest undo state first; during redo it is the oldest
+      // history. Never remove an intermediate snapshot.
+      if(undoStack.length)undoStack.shift();
+      else redoStack.shift();
+    }
+  }
+  function captureEditPresentation(){
+    if(canvas().interaction?.kind==="node")
+      throw Error("Avsluta pågående nodflytt innan nätverket ändras.");
+    if(!state.preview&&state.view?.nodes.length)layoutController()?.capturePresentation();
+  }
+  function restoreSelection(selection){
+    if(!selection)return;
+    const records=selection.type==="node"?state.view.nodes:
+      selection.type==="link"?state.view.links:state.view.zones;
+    if(records.some(x=>x.id===selection.id))select(selection);
+  }
+  async function restoreHistory(direction){
+    if(state.busy)throw Error("En annan operation pågår.");
+    const from=direction==="undo"?undoStack:redoStack;
+    const to=direction==="undo"?redoStack:undoStack;
+    const entry=from.at(-1);
+    if(!entry)return;
+    captureEditPresentation();
+    const epoch=state.epoch,layoutSnapshot=JSON.stringify(state.layout);
+    const current=snapshotSource(),target=JSON.parse(entry.text);
+    // Never use another project's snapshot or restore an older durable
+    // revision. Every history replay goes through the normal server gate.
+    if(target.document.id!==state.document.id||target.document.revision!==state.document.revision)
+      throw Error("Historiken hör inte till aktuell källrevision.");
+    state.busy=true;
+    try{
+      const verified=await validateSource(target.document,target.layout);
+      if(epoch!==state.epoch)throw Error("Arbetsytan ändrades under validering.");
+      captureEditPresentation();
+      if(JSON.stringify(state.layout)!==layoutSnapshot)
+        throw Error("Vyn ändrades under valideringen. Försök igen.");
+      from.pop();pushHistory(to,current);
+      setSource(verified,state.name,{projectId:state.projectId,baseRevision:state.baseRevision,
+        saved:false,trainingContinuation:true,retainHistory:true});
+      restoreSelection(target.selection);
+      dirty();details(direction==="undo"?"Nätverksändringen ångrades efter källvalidering.":
+        "Nätverksändringen återställdes efter källvalidering.");
+    }finally{state.busy=false;}
+  }
+
   function emptyDocument(){
-    return {schemaVersion:3,id:"sim-"+crypto.randomUUID().replaceAll("-","").slice(0,20),
+    return {schemaVersion:3,id:"sim-"+newUuid().replaceAll("-","").slice(0,20),
       revision:0,elements:[],relations:[],facts:[],
       simulation:{simTimeLimit:"10s",seed:1},
       inetOverrides:{settings:[],status:"NO_OVERRIDES"}};
@@ -72,6 +135,7 @@ export function attachWorkspaceSession({
   function setSource(verified,name,info={},autoLayout=false){
     if(!/^[a-f0-9]{64}$/.test(verified?.sourceDocumentSha256||""))
       throw Error("Valideringskvittot saknar ett källbundet SHA-256.");
+    if(!info.retainHistory)clearHistory();
     const current=features();
     current.projects?.invalidatePendingLoads();
     layoutController()?.cancelPreview();
@@ -81,6 +145,8 @@ export function attachWorkspaceSession({
     documentation()?.resetWorkspace();
     state.document=verified.document;
     state.sourceDocumentSha256=verified.sourceDocumentSha256;
+    state.engineCompilable=verified.engineCompilable;
+    state.engineBlocker=verified.engineBlocker;
     state.layout=verified.viewLayout;
     state.name=name||"Sim-projekt";
     state.sourceRevision=state.document.revision;
@@ -107,11 +173,14 @@ export function attachWorkspaceSession({
   async function changeSource(modify){
     if(state.busy)throw Error("En annan operation pågår.");
     const epoch=state.epoch;
+    // Capture canonical presentation, not any transient preview geometry.
+    captureEditPresentation();
     const candidate=clone(state.document);
     modify(candidate);
     state.busy=true;
     try{
       const surviving=new Set(candidate.elements.map(e=>e.id));
+      const layoutSnapshot=JSON.stringify(state.layout);
       const validLayout=clone(state.layout);
       validLayout.positions=Object.fromEntries(Object.entries(validLayout.positions||{})
         .filter(([id])=>surviving.has(id)));
@@ -141,15 +210,23 @@ export function attachWorkspaceSession({
         validLayout.lockedPositions=validLayout.lockedPositions.filter(id=>surviving.has(id));
       const verified=await validateSource(candidate,validLayout);
       if(epoch!==state.epoch)throw Error("Arbetsytan ändrades under validering.");
-      const priorName=state.name,selection=state.selected;
-      setSource(verified,priorName,{projectId:state.projectId,
-        baseRevision:state.baseRevision,saved:false,trainingContinuation:true});
-      if(selection){
-        const records=selection.type==="node"?state.view.nodes:
-          selection.type==="link"?state.view.links:state.view.zones;
-        if(records.some(x=>x.id===selection.id))select(selection);
+      if(!state.preview&&state.view?.nodes.length)layoutController()?.capturePresentation();
+      if(JSON.stringify(state.layout)!==layoutSnapshot)
+        throw Error("Vyn ändrades under valideringen. Försök igen så att den nya placeringen bevaras.");
+      // A server-confirmed no-op must not invalidate observations, history,
+      // persisted revision state or the current selection.
+      if(verified.sourceDocumentSha256===state.sourceDocumentSha256){
+        details("Inga nätverksfakta ändrades.");return;
       }
-      dirty();details("Nätverksändringen validerades av Sim. Motordata är oförändrade tills ny körning begärs.");
+      const priorName=state.name,selection=state.selected;
+      redoStack.length=0;pushHistory(undoStack,snapshotSource());
+      setSource(verified,priorName,{projectId:state.projectId,
+        baseRevision:state.baseRevision,saved:false,trainingContinuation:true,retainHistory:true});
+      restoreSelection(selection);
+      dirty();details(verified.engineCompilable===false?
+        "Nätverksändringen sparades i arbetsytan. Motorn kan ännu inte kompilera: "+
+          (verified.engineBlocker?.message||"ofullständig bindning"):
+        "Nätverksändringen validerades av Sim. Kör motorn för nya resultat.");
     }finally{state.busy=false;}
   }
   function select(record){
@@ -203,6 +280,7 @@ export function attachWorkspaceSession({
     $("save-indicator").title="Placering ändrad – ej sparad";
   }
   async function selectPort(end){
+    if(state.busy)return;
     if(!state.pending){
       state.pending=end;drawCurrent();
       notice("Port "+end.port+" vald. Välj en annan, ledig port för en kabel.");
@@ -216,19 +294,27 @@ export function attachWorkspaceSession({
     if(!a||!b||a.kind!=="network.interface"||b.kind!=="network.interface"){
       notice("Fysisk kabel kräver två deklarerade nätverksgränssnitt.");return;
     }
-    if(a.properties?.mediaKind!=="network.ethernet"||
-        b.properties?.mediaKind!=="network.ethernet"){
-      notice("Endast explicit Ethernet-kabel skapbar här; andra media kräver fullständig bindning.");return;
+    const medium=a.properties?.mediaKind;
+    if(medium!==b.properties?.mediaKind||!["network.ethernet","network.ppp"].includes(medium)){
+      notice("Välj två portar med samma fysiska medium (Ethernet eller PPP).");return;
     }
-    const id="cable-"+crypto.randomUUID().replaceAll("-","").slice(0,14);
+    if(state.document.relations.some(r=>r.kind==="network.physical-link"&&
+        [r.sourceId,r.targetId].some(port=>port===a.id||port===b.id))){
+      notice("En av portarna har redan en fysisk kabel.");return;
+    }
+    const id="cable-"+newUuid().replaceAll("-","").slice(0,20);
+    const properties=medium==="network.ppp"?
+      {channelType:"inet.common.Cable",channelParameters:{
+        datarate:{type:"quantity",value:"100Mbps"},delay:{type:"duration",value:"1ms"}}}:
+      {channelType:"inet.node.ethernet.Eth100M",channelParameters:{}};
     try{
       await changeSource(d=>d.relations.push({
         id,kind:"network.physical-link",sourceId:a.id,targetId:b.id,
-        properties:{channelType:"inet.node.ethernet.Eth100M",channelParameters:{}}
+        properties
       }));
     }catch(e){details("Kabel avvisad av Sim: "+e.message);}
   }
   return {emptyDocument,dirty,drawCurrent,updateView,updateProbeSources,
     renderInventory,renderInspector,setSource,validateSource,changeSource,
-    select,move,endMove,selectPort};
+    select,move,endMove,selectPort,historyState,undo:()=>restoreHistory("undo"),redo:()=>restoreHistory("redo")};
 }

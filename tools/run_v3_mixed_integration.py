@@ -128,6 +128,9 @@ def _verified_case(
         diagnostics = {
             "status": manifest.get("status"), "case": label,
             "resultSetError": manifest.get("resultSetError"),
+            "pcapError": manifest.get("pcapError"),
+            "wifiPcapError": manifest.get("wifiPcapError"),
+            "rawArtifactError": manifest.get("rawArtifactError"),
             "engineExitCode": manifest.get("exitCode"),
             "failingScalarAssertions": failed_scalars[:20],
             "failingLogAssertions": failed_log[:20],

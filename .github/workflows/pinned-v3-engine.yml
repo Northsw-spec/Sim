@@ -81,6 +81,24 @@ jobs:
           python3 third_party/sim_engine_linux_x86_64/restore_engine.py \
             --destination "$RUNNER_TEMP/sim-engine" \
             --chunks-dir "$RUNNER_TEMP/preprovisioned-engine-chunks"
+      - name: Verify native GPSR neighbors and bounded DSDV route installation
+        run: |
+          python3 tools/run_v3_manet_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-manet-evidence" \
+            --timeout 45
+      - name: Verify native AODV route discovery and disabled-destination control
+        run: |
+          python3 tools/run_v3_aodv_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-aodv-evidence" \
+            --timeout 45
+      - name: Verify native MRP ring recovery and intact control
+        run: |
+          python3 tools/run_v3_mrp_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-mrp-evidence" \
+            --timeout 45
       - name: Verify native IPv6 Neighbor Discovery and echo with isolated control
         run: |
           python3 tools/run_v3_ipv6_integration.py \
@@ -162,6 +180,30 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-ripv2-evidence" \
             --timeout 55
+      - name: Verify bounded native RIPng IPv6 route learning and NoRIP control
+        run: |
+          python3 tools/run_v3_ripng_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-ripng-evidence" \
+            --timeout 55
+      - name: Verify native IPv4 EIGRP routes with a passive-peer control
+        run: |
+          python3 tools/run_v3_eigrp_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-eigrp-evidence" \
+            --timeout 45
+      - name: Verify native SCTP echo with a silent-server control
+        run: |
+          python3 tools/run_v3_sctp_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-sctp-evidence" \
+            --timeout 45
+      - name: Verify native IPv4 PIM-DM and PIM-SM Hello packets with disabled-peer controls
+        run: |
+          python3 tools/run_v3_pim_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-pim-evidence" \
+            --timeout 45
       - name: Run real timed cable break with matched no-break ICMP/OSPF baseline
         run: |
           python3 tools/run_v3_fault_integration.py \
@@ -264,6 +306,24 @@ jobs:
             --engine-root "$RUNNER_TEMP/sim-engine" \
             --output "$RUNNER_TEMP/v3-udp-evidence" \
             --timeout 55
+      - name: Verify native LLDP, LACP and VRRP control planes
+        run: |
+          python3 tools/run_v3_control_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-control-evidence" \
+            --timeout 30 --faults
+      - name: Verify native IPv4 proxy ARP with a disabled control
+        run: |
+          python3 tools/run_v3_arp_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-arp-evidence" \
+            --timeout 45
+      - name: Verify native IGMPv2 queries and host membership
+        run: |
+          python3 tools/run_v3_igmp_integration.py \
+            --engine-root "$RUNNER_TEMP/sim-engine" \
+            --output "$RUNNER_TEMP/v3-igmp-evidence" \
+            --timeout 45
       - name: Run real typed TCP session/echo across VLAN and bad-tag control
         run: |
           python3 tools/run_v3_tcp_integration.py \

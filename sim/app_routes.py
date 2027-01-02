@@ -25,6 +25,7 @@ from .importers import (
 )
 from .projects import _document_device_ids, _project_layout
 from .engine_readiness import engine_binding_readiness
+from .json_contract import canonical_json_sha256
 from .semantic_v3 import FACT_SCHEMAS_PATH
 
 
@@ -94,17 +95,18 @@ def dispatch_get(
     # Prefer exact observation routes to generic run details. Resolve the
     # handler only when this complete path was matched.
     observation = re.fullmatch(
-        r"/api/runs/([^/]+)/(icmp-replies|arp-counters|ethernet-pcap|cable-hops|observations)", path,
+        r"/api/runs/([^/]+)/(icmp-replies|arp-counters|ethernet-pcap|cable-hops|control-ports|observations)", path,
     )
     if observation:
         observation_methods = {
-            "icmp-replies": state.observed_icmp_replies,
-            "arp-counters": state.observed_arp_counters,
-            "ethernet-pcap": state.observed_ethernet_pcap,
-            "cable-hops": state.observed_run_cable_hops,
-            "observations": state.observed_run_timeline,
+            "icmp-replies": "observed_icmp_replies",
+            "arp-counters": "observed_arp_counters",
+            "ethernet-pcap": "observed_ethernet_pcap",
+            "cable-hops": "observed_run_cable_hops",
+            "control-ports": "observed_control_ports",
+            "observations": "observed_run_timeline",
         }
-        return observation_methods[observation.group(2)](observation.group(1))
+        return getattr(state, observation_methods[observation.group(2)])(observation.group(1))
     live = re.fullmatch(r"/api/runs/([^/]+)/live", path)
     if live:
         return state.live_snapshot(live.group(1))
@@ -139,10 +141,7 @@ def dispatch_post(
             document["id"],
         )
         readiness = engine_binding_readiness(document, state.inventory)
-        source_sha256 = hashlib.sha256(json.dumps(
-            document, sort_keys=True, ensure_ascii=False,
-            separators=(",", ":"), allow_nan=False,
-        ).encode("utf-8")).hexdigest()
+        source_sha256 = canonical_json_sha256(document)
         return HTTPStatus.OK, {
             "document": document, "viewLayout": layout,
             "sourceDocumentSha256": source_sha256, **readiness,

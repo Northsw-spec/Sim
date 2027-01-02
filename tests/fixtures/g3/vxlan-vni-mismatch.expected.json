@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "assertions": [
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "vxlanEncapsulated",
+      "operator": "=",
+      "value": 3
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "vxlanArpRepliesReceived",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "vxlanResolved",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "client",
+      "moduleSuffix": "app[0]",
+      "scalar": "vxlanInvalid",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "vxlanReceived",
+      "operator": "=",
+      "value": 3
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "vxlanVniDrops",
+      "operator": "=",
+      "value": 3
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "vxlanArpRequestsReceived",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "vxlanEncapsulated",
+      "operator": "=",
+      "value": 0
+    },
+    {
+      "moduleId": "server",
+      "moduleSuffix": "app[0]",
+      "scalar": "vxlanInvalid",
+      "operator": "=",
+      "value": 0
+    }
+  ]
+}

@@ -3,25 +3,44 @@
   "engine": "OMNeT++ 6.4.0 / INET 4.7.0 (SHA256-verified pinned binaries)",
   "description": "Release-blocking evidence coverage. Registering a fact adapter is not proof; a matching same-commit, replay-verified positive engine case with source document must exercise every executable fact kind. A green report does not imply Cisco/Fortinet or all Packet Tracer behaviors.",
   "requiredBoundFactKinds": [
+    "network.aggregation.lacp@1",
+    "network.discovery.lldp@1",
     "network.fault.link-down@2",
     "network.fault.link-up@1",
     "network.ipv4.address@1",
+    "network.ipv4.arp@1",
+    "network.ipv4.igmp-querier@1",
+    "network.ipv4.igmp-membership@1",
     "network.ipv4.static-route@1",
     "network.ipv6.address@1",
     "network.ipv6.link-local@1",
     "network.ipv6.router-advertisement@1",
     "network.ipv6.slaac-client@1",
     "network.ipv6.static-route@1",
+    "network.layer2.mrp@1",
     "network.layer2.stp.instance@1",
     "network.layer2.vlan.policy@1",
     "network.nat.ipv4.static-map@1",
+    "network.overlay.vxlan.vtep@1",
+    "network.redundancy.vrrp@1",
+    "network.routing.aodv@1",
+    "network.routing.bfd.session@1",
     "network.routing.bgpv4.instance@1",
+    "network.routing.dsdv@1",
+    "network.routing.eigrp@1",
+    "network.routing.gpsr@1",
     "network.routing.ospfv2.area@1",
     "network.routing.ospfv2.instance@1",
     "network.routing.ospfv2.instance@2",
     "network.routing.ospfv2.interface@1",
     "network.routing.ospfv3.instance@1",
     "network.routing.ospfv3.interface@1",
+    "network.routing.pim-dm@1",
+    "network.routing.pim-sm@1",
+    "network.service.udp-multicast@1",
+    "network.traffic.udp-multicast@1",
+    "network.routing.ripng.instance@1",
+    "network.routing.ripng.interface@1",
     "network.routing.ripv2.instance@1",
     "network.routing.ripv2.interface@1",
     "network.security.ipv4.egress-acl@1",
@@ -34,8 +53,10 @@
     "network.service.dhcpv6-na-server@1",
     "network.service.dhcpv6-na-server@2",
     "network.service.dns-server@2",
+    "network.service.sctp-echo@1",
     "network.service.snmp-agent@1",
     "network.service.syslog-collector@1",
+    "network.service.ipfix-collector@1",
     "network.service.ntp-server@2",
     "network.service.tftp-server@1",
     "network.service.tcp-echo@1",
@@ -43,8 +64,10 @@
     "network.traffic.dns-query@1",
     "network.traffic.icmp@2",
     "network.traffic.icmpv6@1",
+    "network.traffic.sctp-association@1",
     "network.traffic.snmp-get@1",
     "network.traffic.syslog-send@1",
+    "network.traffic.ipfix-export@1",
     "network.traffic.ntp-query@1",
     "network.traffic.tftp-read@1",
     "network.traffic.tcp-session@1",
@@ -53,28 +76,65 @@
   ],
   "proofSourceSuiteIds": [
     "v3-acl-evidence",
+    "v3-arp-evidence",
     "v3-bgp-evidence",
     "v3-compound-evidence",
+    "v3-control-evidence",
     "v3-dhcp-product-evidence",
     "v3-dhcpv6-evidence",
     "v3-dns-evidence",
+    "v3-eigrp-evidence",
     "v3-fault-evidence",
+    "v3-igmp-evidence",
     "v3-ipv6-evidence",
     "v3-mixed-evidence",
     "v3-multiapp-evidence",
     "v3-nat-evidence",
     "v3-ospfv3-evidence",
+    "v3-pim-evidence",
     "v3-ppp-evidence",
     "v3-ripv2-evidence",
+    "v3-sctp-evidence",
     "v3-snmp-evidence",
     "v3-syslog-evidence",
     "v3-ntp-evidence",
     "v3-tftp-evidence",
     "v3-tcp-evidence",
     "v3-udp-evidence",
-    "v3-wlan-infrastructure-evidence"
+    "v3-wlan-infrastructure-evidence",
+    "v3-ripng-evidence",
+    "v3-mrp-evidence",
+    "v3-aodv-evidence",
+    "v3-manet-evidence"
   ],
   "suites": [
+    {
+      "id": "v3-igmp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": ["igmp-member"],
+      "requiredNegativeIds": ["igmp-no-member"],
+      "allCaseIds": ["igmp-member", "igmp-no-member"]
+    },
+    {
+      "id": "v3-arp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": ["arp-proxy-enabled"],
+      "requiredNegativeIds": ["arp-proxy-disabled"],
+      "allCaseIds": ["arp-proxy-enabled", "arp-proxy-disabled"]
+    },
+    {
+      "id": "v3-control-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 6,
+      "requiredCaseIds": ["lldp-normal", "lacp-normal", "vrrp-normal"],
+      "requiredNegativeIds": ["lldp-fault", "lacp-fault", "vrrp-fault"],
+      "allCaseIds": ["lldp-normal", "lldp-fault", "lacp-normal", "lacp-fault", "vrrp-normal", "vrrp-fault"]
+    },
     {
       "id": "v3-acl-evidence",
       "report": "suite-report.json",
@@ -1029,6 +1089,52 @@
       ]
     },
     {
+      "id": "v3-eigrp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": ["typed-v3-eigrp-direct-pair"],
+      "requiredNegativeIds": ["typed-v3-eigrp-passive-peer"],
+      "allCaseIds": ["typed-v3-eigrp-direct-pair", "typed-v3-eigrp-passive-peer"]
+    },
+    {
+      "id": "v3-pim-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 8,
+      "requiredCaseIds": [
+        "typed-v3-pim-dm-positive",
+        "typed-v3-pim-sm-positive",
+        "typed-v3-pim-dm-forward",
+        "typed-v3-pim-sm-forward"
+      ],
+      "requiredNegativeIds": [
+        "typed-v3-pim-dm-single-peer-control",
+        "typed-v3-pim-sm-single-peer-control",
+        "typed-v3-pim-dm-no-downstream",
+        "typed-v3-pim-sm-no-downstream"
+      ],
+      "allCaseIds": [
+        "typed-v3-pim-dm-positive",
+        "typed-v3-pim-dm-single-peer-control",
+        "typed-v3-pim-sm-positive",
+        "typed-v3-pim-sm-single-peer-control",
+        "typed-v3-pim-dm-forward",
+        "typed-v3-pim-dm-no-downstream",
+        "typed-v3-pim-sm-forward",
+        "typed-v3-pim-sm-no-downstream"
+      ]
+    },
+    {
+      "id": "v3-sctp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": ["typed-v3-sctp-echo"],
+      "requiredNegativeIds": ["typed-v3-sctp-server-silent"],
+      "allCaseIds": ["typed-v3-sctp-echo", "typed-v3-sctp-server-silent"]
+    },
+    {
       "id": "v3-ripv2-evidence",
       "report": "suite-report.json",
       "format": "results",
@@ -1189,13 +1295,23 @@
       "id": "v3-udp-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 2,
+      "expectedCases": 8,
+      "requiredCaseIds": ["udp-ospf-positive", "bfd-session-up", "ipfix-decoded", "vxlan-arp-resolved"],
       "requiredNegativeIds": [
-        "udp-ospf-area-mismatch"
+        "udp-ospf-area-mismatch",
+        "bfd-peer-silent",
+        "ipfix-missing-template",
+        "vxlan-vni-mismatch"
       ],
       "allCaseIds": [
         "udp-ospf-positive",
-        "udp-ospf-area-mismatch"
+        "udp-ospf-area-mismatch",
+        "bfd-session-up",
+        "ipfix-decoded",
+        "vxlan-arp-resolved",
+        "bfd-peer-silent",
+        "ipfix-missing-template",
+        "vxlan-vni-mismatch"
       ]
     },
     {
@@ -1239,6 +1355,367 @@
         "infrastructure-wlan-associated",
         "infrastructure-wlan-off-channel"
       ]
+    },
+    {
+      "id": "v3-ripng-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": [
+        "typed-v3-ripng-direct-pair-positive"
+      ],
+      "requiredNegativeIds": [
+        "typed-v3-ripng-peer-interfaces-disabled"
+      ],
+      "allCaseIds": [
+        "typed-v3-ripng-direct-pair-positive",
+        "typed-v3-ripng-peer-interfaces-disabled"
+      ],
+      "requiredSourceByCase": {
+        "typed-v3-ripng-direct-pair-positive": {
+          "documentId": "typed-v3-ripng-direct-pair-positive",
+          "seed": 2718,
+          "simTimeLimit": "24s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.ripng.instance",
+              "kindVersion": 1,
+              "ownerId": "router-a",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ripng.instance",
+              "kindVersion": 1,
+              "ownerId": "router-b",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ripng.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ripng.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-eth1",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ripng.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ripng.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-eth1",
+              "count": 1
+            }
+          ],
+          "events": []
+        },
+        "typed-v3-ripng-peer-interfaces-disabled": {
+          "documentId": "typed-v3-ripng-peer-interfaces-disabled",
+          "seed": 2718,
+          "simTimeLimit": "24s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.ripng.instance",
+              "kindVersion": 1,
+              "ownerId": "router-a",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ripng.instance",
+              "kindVersion": 1,
+              "ownerId": "router-b",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ripng.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ripng.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-a-eth1",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ripng.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-eth0",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.ripng.interface",
+              "kindVersion": 1,
+              "ownerId": "if-router-b-eth1",
+              "count": 1
+            }
+          ],
+          "events": []
+        }
+      }
+    },
+    {
+      "id": "v3-mrp-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": [
+        "typed-v3-mrp-ring-recovery"
+      ],
+      "requiredNegativeIds": [
+        "typed-v3-mrp-ring-intact"
+      ],
+      "allCaseIds": [
+        "typed-v3-mrp-ring-recovery",
+        "typed-v3-mrp-ring-intact"
+      ],
+      "requiredSourceByCase": {
+        "typed-v3-mrp-ring-recovery": {
+          "documentId": "typed-v3-mrp-ring-recovery",
+          "seed": 31415,
+          "simTimeLimit": "16s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.layer2.mrp",
+              "kindVersion": 1,
+              "ownerId": "switch-a",
+              "count": 1
+            },
+            {
+              "kind": "network.layer2.mrp",
+              "kindVersion": 1,
+              "ownerId": "switch-b",
+              "count": 1
+            },
+            {
+              "kind": "network.layer2.mrp",
+              "kindVersion": 1,
+              "ownerId": "switch-c",
+              "count": 1
+            }
+          ],
+          "events": [
+            {
+              "id": "ring-link-down",
+              "kind": "network.fault.link-down",
+              "kindVersion": 2,
+              "ownerId": "ring-b-c",
+              "at": "5s"
+            },
+            {
+              "id": "ring-link-up",
+              "kind": "network.fault.link-up",
+              "kindVersion": 1,
+              "ownerId": "ring-b-c",
+              "at": "10s"
+            }
+          ]
+        },
+        "typed-v3-mrp-ring-intact": {
+          "documentId": "typed-v3-mrp-ring-intact",
+          "seed": 31415,
+          "simTimeLimit": "16s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.layer2.mrp",
+              "kindVersion": 1,
+              "ownerId": "switch-a",
+              "count": 1
+            },
+            {
+              "kind": "network.layer2.mrp",
+              "kindVersion": 1,
+              "ownerId": "switch-b",
+              "count": 1
+            },
+            {
+              "kind": "network.layer2.mrp",
+              "kindVersion": 1,
+              "ownerId": "switch-c",
+              "count": 1
+            }
+          ],
+          "events": []
+        }
+      }
+    },
+    {
+      "id": "v3-aodv-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 2,
+      "requiredCaseIds": [
+        "typed-v3-aodv-discovery"
+      ],
+      "requiredNegativeIds": [
+        "typed-v3-aodv-no-destination"
+      ],
+      "allCaseIds": [
+        "typed-v3-aodv-discovery",
+        "typed-v3-aodv-no-destination"
+      ],
+      "requiredSourceByCase": {
+        "typed-v3-aodv-discovery": {
+          "documentId": "typed-v3-aodv-discovery",
+          "seed": 17,
+          "simTimeLimit": "16s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.aodv",
+              "kindVersion": 1,
+              "ownerId": "host-a",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.aodv",
+              "kindVersion": 1,
+              "ownerId": "host-b",
+              "count": 1
+            }
+          ],
+          "events": []
+        },
+        "typed-v3-aodv-no-destination": {
+          "documentId": "typed-v3-aodv-no-destination",
+          "seed": 17,
+          "simTimeLimit": "16s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.aodv",
+              "kindVersion": 1,
+              "ownerId": "host-a",
+              "count": 1
+            }
+          ],
+          "events": []
+        }
+      }
+    },
+    {
+      "id": "v3-manet-evidence",
+      "report": "suite-report.json",
+      "format": "results",
+      "expectedCases": 5,
+      "requiredCaseIds": [
+        "typed-v3-gpsr-gg",
+        "typed-v3-gpsr-rng",
+        "typed-v3-dsdv-discovery"
+      ],
+      "requiredNegativeIds": [
+        "typed-v3-gpsr-distant",
+        "typed-v3-dsdv-no-destination"
+      ],
+      "allCaseIds": [
+        "typed-v3-gpsr-gg",
+        "typed-v3-gpsr-rng",
+        "typed-v3-gpsr-distant",
+        "typed-v3-dsdv-discovery",
+        "typed-v3-dsdv-no-destination"
+      ],
+      "requiredSourceByCase": {
+        "typed-v3-gpsr-gg": {
+          "documentId": "typed-v3-gpsr-gg",
+          "seed": 17,
+          "simTimeLimit": "16s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.gpsr",
+              "kindVersion": 1,
+              "ownerId": "host-a",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.gpsr",
+              "kindVersion": 1,
+              "ownerId": "host-b",
+              "count": 1
+            }
+          ],
+          "events": []
+        },
+        "typed-v3-gpsr-rng": {
+          "documentId": "typed-v3-gpsr-rng",
+          "seed": 17,
+          "simTimeLimit": "16s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.gpsr",
+              "kindVersion": 1,
+              "ownerId": "host-a",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.gpsr",
+              "kindVersion": 1,
+              "ownerId": "host-b",
+              "count": 1
+            }
+          ],
+          "events": []
+        },
+        "typed-v3-gpsr-distant": {
+          "documentId": "typed-v3-gpsr-distant",
+          "seed": 17,
+          "simTimeLimit": "16s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.gpsr",
+              "kindVersion": 1,
+              "ownerId": "host-a",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.gpsr",
+              "kindVersion": 1,
+              "ownerId": "host-b",
+              "count": 1
+            }
+          ],
+          "events": []
+        },
+        "typed-v3-dsdv-discovery": {
+          "documentId": "typed-v3-dsdv-discovery",
+          "seed": 17,
+          "simTimeLimit": "16s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.dsdv",
+              "kindVersion": 1,
+              "ownerId": "host-a",
+              "count": 1
+            },
+            {
+              "kind": "network.routing.dsdv",
+              "kindVersion": 1,
+              "ownerId": "host-b",
+              "count": 1
+            }
+          ],
+          "events": []
+        },
+        "typed-v3-dsdv-no-destination": {
+          "documentId": "typed-v3-dsdv-no-destination",
+          "seed": 17,
+          "simTimeLimit": "16s",
+          "requiredFactCounts": [
+            {
+              "kind": "network.routing.dsdv",
+              "kindVersion": 1,
+              "ownerId": "host-a",
+              "count": 1
+            }
+          ],
+          "events": []
+        }
+      }
     }
   ]
 }

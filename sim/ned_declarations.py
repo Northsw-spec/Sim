@@ -88,6 +88,28 @@ class ResolvedNedVectorChild:
 
 
 NED_VECTOR_CONTRACTS: tuple[NedVectorSlotContract, ...] = (
+    *(NedVectorSlotContract(
+        owner, digest, "inet.node.base.ApplicationLayerNodeBase",
+        "7ba10fd2ff3659396a141489e8cbb13596cbbc351a6779e66f7e76c441dcbda4",
+        "app", "numApps", "inet.applications.contract.IApp",
+        "a52777aaecb248d3afd3d753fc255ec8199b030fc0cad0dc79f04c87870b4d4a",
+        inherited_through=(
+            ("inet.node.inet.AdhocHost", "90e0572e043825dd9f576529ef7cec325af9f10879fc32a34181af8d9eec4814"),
+            ("inet.node.inet.WirelessHost", "b9c61aca56085377a0f1715c58c843da8e90a71b122d31a1548977fea8cf3fe0"),
+            ("inet.node.inet.StandardHost", "25b0ac998ee06b1e3c11bc3fcb611b94e04df7250b888df473837f42bfcf9112"),
+        ),
+    ) for owner, digest in (
+        ("inet.node.gpsr.GpsrRouter", "7735e90cae2eb9550ec7bd2e23af09f3fb3f0af413dd7df8b0c2f9623a89a2b5"),
+        ("inet.node.dsdv.DsdvRouter", "4fe1a284bc61f5f392818ed3f933170e8c575a59a6bafeae48ca8d0af30f4b6c"),
+    )),
+    NedVectorSlotContract(
+        "inet.node.inet.Router",
+        "49bc65b5e68ab9abed8804b3beffada4661404b902078dd88d999e0a1bd629c6",
+        "inet.node.base.ApplicationLayerNodeBase",
+        "7ba10fd2ff3659396a141489e8cbb13596cbbc351a6779e66f7e76c441dcbda4",
+        "app", "numApps", "inet.applications.contract.IApp",
+        "a52777aaecb248d3afd3d753fc255ec8199b030fc0cad0dc79f04c87870b4d4a",
+    ),
     NedVectorSlotContract(
         "inet.node.inet.StandardHost",
         "25b0ac998ee06b1e3c11bc3fcb611b94e04df7250b888df473837f42bfcf9112",
@@ -176,10 +198,31 @@ NED_CONTRACTS: tuple[NedTypeContract, ...] = (
         },
     ),
 
-    # The following five application types are used by the existing native
+    NedTypeContract(
+        "inet.applications.sctpapp.SctpClient",
+        "0851ecb8eea9d0e11b03d036450772699728368f9e8acf8de92a1650c2655b83",
+        parent="inet.common.SimpleModule",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "inet.applications.sctpapp.SctpServer",
+        "58f31759796bee633424978cdf2761adda04c76cabdf3754474c6b56c71b4b4a",
+        parent="inet.common.SimpleModule",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    # The following application types are used by the existing native
     # pinned-engine ICMP, UDP, TCP and mixed traffic integration suites.
     # Their NED extends/like declarations have been independently reviewed.
     # Parameter completeness is intentionally NOT asserted by these records.
+    NedTypeContract(
+        "inet.routing.aodv.Aodv",
+        "893a082ca2670c7764e62db01927f025931474f107437dd548db893171da2682",
+        parent="inet.common.SimpleModule",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
     NedTypeContract(
         "inet.applications.pingapp.PingApp",
         "40fca9c813225d405967d613d5e3d19d337b0044df2959951306ea8925f2e64a",
@@ -190,6 +233,13 @@ NED_CONTRACTS: tuple[NedTypeContract, ...] = (
     NedTypeContract(
         "inet.applications.udpapp.UdpBasicApp",
         "7d3048fad04fa2b287e7fbe1d31b314cd2617aa89a4c4d86c0b18e1e4b06b8ab",
+        parent="inet.common.SimpleModule",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "inet.applications.udpapp.UdpSink",
+        "489c7072baa1997074ea549dfc732c41ac6b9e59f7b39eb7bde070cfd15e9fc7",
         parent="inet.common.SimpleModule",
         implements=frozenset({"inet.applications.contract.IApp"}),
         complete_parameter_inheritance=False,
@@ -317,6 +367,16 @@ NED_CONTRACTS: tuple[NedTypeContract, ...] = (
 # NED/CPP hashes by the product loader and the native runtime replay.
 PRODUCT_NED_CONTRACTS: tuple[NedTypeContract, ...] = (
     NedTypeContract(
+        "sim.observers.SimControlPort",
+        "4f16bebba7f53ca3bf7f2e53541cb74c36d5566d04ba33643a402df54766fa78",
+        own_parameters={
+            "protocol": "int", "systemId": "int", "portId": "int",
+            "chassisId": "string", "portName": "string", "activeMode": "bool",
+            "actorKey": "int", "routerIp": "int", "virtualIp": "int",
+            "routerPriority": "int", "preempt": "bool", "failure": "int",
+        },
+    ),
+    NedTypeContract(
         "sim.observers.SimDhcpv6IaNa",
         "abf1ccaac77a3ab26159315ffec446f44d5ff0f154dd0a137832a28a62cd59b5",
         implements=frozenset({"inet.applications.contract.IApp"}),
@@ -360,6 +420,37 @@ PRODUCT_NED_CONTRACTS: tuple[NedTypeContract, ...] = (
     NedTypeContract(
         "sim.observers.SimSyslog",
         "cd3ea5353a9ee707771fa47199e2bfc3cc9a27994063a817890616e79e39e459",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "sim.observers.SimVxlan",
+        "c82556046ee3093d59e1cc9f5302d9961e2e8c06d5f56cb8c4fbda2aaade0cb2",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "sim.observers.SimIpfix",
+        "54b86d780822d1b29612544285e05f202d9384046f4d6c1516b076d4fe2c9bbf",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "sim.observers.SimBfd",
+        "072239c8ee85bc929e046c18617cd4355eff88bd6f42cde6629e46e59a9d9ead",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "sim.observers.SimMrpRelay",
+        "877af74eab1e9ec39bfc08452641a7d7eecda46306b8e8b15ffbd9d4cf0c46cf",
+        parent="inet.linklayer.mrp.MrpRelay",
+        implements=frozenset({"inet.linklayer.contract.IMacRelayUnit"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
+        "sim.observers.SimRipng",
+        "9c0b424e46a9a2ec130c07cf031353d531c90ecda6db0cd4de8516a6b818250e",
         implements=frozenset({"inet.applications.contract.IApp"}),
         complete_parameter_inheritance=False,
     ),

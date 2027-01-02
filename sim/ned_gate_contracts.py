@@ -25,6 +25,15 @@ class NedGateContract:
     direct_gates: tuple[NedGateShape, ...]
 
 
+# Product NED sources are separate from the pinned upstream NEDXML index.
+PRODUCT_NED_GATE_CONTRACTS: tuple[NedGateContract, ...] = (
+    NedGateContract(
+        "sim.observers.SimControlPort",
+        "4f16bebba7f53ca3bf7f2e53541cb74c36d5566d04ba33643a402df54766fa78",
+        "simple", (NedGateShape("ethg", "inout", True),),
+    ),
+)
+
 # Every tuple below was checked against the pinned native NEDXML AST.
 # Empty [] means a gate vector with late-bound size, NOT a scalar.
 NED_GATE_CONTRACTS: tuple[NedGateContract, ...] = (
@@ -55,12 +64,27 @@ NED_GATE_CONTRACTS: tuple[NedGateContract, ...] = (
         ),
     ),
     NedGateContract(
+        "inet.routing.aodv.Aodv",
+        "893a082ca2670c7764e62db01927f025931474f107437dd548db893171da2682", "simple",
+        (NedGateShape("socketIn", "input"), NedGateShape("socketOut", "output")),
+    ),
+    NedGateContract(
         "inet.applications.pingapp.PingApp",
         "40fca9c813225d405967d613d5e3d19d337b0044df2959951306ea8925f2e64a", "simple",
         (
             NedGateShape("socketIn", "input"),
             NedGateShape("socketOut", "output"),
         ),
+    ),
+    NedGateContract(
+        "inet.applications.sctpapp.SctpClient",
+        "0851ecb8eea9d0e11b03d036450772699728368f9e8acf8de92a1650c2655b83", "simple",
+        (NedGateShape("socketIn", "input"), NedGateShape("socketOut", "output")),
+    ),
+    NedGateContract(
+        "inet.applications.sctpapp.SctpServer",
+        "58f31759796bee633424978cdf2761adda04c76cabdf3754474c6b56c71b4b4a", "simple",
+        (NedGateShape("socketIn", "input"), NedGateShape("socketOut", "output")),
     ),
     NedGateContract(
         "inet.applications.tcpapp.TcpSessionApp",
@@ -77,6 +101,11 @@ NED_GATE_CONTRACTS: tuple[NedGateContract, ...] = (
             NedGateShape("socketIn", "input"),
             NedGateShape("socketOut", "output"),
         ),
+    ),
+    NedGateContract(
+        "inet.applications.udpapp.UdpSink",
+        "489c7072baa1997074ea549dfc732c41ac6b9e59f7b39eb7bde070cfd15e9fc7", "simple",
+        (NedGateShape("socketIn", "input"), NedGateShape("socketOut", "output")),
     ),
     NedGateContract(
         "inet.applications.udpapp.UdpEchoApp",
@@ -216,6 +245,24 @@ NED_GATE_CONTRACTS: tuple[NedGateContract, ...] = (
         "inet.node.inet.AdhocHost",
         "90e0572e043825dd9f576529ef7cec325af9f10879fc32a34181af8d9eec4814", "module",
         (),
+    ),
+    NedGateContract(
+        "inet.node.gpsr.GpsrRouter",
+        "7735e90cae2eb9550ec7bd2e23af09f3fb3f0af413dd7df8b0c2f9623a89a2b5", "module", (),
+    ),
+    NedGateContract(
+        "inet.node.dsdv.DsdvRouter",
+        "4fe1a284bc61f5f392818ed3f933170e8c575a59a6bafeae48ca8d0af30f4b6c", "module", (),
+    ),
+    NedGateContract(
+        "inet.routing.gpsr.Gpsr",
+        "a4887947a21d92d7f846077fa72cd329750d9969fd5bf29f98a551d44465c4eb", "simple",
+        (NedGateShape("ipIn", "input"), NedGateShape("ipOut", "output")),
+    ),
+    NedGateContract(
+        "inet.routing.dsdv.Dsdv",
+        "8a294ef9e0efad84881c78e60e0a37f9110ef95c08301c8d88ee3fe934f98bf2", "simple",
+        (NedGateShape("ipIn", "input"), NedGateShape("ipOut", "output")),
     ),
     NedGateContract(
         "inet.applications.tcpapp.TcpServerHostApp",

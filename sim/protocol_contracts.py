@@ -66,6 +66,10 @@ class GraphBindingContract:
         [Mapping[str, Any], Mapping[str, Any]], Mapping[str, Any],
     ] | None = None
     requires: frozenset[str] = frozenset()
+    # Some fact kinds owned by one adapter need a different address-family
+    # adapter. Keep those edges in the contract instead of forcing unrelated
+    # profiles through a union of IPv4 and IPv6 prerequisites.
+    requires_by_kind: tuple[tuple[str, frozenset[str]], ...] = ()
     setting_claims: frozenset[str] = frozenset()
     setting_prefixes: frozenset[str] = frozenset()
     # Exact INI fields may be shared only across disjoint, enforced NED types.
@@ -90,6 +94,9 @@ class GraphBindingContract:
         [Mapping[str, Any], EngineIR, Mapping[str, Any]], Sequence[EngineConnection],
     ] | None = None
     emits_host_apps: bool = False
+    # A protocol may also own facts on interfaces or other non-host entities.
+    # Empty means every kind owned by the binding contributes an app slot.
+    host_app_fact_kinds: frozenset[str] = frozenset()
     app_source_contract: Callable[
         [Mapping[str, Any]], Mapping[str, Sequence[Mapping[str, Any]]],
     ] | None = None
@@ -212,6 +219,14 @@ def _topological_order(
     return tuple(ordered)
 
 
+def _per_kind_dependencies(item: GraphBindingContract) -> frozenset[str]:
+    return frozenset().union(*(dependencies for _kind, dependencies in item.requires_by_kind))
+
+
+def _all_declared_dependencies(item: GraphBindingContract) -> frozenset[str]:
+    return item.requires | item.native_root_requires | _per_kind_dependencies(item)
+
+
 def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]) -> None:
     """Fail closed before reading a document or executing any adapter.
 
@@ -236,7 +251,7 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
         "allowed_setting_scopes", "allowed_setting_patterns",
         "allowed_setting_node_types", "product_types", "source_node_types",
         "activation_node_types", "native_root_app_kinds",
-        "native_root_requires", "native_root_legacy_fields",
+        "native_root_requires", "native_root_legacy_fields", "host_app_fact_kinds",
     )
     for item in registrations:
         if (type(item.id) is not str
@@ -296,7 +311,18 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
                     or callback is not None and not callable(callback)):
                 raise DocumentError("INVALID_BINDING_REGISTRY",
                                     item.id + " has a non-callable adapter contract: " + name)
-        unknown = (item.requires | item.native_root_requires) - ids
+        if (type(item.requires_by_kind) is not tuple
+                or any(type(entry) is not tuple or len(entry) != 2
+                       or type(entry[0]) is not str or not entry[0]
+                       or type(entry[1]) is not frozenset
+                       or any(type(dep) is not str or not dep for dep in entry[1])
+                       for entry in item.requires_by_kind)
+                or len({entry[0] for entry in item.requires_by_kind}) != len(item.requires_by_kind)
+                or any(entry[0] not in item.kinds for entry in item.requires_by_kind)):
+            raise DocumentError("INVALID_BINDING_REGISTRY",
+                                item.id + " has invalid per-fact dependencies")
+        kind_dependencies = _per_kind_dependencies(item)
+        unknown = (item.requires | item.native_root_requires | kind_dependencies) - ids
         if unknown:
             raise DocumentError("INVALID_BINDING_REGISTRY",
                                 item.id + " depends on unregistered adapters: "
@@ -304,8 +330,7 @@ def _validate_registry_structure(registrations: tuple[GraphBindingContract, ...]
     # Validate dormant as well as active registrations. Never wait for a
     # particular document before discovering a registered dependency cycle.
     _topological_order(
-        {item.id: item.requires | item.native_root_requires
-         for item in registrations},
+        {item.id: _all_declared_dependencies(item) for item in registrations},
         missing_code="INVALID_BINDING_REGISTRY",
     )
     validate_runtime_composition_guards(tuple(
@@ -363,6 +388,10 @@ def plan_graph_bindings(
                 "INVALID_BINDING_REGISTRY",
                 item.id + " has an invalid native-root compatibility contract",
             )
+        if (item.host_app_fact_kinds and
+                (not item.emits_host_apps or not item.host_app_fact_kinds <= item.kinds)):
+            raise DocumentError("INVALID_BINDING_REGISTRY",
+                                item.id + " declared invalid host application fact kinds")
         if item.emits_host_apps and item.app_source_contract is None:
             raise DocumentError(
                 "INVALID_BINDING_REGISTRY",
@@ -570,11 +599,21 @@ def plan_graph_bindings(
     for identity in model_active:
         active_sources.setdefault(identity, set()).add("model")
     dependencies: dict[str, frozenset[str]] = {}
+    active_fact_kinds = {
+        str(fact.get("kind")) + "@" + str(fact.get("kindVersion"))
+        for fact in document.get("facts", ())
+    }
     for identity, item in active.items():
         required: set[str] = set()
         sources = active_sources.get(identity, set())
         if "fact" in sources or "model" in sources:
             required.update(item.requires)
+            required.update(
+                dependency
+                for kind, kind_requires in item.requires_by_kind
+                if kind in active_fact_kinds
+                for dependency in kind_requires
+            )
         if "native-root" in sources:
             required.update(item.native_root_requires)
         dependencies[identity] = frozenset(required)
@@ -630,6 +669,10 @@ def describe_protocol_capabilities(
             "inetVersion": item.inet_version,
             "factKinds": sorted(item.kinds),
             "requires": sorted(item.requires),
+            "requiresByKind": {
+                kind: sorted(dependencies)
+                for kind, dependencies in item.requires_by_kind
+            },
             "nativeRootApplicationKinds": sorted(item.native_root_app_kinds),
             "nativeRootRequires": sorted(item.native_root_requires),
             "nativeRootLegacyFields": sorted(item.native_root_legacy_fields),

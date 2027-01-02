@@ -34,6 +34,7 @@ export function attachNativeWorkbench({$,state,api,clone,changeSource,details}) 
     "<p>Lämna tomt för ENGINE_TESTED. Förväntningar härleds aldrig från resultat; en källändring rensar dem.</p>",
     "<button id='native-run-start' type='button'>Starta native-körning</button>",
     "<button id='native-run-cancel' type='button' disabled>Avbryt native-körning</button>",
+    "<button id='native-run-refresh' type='button' disabled>Uppdatera motorstatus</button>",
     "<p id='native-run-status' role='status'></p>",
     "<div id='native-live-controls' hidden></div>",
     "<pre id='native-run-detail'></pre>",
@@ -48,6 +49,8 @@ export function attachNativeWorkbench({$,state,api,clone,changeSource,details}) 
     "CUSTOM_ASSERTIONS_FAILED","ENGINE_ERROR","INVALID_MODEL","TIMEOUT",
     "NOT_OBSERVABLE","RESOURCE_LIMIT","INTERRUPTED","CANCELLED",
     "SCENARIO_REJECTED","REPAIR_OUTCOME_FAILED","REPAIR_OUTCOME_PASSED"]);
+  const observable=new Set(["ENGINE_TESTED","SCENARIO_VERIFIED","CUSTOM_ASSERTIONS_PASSED",
+    "CUSTOM_ASSERTIONS_FAILED","SCENARIO_REJECTED","REPAIR_OUTCOME_FAILED","REPAIR_OUTCOME_PASSED"]);
   let active=null,submitting=false,timer=null;
   const current=t=>t===active&&state.epoch===t.epoch&&
     JSON.stringify(state.document)===t.fingerprint;
@@ -110,7 +113,9 @@ export function attachNativeWorkbench({$,state,api,clone,changeSource,details}) 
     },null,2);
   }
   async function poll(token){
-    if(!current(token))return;
+    if(!current(token)||token.polling)return;
+    if(timer!==null)clearTimeout(timer);timer=null;
+    token.polling=true; $("native-run-refresh").disabled=true;
     try{
       const record=await api("/api/runs/"+token.id);
       if(!current(token))return;
@@ -136,18 +141,32 @@ export function attachNativeWorkbench({$,state,api,clone,changeSource,details}) 
           observation:live.observation
         },null,2);
       }
+      token.pollErrors=0;
       if(terminal.has(record.status)){
         token.running=false;
         $("native-run-cancel").disabled=true;
-        $("native-run-observations").disabled=false;
+        $("native-run-observations").disabled=!observable.has(record.status);
+        $("native-run-observations").textContent=token.controlLab?
+          "Visa verifierade kontrollportar":"Visa verifierade vektorer";
+        $("native-run-refresh").disabled=true;
         $("native-run-evidence").disabled=false;
         $("native-run-expectations").disabled=false;
         $("native-run-start").disabled=false;
       }else timer=setTimeout(()=>{timer=null;void poll(token);},800);
     }catch(error){
-      if(current(token)){$("native-run-status").textContent="Motorstatus inte verifierad: "+error.message;
-        token.running=false;$("native-run-expectations").disabled=false;
-        $("native-run-start").disabled=false;}
+      if(current(token)){
+        // A transport failure is not proof that the backend run stopped.
+        // Keep its identity/cancellation controls and retry briefly, then
+        // allow a user-triggered refresh without submitting a duplicate run.
+        token.pollErrors=(token.pollErrors||0)+1;
+        $("native-run-status").textContent="Motorstatus inte verifierad: "+error.message+
+          " · Körnings-ID "+token.id;
+        if(token.pollErrors<=3)timer=setTimeout(()=>{timer=null;void poll(token);},1000*token.pollErrors);
+        $("native-run-refresh").disabled=false;
+      }
+    }finally{
+      token.polling=false;
+      if(current(token)&&token.running)$("native-run-refresh").disabled=false;
     }
   }
   async function liveCommand(token,command){
@@ -165,8 +184,12 @@ export function attachNativeWorkbench({$,state,api,clone,changeSource,details}) 
     if(active&&!current(active)){active=null;if(timer!==null)clearTimeout(timer);timer=null;}
     if(submitting||active?.running)return;
     if(state.document?.schemaVersion!==3)throw Error("Endast v3 kan köras.");
+    if(!/^[a-f0-9]{64}$/.test(state.sourceDocumentSha256||""))
+      throw Error("Verifierad källidentitet saknas.");
     submitting=true;$("native-run-start").disabled=true;
     const epoch=state.epoch,document=clone(state.document),fingerprint=JSON.stringify(document);
+    const sourceSha=state.sourceDocumentSha256;
+    const controlLab=document.elements.some(e=>e.properties?.binding?.nedType==="sim.observers.SimControlPort");
     const interactive=$("native-run-interactive").checked;
     const expectationsText=$("native-run-expectations").value.trim();
     let expectations=null;
@@ -186,11 +209,12 @@ export function attachNativeWorkbench({$,state,api,clone,changeSource,details}) 
       if(state.epoch!==epoch||JSON.stringify(state.document)!==fingerprint)return;
       if(!/^[a-f0-9]{32}$/.test(receipt.id||"")||receipt.status!=="QUEUED")
         throw Error("Ogiltigt kökvitto från native-motorn.");
-      active={id:receipt.id,epoch,fingerprint,running:true,expectationsText,
+      active={id:receipt.id,epoch,fingerprint,sourceSha,controlLab,running:true,expectationsText,
         controlToken:receipt.controlToken||null,live:null};
       $("native-run-status").textContent="Köad INET-körning; beteende inväntar verifierad råevidens.";
       $("native-run-cancel").disabled=false;
       $("native-run-observations").disabled=true;
+      $("native-run-refresh").disabled=true;
       $("native-run-evidence").disabled=true;
       $("native-run-observed").textContent="";
       await poll(active);
@@ -218,6 +242,7 @@ export function attachNativeWorkbench({$,state,api,clone,changeSource,details}) 
       $("native-run-status").textContent="Verifieraren ändrades; tidigare evidens hör till föregående assertions.";
     }
   });
+  on("native-run-refresh",()=>{const token=active;if(token&&current(token)&&token.running)return poll(token);});
   on("native-run-cancel",async()=>{
     const token=active;if(!token||!current(token)||!token.running)return;
     await api("/api/runs/"+token.id+"/cancel",{});
@@ -225,9 +250,10 @@ export function attachNativeWorkbench({$,state,api,clone,changeSource,details}) 
   });
   on("native-run-observations",async()=>{
     const token=active;if(!token||!current(token)||token.running)return;
-    const result=await api("/api/runs/"+token.id+"/observations");
+    const result=await api("/api/runs/"+token.id+(token.controlLab?"/control-ports":"/observations"));
     if(!current(token))return;
-    if(result.runId!==token.id||!/^[a-f0-9]{64}$/.test(result.manifestSha256||""))
+    if(result.runId!==token.id||result.sourceDocumentSha256!==token.sourceSha||
+       !/^[a-f0-9]{64}$/.test(result.manifestSha256||""))
       throw Error("Observation saknar verifierad källbindning.");
     $("native-run-observed").textContent=JSON.stringify(result,null,2);
   });
@@ -255,6 +281,8 @@ export function attachNativeWorkbench({$,state,api,clone,changeSource,details}) 
     $("native-run-expectations").disabled=false;
     $("native-run-expectations").value="";
     $("native-run-observations").disabled=true;
+    $("native-run-observations").textContent="Visa verifierade vektorer";
+    $("native-run-refresh").disabled=true;
     $("native-run-evidence").disabled=true;
     $("native-run-detail").textContent="";
     $("native-run-observed").textContent="";

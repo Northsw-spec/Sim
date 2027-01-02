@@ -10,6 +10,17 @@ from dataclasses import dataclass
 
 from .ned_gate_contracts import NedGateShape
 
+_ADHOC_ANCESTRY = (
+    "inet.common.ModuleMixin", "inet.common.Module", "inet.node.base.NodeBase",
+    "inet.node.base.LinkLayerNodeBase", "inet.node.base.NetworkLayerNodeBase",
+    "inet.node.base.TransportLayerNodeBase", "inet.node.base.ApplicationLayerNodeBase",
+    "inet.node.inet.StandardHost", "inet.node.inet.WirelessHost", "inet.node.inet.AdhocHost",
+)
+_ADHOC_GATES = (
+    NedGateShape("radioIn", "input", True, "numWlanInterfaces"),
+    NedGateShape("pppg", "inout", True, "numPppInterfaces"),
+    NedGateShape("ethg", "inout", True, "numEthInterfaces"),
+)
 
 @dataclass(frozen=True)
 class NedEffectiveGateContract:
@@ -19,6 +30,8 @@ class NedEffectiveGateContract:
 
 
 NED_EFFECTIVE_GATE_CONTRACTS: tuple[NedEffectiveGateContract, ...] = (
+    *(NedEffectiveGateContract(owner, _ADHOC_ANCESTRY + (owner,), _ADHOC_GATES)
+      for owner in ("inet.node.gpsr.GpsrRouter", "inet.node.dsdv.DsdvRouter")),
     NedEffectiveGateContract(
         owner_type="inet.applications.tcpapp.TcpEchoApp",
         reviewed_ancestry_root_first=(

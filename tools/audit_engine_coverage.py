@@ -741,6 +741,84 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 case["id"] = identity
             _check_case(case, commit, observation_only=identity in observation_only)
             _check_original_raw(case, commit, original_manifests)
+            if name == "v3-igmp-evidence":
+                from tools.run_v3_igmp_integration import cases as igmp_cases
+                from sim.pcap_igmp import verify_igmp_capture
+                reviewed = {label: (doc, expected) for label, doc, expected in igmp_cases()}
+                if identity not in reviewed:
+                    _fail("unknown native IGMP proof case: " + identity)
+                expected_doc, expected_assertions = reviewed[identity]
+                document = _json(folder / identity / "document.json")
+                if (document != expected_doc
+                        or _json(folder / identity / "expectations.json") != expected_assertions):
+                    _fail("IGMP source or assertions differ from the reviewed fixture: " + identity)
+                original = original_manifests[case["manifestSha256"]]
+                if case.get("igmpObservations") != verify_igmp_capture(
+                        original.parent, _json(original), document):
+                    _fail("IGMP report differs from independently replayed packets: " + identity)
+            if name == "v3-eigrp-evidence":
+                from tools.run_v3_eigrp_integration import cases as eigrp_cases
+                from sim.verified_eigrp_routes import verify_eigrp_route_state
+                reviewed = {label: (doc, expected) for label, doc, expected in eigrp_cases()}
+                if identity not in reviewed:
+                    _fail("unknown native EIGRP proof case: " + identity)
+                expected_doc, expected_assertions = reviewed[identity]
+                document = _json(folder / identity / "document.json")
+                if (document != expected_doc
+                        or _json(folder / identity / "expectations.json") != expected_assertions):
+                    _fail("EIGRP source or assertions differ from the reviewed fixture: " + identity)
+                original = original_manifests[case["manifestSha256"]]
+                if case.get("eigrpRouteObservations") != verify_eigrp_route_state(
+                        original.parent, _json(original), document):
+                    _fail("EIGRP report differs from independently replayed routes: " + identity)
+            if name == "v3-pim-evidence":
+                from tools.run_v3_pim_integration import cases as pim_cases
+                from sim.pcap_pim import verify_pim_captures
+                from sim.verified_pim_forwarding import verify_pim_forwarding
+                from tools.typed_v3_pim_forwarding_fixture import CASE_IDS as forward_cases
+                reviewed = {label: (doc, expected) for label, doc, expected in pim_cases()}
+                if identity not in reviewed:
+                    _fail("unknown native PIM proof case: " + identity)
+                expected_doc, expected_assertions = reviewed[identity]
+                document = _json(folder / identity / "document.json")
+                if (document != expected_doc
+                        or _json(folder / identity / "expectations.json") != expected_assertions):
+                    _fail("PIM source or assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                verify = verify_pim_forwarding if identity in forward_cases else verify_pim_captures
+                observation_key = "pimForwardingObservations" if identity in forward_cases else "pimObservations"
+                observations = verify(
+                    original.parent, _json(original), document,
+                )
+                if case.get(observation_key) != observations:
+                    _fail("PIM report differs from independently replayed native bytes")
+            if name == "v3-sctp-evidence":
+                from tools.run_v3_sctp_integration import cases as sctp_cases
+                reviewed = {label: (doc, expected) for label, doc, expected in sctp_cases()}
+                if identity not in reviewed:
+                    _fail("unknown native SCTP proof case: " + identity)
+                expected_doc, expected_assertions = reviewed[identity]
+                if (_json(folder / identity / "document.json") != expected_doc
+                        or _json(folder / identity / "expectations.json") != expected_assertions):
+                    _fail("SCTP source or assertions differ from the reviewed fixture: " + identity)
+            if name == "v3-control-evidence":
+                from tools.run_v3_control_integration import cases as control_cases
+                reviewed = {label: (doc, expected) for label, doc, expected in control_cases(True)}
+                if identity not in reviewed:
+                    _fail("unknown native control-plane proof case: " + identity)
+                expected_doc, expected_assertions = reviewed[identity]
+                if (_json(folder / identity / "document.json") != expected_doc
+                        or _json(folder / identity / "expectations.json") != expected_assertions):
+                    _fail("control-plane source or assertions differ from the reviewed fixture: " + identity)
+            if name == "v3-arp-evidence":
+                from tools.run_v3_arp_integration import cases as arp_cases
+                reviewed = {label: (doc, expected) for label, doc, expected in arp_cases()}
+                if identity not in reviewed:
+                    _fail("unknown native ARP proof case: " + identity)
+                expected_doc, expected_assertions = reviewed[identity]
+                if (_json(folder / identity / "document.json") != expected_doc
+                        or _json(folder / identity / "expectations.json") != expected_assertions):
+                    _fail("ARP source or assertions differ from the reviewed fixture: " + identity)
             # Replay the native IPv6 packet proof from the original, SHA-checked
             # capture rather than trusting a summary written by the suite.
             if name == "v3-ipv6-evidence":
@@ -959,6 +1037,67 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 )
                 if case.get("ripv2RouteObservations") != observations:
                     _fail("RIPv2 report differs from independently replayed INET route state")
+            if name == "v3-manet-evidence":
+                from sim.verified_manet_routes import verify_manet_routes
+                from tools.typed_v3_manet_fixture import CASE_IDS, manet_document, manet_expectations
+                if identity not in CASE_IDS:
+                    _fail("unknown MANET evidence case")
+                document = _json(folder / identity / "document.json")
+                if (document != manet_document(identity) or
+                        _json(folder / identity / "expectations.json") != manet_expectations(identity)):
+                    _fail("MANET source or assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                if case.get("manetObservations") != verify_manet_routes(original.parent, _json(original), document):
+                    _fail("MANET report differs from independently replayed native diagnostics")
+            if name == "v3-aodv-evidence":
+                from sim.verified_aodv_discovery import verify_aodv_discovery
+                from tools.typed_v3_aodv_fixture import aodv_document, aodv_expectations
+                if identity not in {"typed-v3-aodv-discovery", "typed-v3-aodv-no-destination"}:
+                    _fail("unknown AODV evidence case")
+                enabled = identity == "typed-v3-aodv-discovery"
+                document = _json(folder / identity / "document.json")
+                if (document != aodv_document(destination_enabled=enabled)
+                        or _json(folder / identity / "expectations.json") !=
+                        aodv_expectations(destination_enabled=enabled)):
+                    _fail("AODV source or assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                if case.get("aodvObservations") != verify_aodv_discovery(original.parent, _json(original), document):
+                    _fail("AODV report differs from independently replayed native diagnostics")
+            if name == "v3-mrp-evidence":
+                from sim.verified_mrp_states import verify_mrp_states
+                from tools.typed_v3_mrp_fixture import mrp_document, mrp_expectations
+                if identity not in {"typed-v3-mrp-ring-recovery", "typed-v3-mrp-ring-intact"}:
+                    _fail("unknown MRP evidence case")
+                document = _json(folder / identity / "document.json")
+                expected_doc = mrp_document(broken=identity == "typed-v3-mrp-ring-recovery")
+                if (document != expected_doc or
+                        _json(folder / identity / "expectations.json") != mrp_expectations()):
+                    _fail("MRP source or assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                if case.get("mrpObservations") != verify_mrp_states(original.parent, _json(original), document):
+                    _fail("MRP report differs from independently replayed native state vectors")
+            if name == "v3-ripng-evidence":
+                from sim.pcap_ripng import verify_ripng_captures
+                from tools.typed_v3_ripng_fixture import (
+                    ripng_direct_pair_document, ripng_expectations,
+                )
+                positive = identity == "typed-v3-ripng-direct-pair-positive"
+                if identity not in {
+                        "typed-v3-ripng-direct-pair-positive",
+                        "typed-v3-ripng-peer-interfaces-disabled"}:
+                    _fail("unknown RIPng evidence case")
+                document = _json(folder / identity / "document.json")
+                expected_doc = ripng_direct_pair_document(disable_peer_interfaces=not positive)
+                expected_assertions = ripng_expectations(expect_delivery=positive)
+                if (document != expected_doc
+                        or _json(folder / identity / "expectations.json") != expected_assertions):
+                    _fail("RIPng source or native assertions differ from the reviewed fixture")
+                original = original_manifests[case["manifestSha256"]]
+                observations = verify_ripng_captures(
+                    original.parent, _json(original), document, expect_exchange=positive,
+                )
+                if case.get("ripngObservations") != observations:
+                    _fail("RIPng report differs from independently replayed native PCAP")
             replay = case["independentReplay"]
             engine_binary_pairs.add((replay["oppRunSha256"], replay["inetLibrarySha256"]))
             source_rule = entry.get("requiredSourceByCase", {}).get(identity)
@@ -996,7 +1135,12 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                     _assert_native_root_causal_negative_case_contract(
                         case, doc, baseline_doc, causal_negative_rule,
                     )
-                if not _can_prove_fact_kind(identity, negative, observation_only):
+                pcap_protocol_positive = (
+                    name == "v3-pim-evidence"
+                    and identity in set(entry.get("requiredCaseIds", []))
+                )
+                if (not _can_prove_fact_kind(identity, negative, observation_only)
+                        and not pcap_protocol_positive):
                     # Neither negative controls nor construction-only/idle
                     # engine runs can prove executable protocol semantics,
                     # even when listed among mandatory requiredCaseIds.

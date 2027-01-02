@@ -47,7 +47,7 @@ class V3ScenarioProvenanceTests(unittest.TestCase):
             "ipv6-routed-forward-route-missing", "ipv6-routed-return-route-missing", "ipv6-routed-wrong-destination-prefix", "ipv6-routed-wrong-return-prefix", "ipv4-host-default-gateway-missing", "ipv4-router-default-next-hop-wrong", "ipv4-stale-route-overrides-default",
             "ripv2-peer-interface-disabled", "dhcpv6-ia-na-no-advertise",
             "dhcpv6-lease-renewal-fails", "dhcpv6-dns-information-not-requested",
-            "ntp-server-silent",
+            "ntp-server-silent", "bfd-peer-silent", "ipfix-missing-template", "vxlan-vni-mismatch",
         }
         scenarios = catalogue["scenarios"]
         self.assertEqual({item["id"] for item in scenarios}, expected_ids)

@@ -84,6 +84,7 @@ class HostApplicationCompositionTests(unittest.TestCase):
                 id=f"synthetic-app-{index:03d}",
                 kinds=frozenset({f"network.synthetic.app-{index:03d}@1"}),
                 emits_host_apps=True,
+                host_app_fact_kinds=frozenset(),
             ) for index in range(250)
         )
         facts = CountingFacts([
