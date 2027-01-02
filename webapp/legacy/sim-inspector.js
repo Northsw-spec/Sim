@@ -12,7 +12,7 @@ import {createInspectorNodeEditor} from "./sim-inspector-node-editor.js";
 export {boundFactKindsFromCapabilities,boundFactSchemasFromCapabilities,
   areFactKindsBound,PROTOCOL_EDITOR_FACTS,isProtocolEditorAvailable} from "./sim-inspector-contracts.js";
 
-export function attachSimInspector({$,state,changeSource,select,notice,details,addressChoices}){
+export function attachSimInspector({$,state,changeSource,select,notice,details,addressChoices,historyState,undo,redo}){
   function renderInventory(){
     const view=state.view;if(!view)return;
     $("count-nodes").textContent=view.nodes.length;
@@ -137,6 +137,16 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
   function renderInspector(){
     const box=$("inspector");box.replaceChildren();
     const rec=state.selected;
+    if(historyState){
+      const history=historyState();
+      if(history.undo||history.redo){
+        const group=document.createElement("div");group.className="panel-section";
+        action(group,"Ångra nätverksändring ("+history.undo+")",undo).disabled=!history.undo;
+        action(group,"Gör om nätverksändring ("+history.redo+")",redo).disabled=!history.redo;
+        paragraph(group,"Historiken gäller osparade källändringar med tillhörande vy; sparning eller projektbyte avslutar historiken.");
+        box.append(group);
+      }
+    }
     if(state.boundFactKinds===null){
       paragraph(box,"Sim-motorns protokollregister kunde inte verifieras. "+
         "Protokollredigering är avstängd tills bindningsregistret har laddats.");

@@ -14,7 +14,7 @@ from typing import Any
 
 from .compiler import compile_document
 from .evidence_io import read_bounded_regular_bytes
-from .json_contract import loads_strict, same_json_value
+from .json_contract import canonical_json_sha256, loads_strict, same_json_value
 from .kernel_cable_hops import parse_declared_kernel_hops, MAX_KERNEL_ELOG_BYTES
 from .observed_timeline import observed_packet_vectors, MAX_TIMELINE_VECTOR_BYTES
 from .pcap import (
@@ -337,6 +337,8 @@ class RunObservationsMixin:
                 raise RuntimeError("manifest is outside the protected run evidence")
             try:
                 verified, raw, evidence = self._verified_manifest_snapshot(manifest_path, record["status"])
+                if evidence.get("runId") != run_id:
+                    raise ValueError("observation evidence belongs to a different run")
                 results = manifest_path.parent / "results"
                 if results.is_symlink() or not results.is_dir():
                     raise ValueError("verified results directory is unavailable")
@@ -359,12 +361,20 @@ class RunObservationsMixin:
                 if hashlib.sha256(vector_bytes).hexdigest() != expected_digest:
                     raise ValueError("raw vector hash differs from archived engine evidence")
                 observations = observed_packet_vectors(vector_bytes)
+                # Same parsed-JSON identity as the workspace validation
+                # receipt, separately from the pretty-printed archive hash.
+                source_raw = read_bounded_regular_bytes(
+                    manifest_path.parent / "document.json", 32 * 1024 * 1024)
+                if hashlib.sha256(source_raw).hexdigest() != evidence.get("documentSha256"):
+                    raise ValueError("observation source document changed")
+                source_sha = canonical_json_sha256(loads_strict(source_raw))
             except (EvidenceVerificationError, OSError, ValueError, KeyError, TypeError) as error:
                 raise RuntimeError("engine evidence is not currently verifiable: " + str(error)) from error
             return {
                 "runId": run_id, "status": record["status"],
                 "manifestSha256": hashlib.sha256(raw).hexdigest(),
                 "documentSha256": evidence.get("documentSha256"),
+                "sourceDocumentSha256": source_sha,
                 "engineCommit": verified["commitSha"],
                 **observations,
             }

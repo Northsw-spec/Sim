@@ -1,12 +1,11 @@
 """Read SimControlPort counters only from a replay-verified run snapshot."""
 import hashlib
-import json
 import math
 from pathlib import Path
 from typing import Any
 
 from .evidence_io import read_bounded_regular_bytes
-from .json_contract import loads_strict
+from .json_contract import canonical_json_sha256, loads_strict
 from .sca import MAX_SCA_BYTES, parse_scalars_bytes
 
 
@@ -47,9 +46,7 @@ def control_scalars(run_id: str, results: Path, evidence: dict[str, Any],
     if hashlib.sha256(source_raw).hexdigest() != evidence.get("documentSha256"):
         raise ValueError("control source document changed")
     source = loads_strict(source_raw)
-    source_sha = hashlib.sha256(json.dumps(
-        source, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False,
-    ).encode("utf-8")).hexdigest()
+    source_sha = canonical_json_sha256(source)
     return {"runId": run_id, "ports": ports, "scalarSha256": digest,
             "sourceDocumentSha256": source_sha,
             "manifestSha256": hashlib.sha256(manifest).hexdigest(),

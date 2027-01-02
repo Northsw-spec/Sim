@@ -130,7 +130,7 @@ export function attachTopologyActions({$,state,changeSource,select,notice,detail
       "training-assess","add-node","add-zone","empty-add","load-example",
       "dhcp-pcap-open","dhcp-pcap-close","dhcp-analyze",
       "native-root-open","native-root-save","native-root-close",
-      "native-run-open","native-run-start","native-run-cancel","native-run-observations",
+      "native-run-open","native-run-start","native-run-cancel","native-run-refresh","native-run-observations",
       "native-run-evidence","native-live-step","native-live-inspect",
       "native-live-resume","native-live-stop","local-api-auth-submit",
       "preview-close","external-close","preview-tables","preview-choose",

@@ -36,7 +36,15 @@ export function createFactEditors(context){
     const panel=document.createElement("details");
     panel.className="panel-section";
     const summary=document.createElement("summary");
-    summary.textContent="Registrerade protokollfakta ("+current.length+" · "+kinds.length+" typer)";
+    // Preserve the established project-level entry point and expose a
+    // compact summary even when the editor has not mounted yet.
+    summary.textContent=(owner?"Registrerade protokollfakta":"Övriga registrerade protokollfakta")+
+      " ("+kinds.length+")";
+    if(current.length){
+      const identities=[...new Set(current.map(f=>f.kind+"@"+f.kindVersion))];
+      summary.append(document.createTextNode(" · "+current.length+" fakta: "+
+        identities.slice(0,3).join(", ")+(identities.length>3?" …":"")));
+    }
     panel.append(summary);container.append(panel);
     // Closed inspectors have no form DOM or large lists of reference targets.
     panel.addEventListener("toggle",()=>{
@@ -84,11 +92,12 @@ export function createFactEditors(context){
       references.className="control";references.rows=3;
       references.value=JSON.stringify(fact.references||[],null,2);
       refsLabel.append(references);editor.append(dataLabel,refsLabel);
-      pageDrafts.push([data,data.value],[references,references.value]);
-      structuredFields(editor,schema,data);
+      const initialData=data.value,initialReferences=references.value;
+      const fields=structuredFields(editor,schema,data);
+      pageDrafts.push(()=>data.value!==initialData||references.value!==initialReferences||fields.pending());
       referencePicker(editor,schema,references,owner,fact.id);
       action(editor,"Spara "+fact.kind,()=>{
-        const nextData=parseJson(data.value,"Data","object");
+        const nextData=fields.readData();
         const nextReferences=parseJson(references.value,"Referenser","array");
         return changeSource(d=>{
           const target=d.facts.find(f=>f.id===fact.id);
@@ -112,7 +121,7 @@ export function createFactEditors(context){
       }
     }
     function navigate(step){
-      if(pageDrafts.some(([control,value])=>control.value!==value)&&
+      if(pageDrafts.some(hasDraft=>hasDraft())&&
           !window.confirm("Kasta osparade faktaredigeringar på den här sidan?"))return;
       page+=step;renderCurrent();
     }
@@ -139,9 +148,9 @@ export function createFactEditors(context){
       refsLabel.append(references);
       const description=document.createElement("div");
       const helpers=document.createElement("div");
-      let previousKind="",initialData="",initialReferences="";
+      let previousKind="",initialData="",initialReferences="",fields=null;
       function describeSelected(){
-        if(previousKind&&(data.value!==initialData||references.value!==initialReferences)&&
+        if(previousKind&&(data.value!==initialData||references.value!==initialReferences||fields?.pending())&&
           !window.confirm("Kasta de osparade värdena och byt faktatyp?")){kindSelect.value=previousKind;return;}
         const schema=state.factSchemas[kindSelect.value];
         schemaDescription(description,schema);
@@ -153,7 +162,7 @@ export function createFactEditors(context){
         data.value=JSON.stringify(template,null,2);
         references.value="[]";previousKind=kindSelect.value;initialData=data.value;initialReferences=references.value;
         helpers.replaceChildren();
-        structuredFields(helpers,schema,data);
+        fields=structuredFields(helpers,schema,data);
         referencePicker(helpers,schema,references,owner,null);
       }
       kindSelect.addEventListener("change",describeSelected);
@@ -164,7 +173,7 @@ export function createFactEditors(context){
         const split=kindSelect.value.lastIndexOf("@");
         const fact={id:"ui-fact-"+newUuid().replaceAll("-","").slice(0,20),
           kind:kindSelect.value.slice(0,split),kindVersion:Number(kindSelect.value.slice(split+1)),
-          data:parseJson(data.value,"Data","object"),
+          data:fields.readData(),
           references:parseJson(references.value,"Referenser","array")};
         if(owner)fact.ownerId=owner.id;
         if(!schema.ownerKinds.length&&owner)
@@ -184,17 +193,19 @@ export function createFactEditors(context){
         throw Error(label+" måste vara en JSON-lista.");
       return value;
     }
-  // These helpers stage changes into the JSON controls, so there is one
-  // authoritative payload and a single server-validated Save operation.
+  // Raw JSON and schema fields share one authoritative payload. Pending
+  // form changes are incorporated by Save, not silently discarded. Conflicting
+  // simultaneous raw/form edits require an explicit choice.
+
   function structuredFields(parent,schema,data){
     const panel=document.createElement("details");
     const title=document.createElement("summary");title.textContent="Redigera schemafält";
     panel.append(title);parent.append(panel);
     const fields=document.createElement("div");panel.append(fields);
-    let initial="",readers=[];
+    let initial="",readers=[],pending=false;
     function load(){
       const value=parseJson(data.value,"Data","object");
-      initial=data.value;fields.replaceChildren();readers=[];
+      initial=data.value;fields.replaceChildren();readers=[];pending=false;
       for(const [key,rule] of Object.entries(schema.fields)){
         const required=schema.required.includes(key);
         const present=Object.hasOwn(value,key);
@@ -235,7 +246,9 @@ export function createFactEditors(context){
         }
         control.className="control";control.setAttribute("aria-label",key);
         control.disabled=!enabled.checked;
-        enabled.addEventListener("change",()=>{control.disabled=!enabled.checked;});
+        enabled.addEventListener("change",()=>{control.disabled=!enabled.checked;pending=true;});
+        control.addEventListener("input",()=>{pending=true;});
+        control.addEventListener("change",()=>{pending=true;});
         row.append(control);fields.append(row);
         readers.push([key,enabled,read]);
       }
@@ -245,16 +258,26 @@ export function createFactEditors(context){
         try{load();}catch(e){paragraph(fields,e.message);}
       }
     });
-    action(panel,"Läs fält från JSON",load);
-    action(panel,"Överför schemafält till JSON",()=>{
-      if(data.value!==initial)throw Error("JSON ändrades. Läs in fälten på nytt först.");
+    function readData(){
+      if(!pending)return parseJson(data.value,"Data","object");
+      if(data.value!==initial)
+        throw Error("Både JSON och schemafält ändrades. Läs in fälten på nytt eller återställ JSON först.");
       const next=parseJson(data.value,"Data","object");
       for(const [key,enabled,read] of readers){
         if(enabled.checked)Object.defineProperty(next,key,{value:read(),enumerable:true,writable:true,configurable:true});
         else delete next[key];
       }
-      data.value=JSON.stringify(next,null,2);initial=data.value;
+      return next;
+    }
+    action(panel,"Läs fält från JSON",()=>{
+      if(pending&&!window.confirm("Kasta osparade schemafält och läs JSON på nytt?"))return;
+      load();
     });
+    action(panel,"Överför schemafält till JSON",()=>{
+      data.value=JSON.stringify(readData(),null,2);initial=data.value;pending=false;
+    });
+    return {readData,pending:()=>pending};
+
   }
 
   function referencePicker(parent,schema,references,owner,factId){
