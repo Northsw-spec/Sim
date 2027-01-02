@@ -42,6 +42,10 @@ def _profiles(document: Mapping[str, Any], plan: EngineIR,
     _require(inventory.get("inet", {}).get("version") == "4.7.0" and not plan.native_root,
              "UDP multicast requires the pinned INET graph model")
     elements = {e["id"]: e for e in document["elements"]}
+    interfaces_by_parent: dict[str, list[Mapping[str, Any]]] = {}
+    for element in elements.values():
+        if element["kind"] == "network.interface":
+            interfaces_by_parent.setdefault(element.get("parentId"), []).append(element)
     addressed = {f["ownerId"] for f in document["facts"]
                  if f["kind"] == "network.ipv4.address" and f["kindVersion"] == 1}
     memberships: dict[str, list[str]] = {}
@@ -56,8 +60,7 @@ def _profiles(document: Mapping[str, Any], plan: EngineIR,
         _require(owner not in owners, "Only one multicast application per host is supported",
                  "DUPLICATE_SEMANTIC_AUTHORITY")
         owners.add(owner)
-        ports = [e for e in elements.values() if e["kind"] == "network.interface"
-                 and e.get("parentId") == owner]
+        ports = interfaces_by_parent.get(owner, [])
         refs = fact["references"]
         _require(len(ports) == 1 and len(refs) == 1 and refs[0]["role"] == "interface"
                  and refs[0]["targetId"] == ports[0]["id"],
