@@ -35,6 +35,62 @@ export function createOperationsEditors(context){
     return references;
   }
 
+  function udpMulticastEditor(box,host){
+    const source="network.traffic.udp-multicast",sink="network.service.udp-multicast";
+    const current=state.document.facts.find(f=>f.ownerId===host.id&&f.kindVersion===1&&
+      [source,sink].includes(f.kind));
+    const panel=document.createElement("fieldset");panel.className="panel-section";
+    const title=document.createElement("legend");title.textContent="UDP-multicast";panel.append(title);box.append(panel);
+    const port=interfaceSelector(panel,host,current);
+    if(!port){paragraph(panel,"Lägg till en aktiv port med IPv4-adress.");return;}
+    function field(label,control){
+      const row=document.createElement("label");row.textContent=label;
+      control.className="control";control.setAttribute("aria-label",label);row.append(control);panel.append(row);
+      return control;
+    }
+    function save(kind,data){
+      return changeSource(d=>{
+        const fact={id:current?.id??"udp-multicast-"+newUuid().replaceAll("-",""),
+          kind,kindVersion:1,ownerId:host.id,data,references:interfaceReferences(port)};
+        if(current)Object.assign(d.facts.find(f=>f.id===current.id),fact);
+        else d.facts.push(fact);
+      });
+    }
+    if(current)action(panel,"Ta bort UDP-multicast",()=>changeSource(d=>{
+      d.facts=d.facts.filter(f=>f.id!==current.id);
+    }));
+    const listen=field("UDP-port",document.createElement("input"));
+    Object.assign(listen,{type:"number",min:1,max:65535,step:1,required:true,
+      value:current?.data.listenPort??current?.data.destinationPort??5000});
+    if(current?.kind!==source)action(panel,current?"Uppdatera mottagare":"Skapa mottagare",()=>{
+      if(!listen.reportValidity())return;
+      const members=state.document.facts.filter(f=>f.kind==="network.ipv4.igmp-membership"&&
+        f.kindVersion===1&&f.ownerId===port.value);
+      if(members.length!==1)throw Error("Konfigurera exakt en IGMP-grupp på porten först.");
+      return save(sink,{listenPort:listen.valueAsNumber});
+    });
+    if(current?.kind===sink)return;
+    const group=field("Multicastgrupp",document.createElement("input"));
+    group.value=current?.data.destinationAddress??"239.1.2.3";
+    function number(label,min,max,value){
+      const input=field(label,document.createElement("input"));
+      Object.assign(input,{type:"number",min,max,step:1,required:true,value});return input;
+    }
+    const bytes=number("Meddelandestorlek i byte",1,1200,current?.data.messageBytes??100);
+    const ttl=number("TTL",2,255,current?.data.timeToLive??16);
+    function duration(label,value){const input=field(label,document.createElement("input"));input.value=value;return input;}
+    const interval=duration("Intervall",current?.data.sendInterval??"1s");
+    const start=duration("Starttid",current?.data.startTime??"12s");
+    const stop=duration("Stopptid",current?.data.stopTime??"18s");
+    action(panel,current?"Uppdatera sändare":"Skapa sändare",()=>{
+      if(![listen,bytes,ttl].every(input=>input.reportValidity()))return;
+      if(![group,interval,start,stop].every(input=>input.value.trim()))throw Error("Fyll i grupp och tider.");
+      return save(source,{destinationAddress:group.value.trim(),destinationPort:listen.valueAsNumber,
+        messageBytes:bytes.valueAsNumber,timeToLive:ttl.valueAsNumber,sendInterval:interval.value.trim(),
+        startTime:start.value.trim(),stopTime:stop.value.trim()});
+    });
+  }
+
   function tftpEditor(box,host){
     const server="network.service.tftp-server",client="network.traffic.tftp-read";
     const facts=state.document.facts.filter(f=>(f.kind===server&&f.kindVersion===1)||
@@ -458,5 +514,5 @@ export function createOperationsEditors(context){
     });
   }
 
-  return {vxlanEditor, ipfixEditor, bfdSessionEditor, tftpEditor, syslogEditor, snmpEditor, ntpEditor};
+  return {vxlanEditor, ipfixEditor, bfdSessionEditor, tftpEditor, syslogEditor, snmpEditor, ntpEditor, udpMulticastEditor};
 }

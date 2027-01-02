@@ -32,7 +32,7 @@ from .inet_arp_binding import (
 )
 from .inet_igmp_binding import (
     BINDING_ID as IGMP_BINDING_ID, KINDS as IGMP_KINDS, PATHS as IGMP_PATHS,
-    HOST as IGMP_HOST, ROUTER as IGMP_ROUTER,
+    HOST as IGMP_HOST, ROUTER as IGMP_ROUTER, MULTICAST_ROUTER as IGMP_MULTICAST_ROUTER,
     project_v3_igmp_to_ir, source_igmp_settings,
 )
 from .inet_eigrp_binding import (
@@ -90,6 +90,10 @@ from .inet_stp_binding import (BINDING_ID as STP_BINDING_ID,
                                project_v3_stp_to_ir, source_stp_node_contract)
 from .inet_vlan_binding import (BINDING_ID as VLAN_BINDING_ID,
                                 project_v3_vlan_to_ir, source_vlan_ini_contract)
+from .inet_udp_multicast_binding import (
+    BINDING_ID as UDP_MULTICAST_BINDING_ID, KINDS as UDP_MULTICAST_KINDS,
+    project_v3_udp_multicast, source_udp_multicast_apps,
+)
 from .inet_udp_echo_binding import (BINDING_ID as UDP_ECHO_BINDING_ID,
                                    KINDS as UDP_ECHO_KINDS, project_v3_udp_echo_to_ir,
                                    source_udp_app_contract)
@@ -228,7 +232,7 @@ GRAPH_BINDINGS = (
         renderer=project_v3_igmp_to_ir, requires=frozenset({IPV4_BINDING_ID}),
         setting_claims=IGMP_PATHS, setting_source_contract=source_igmp_settings,
         allowed_setting_scopes=frozenset({"module"}),
-        allowed_setting_node_types=frozenset({IGMP_HOST, IGMP_ROUTER}),
+        allowed_setting_node_types=frozenset({IGMP_HOST, IGMP_ROUTER, IGMP_MULTICAST_ROUTER}),
     ),
     GraphBindingContract(
         id=EIGRP_BINDING_ID, inet_version=INET_VERSION, kinds=EIGRP_KINDS,
@@ -522,6 +526,13 @@ GRAPH_BINDINGS = (
         setting_source_contract=source_vlan_ini_contract,
         allowed_setting_scopes=frozenset({"module"}),
         module_targets_must_own_facts=True,
+    ),
+    GraphBindingContract(
+        id=UDP_MULTICAST_BINDING_ID, inet_version=INET_VERSION, kinds=UDP_MULTICAST_KINDS,
+        renderer=project_v3_udp_multicast, requires=frozenset({IPV4_BINDING_ID, IGMP_BINDING_ID}),
+        setting_claims=frozenset({"numApps"}), setting_prefixes=frozenset({"app["}),
+        emits_host_apps=True, app_source_contract=source_udp_multicast_apps,
+        allowed_setting_scopes=frozenset({"module"}), module_targets_must_own_facts=True,
     ),
     GraphBindingContract(
         id=UDP_ECHO_BINDING_ID, inet_version=INET_VERSION,

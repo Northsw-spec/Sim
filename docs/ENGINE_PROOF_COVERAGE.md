@@ -38,8 +38,8 @@ independent replay before status is upgraded.
 ## Required CI acceptance
 
 The current source contract registers
-**68 executable fact kinds**, **39 source-owned suites** and
-**172 mandatory native cases**. All registered kinds must exist in the
+**70 executable fact kinds**, **39 source-owned suites** and
+**176 mandatory native cases**. All registered kinds must exist in the
 declarative fact catalogue and the release proof contract. Each adapter-owned
 Sim module must resolve to the product inventory, and its NED/C++ source must
 be packaged with the matching inventory SHA-256. A regression test checks
@@ -241,7 +241,9 @@ The bounded [RFC 5424](https://www.rfc-editor.org/rfc/rfc5424) / [RFC 5426](http
 
 The bounded [SNMPv2c](https://www.rfc-editor.org/rfc/rfc1901) [GET](https://www.rfc-editor.org/rfc/rfc3416) profile verifies sysName.0 and an unknown-object response over UDP. Independent replay validates BER, community, OID, request identifiers, values and endpoints. Writes, traps, bulk and SNMPv3 are outside this profile.
 
-The bounded IPv4 PIM-DM and PIM-SM profile verifies native INET PIMv2 Hello
-headers on source-owned Ethernet interfaces, with one-peer controls and
-hash-bound PCAP replay. Neighbor state, designated-router election and
-multicast data-plane forwarding are not asserted.
+The bounded IPv4 PIM-DM and PIM-SM profile verifies native PIMv2 Hello
+headers and UDP multicast delivery through two routers, with one-peer and
+downstream-disabled controls. Hash-bound PCAP replay checks all six ports,
+payloads, checksums and the PIM-SM shared-tree Join to a directly connected
+RP. Register, remote RP, full neighbor state and State Refresh are outside
+the verified profile. State Refresh is rejected on the pinned engine.

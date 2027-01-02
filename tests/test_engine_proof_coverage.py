@@ -102,16 +102,19 @@ class EngineProofCoverageContracts(unittest.TestCase):
             {"network.routing.ripv2.instance@1", "network.routing.ripv2.interface@1"},
         )
         pim = next(x for x in suites if x["id"] == "v3-pim-evidence")
-        self.assertEqual(pim["expectedCases"], 4)
+        self.assertEqual(pim["expectedCases"], 8)
         self.assertEqual(pim["requiredCaseIds"], [
             "typed-v3-pim-dm-positive", "typed-v3-pim-sm-positive",
+            "typed-v3-pim-dm-forward", "typed-v3-pim-sm-forward",
         ])
         self.assertEqual(pim["requiredNegativeIds"], [
             "typed-v3-pim-dm-single-peer-control",
             "typed-v3-pim-sm-single-peer-control",
+            "typed-v3-pim-dm-no-downstream", "typed-v3-pim-sm-no-downstream",
         ])
         self.assertIn("v3-pim-evidence", MANIFEST["proofSourceSuiteIds"])
-        self.assertTrue({"network.routing.pim-dm@1", "network.routing.pim-sm@1"}
+        self.assertTrue({"network.routing.pim-dm@1", "network.routing.pim-sm@1",
+                         "network.service.udp-multicast@1", "network.traffic.udp-multicast@1"}
                         <= set(MANIFEST["requiredBoundFactKinds"]))
         dhcp = next(x for x in suites if x["id"] == "v3-dhcp-product-evidence")
         self.assertEqual(dhcp["format"], "results")
@@ -838,7 +841,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         # A summary can match the expected count and have all original raw
         # manifests, yet still quietly replace an *unnamed* protocol case.
         # Pin every scenario label, not only selected positives/negatives.
-        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 172)
+        self.assertEqual(sum(s["expectedCases"] for s in MANIFEST["suites"]), 176)
         self.assertEqual(len(MANIFEST["suites"]), 39)
         for suite in MANIFEST["suites"]:
             with self.subTest(suite=suite["id"]):
@@ -1093,6 +1096,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
         from tools.typed_v3_eigrp_fixture import eigrp_document
         from tools.typed_v3_igmp_fixture import igmp_document
         from tools.typed_v3_pim_fixture import pim_document
+        from tools.typed_v3_pim_forwarding_fixture import CASE_IDS as PIM_FORWARD_CASES, forwarding_document
         from tools.typed_v3_mrp_fixture import mrp_document
         from tools.typed_v3_manet_fixture import CASE_IDS, manet_document
         from tools.typed_v3_aodv_fixture import aodv_document
@@ -1141,6 +1145,7 @@ class EngineProofCoverageContracts(unittest.TestCase):
             eigrp_document(),
             pim_document(mode="dm", enabled_pair=True),
             pim_document(mode="sm", enabled_pair=True),
+            *(forwarding_document(case) for case in PIM_FORWARD_CASES),
             sctp_document(),
             *product_cases,
             *control_documents,

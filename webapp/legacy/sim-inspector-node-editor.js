@@ -11,7 +11,7 @@ export function createInspectorNodeEditor({
     bfdEditor,ssdpEditor,llmnrEditor,mdnsEditor,stunEditor,tftpEditor,
     syslogEditor,snmpEditor,bfdSessionEditor,vxlanEditor,ipfixEditor,ntpEditor,sctpEditor,rtpEditor,sipEditor,
     smtpEditor,mqttEditor,modbusEditor,coapEditor,ftpEditor,ldapEditor,
-    telnetEditor,httpEditor,dsdvEditor,gpsrEditor,aodvEditor,
+    telnetEditor,httpEditor,dsdvEditor,gpsrEditor,aodvEditor,udpMulticastEditor,
   }=editors;
   function runBoundEditor(editorName,render){
     if(!isProtocolEditorAvailable(editorName,state.boundFactKinds))return false;
@@ -39,6 +39,7 @@ export function createInspectorNodeEditor({
     }
     if(source.kind==="network.device"&&source.properties?.binding?.nedType==="inet.node.inet.StandardHost")
       {runBoundEditor("sctpEditor",()=>sctpEditor(box,source));
+       runBoundEditor("udpMulticastEditor",()=>udpMulticastEditor(box,source));
        runBoundEditor("bfdSessionEditor",()=>bfdSessionEditor(box,source));
        runBoundEditor("vxlanEditor",()=>vxlanEditor(box,source));
        runBoundEditor("ipfixEditor",()=>ipfixEditor(box,source));
@@ -66,6 +67,8 @@ export function createInspectorNodeEditor({
       runBoundEditor("arpEditor",()=>arpEditor(box,source));
     if(source.properties?.binding?.nedType==="inet.node.inet.Router"){
       runBoundEditor("eigrpEditor",()=>eigrpEditor(box,source));
+    }
+    if(["inet.node.inet.Router","inet.node.inet.MulticastRouter"].includes(source.properties?.binding?.nedType)){
       runBoundEditor("igmpQuerier",()=>igmpQuerier(box,source));
     }
     registeredFactEditor(box,source);

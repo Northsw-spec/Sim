@@ -238,6 +238,13 @@ NED_CONTRACTS: tuple[NedTypeContract, ...] = (
         complete_parameter_inheritance=False,
     ),
     NedTypeContract(
+        "inet.applications.udpapp.UdpSink",
+        "489c7072baa1997074ea549dfc732c41ac6b9e59f7b39eb7bde070cfd15e9fc7",
+        parent="inet.common.SimpleModule",
+        implements=frozenset({"inet.applications.contract.IApp"}),
+        complete_parameter_inheritance=False,
+    ),
+    NedTypeContract(
         "inet.applications.udpapp.UdpEchoApp",
         "ec8df650fc173fe8ac1495a2602747aa44a8a3a1217ddb1a6a20c5988daff09b",
         parent="inet.common.SimpleModule",

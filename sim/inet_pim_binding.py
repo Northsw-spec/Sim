@@ -102,6 +102,11 @@ def _profile(document: Mapping[str, Any], plan: EngineIR,
         _require(set(fact["data"]) == expected_fields, "Invalid PIM fields")
         if dense:
             _require(type(fact["data"]["stateRefresh"]) is bool, "Invalid PIM state refresh flag")
+            # INET 4.7.0 dereferences a null sourceActiveTimer in
+            # PimDm::UpstreamInterface::startStateRefreshTimer on first data.
+            _require(not fact["data"]["stateRefresh"],
+                     "PIM-DM State Refresh crashes the pinned INET 4.7.0 engine",
+                     "UNSUPPORTED_PIM_STATE_REFRESH")
         else:
             rp = fact["data"]["rpAddress"]
             try:

@@ -52,7 +52,7 @@ def pim_document(*, mode: str, enabled_pair: bool) -> dict:
         fact = {"id": f"pim-{mode}-{index}",
                 "kind": "network.routing.pim-dm" if mode == "dm" else "network.routing.pim-sm",
                 "kindVersion": 1, "ownerId": owner,
-                "data": {"stateRefresh": True} if mode == "dm"
+                "data": {"stateRefresh": False} if mode == "dm"
                         else {"rpAddress": "192.168.60.1" if enabled_pair else "192.168.60.2"},
                 "references": [{"role": "interface", "targetId": port}]}
         document["facts"].append(fact)

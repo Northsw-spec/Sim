@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify native IPv4 PIM-DM and PIM-SM Hello packets with disabled-peer controls."""
+"""Verify native IPv4 PIM control packets and routed multicast delivery."""
 from __future__ import annotations
 
 import argparse
@@ -12,8 +12,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from sim.pcap_pim import verify_pim_captures
+from sim.verified_pim_forwarding import verify_pim_forwarding
 from tools.run_v3_mixed_integration import _verified_case
 from tools.typed_v3_pim_fixture import pim_document, pim_expectations
+from tools.typed_v3_pim_forwarding_fixture import (
+    CASE_IDS as FORWARD_CASE_IDS, forwarding_document, forwarding_expectations,
+)
 
 
 def cases():
@@ -21,6 +25,8 @@ def cases():
         for enabled_pair in (True, False):
             document = pim_document(mode=mode, enabled_pair=enabled_pair)
             yield document["id"], document, pim_expectations()
+    for identity in FORWARD_CASE_IDS:
+        yield identity, forwarding_document(identity), forwarding_expectations(identity)
 
 
 def main() -> int:
@@ -41,9 +47,14 @@ def main() -> int:
         )
         manifest_path, = (output / label).glob("scenario-*/manifest.json")
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        result["pimObservations"] = verify_pim_captures(
-            manifest_path.parent, manifest, document,
-        )
+        if label in FORWARD_CASE_IDS:
+            result["pimForwardingObservations"] = verify_pim_forwarding(
+                manifest_path.parent, manifest, document,
+            )
+        else:
+            result["pimObservations"] = verify_pim_captures(
+                manifest_path.parent, manifest, document,
+            )
         results.append(result)
     if len({item["commitSha"] for item in results}) != 1 or not all(
             item["workingTreeClean"] for item in results):

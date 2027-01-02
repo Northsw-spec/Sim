@@ -19,6 +19,7 @@ MEMBERSHIP = "network.ipv4.igmp-membership"
 KINDS = frozenset({QUERIER + "@1", MEMBERSHIP + "@1"})
 HOST = "inet.node.inet.StandardHost"
 ROUTER = "inet.node.inet.Router"
+MULTICAST_ROUTER = "inet.node.inet.MulticastRouter"
 BASE = "inet.node.base.NetworkLayerNodeBase"
 IPV4 = "inet.networklayer.ipv4.Ipv4NetworkLayer"
 IGMP = "inet.networklayer.ipv4.Igmpv2"
@@ -30,6 +31,7 @@ PATHS = frozenset({
 SOURCE_HASHES = {
     HOST: "25b0ac998ee06b1e3c11bc3fcb611b94e04df7250b888df473837f42bfcf9112",
     ROUTER: "49bc65b5e68ab9abed8804b3beffada4661404b902078dd88d999e0a1bd629c6",
+    MULTICAST_ROUTER: "81ca748bc62e2c265c291b80d110b5015fded85201f7ebd4369f3a89f3d6146a",
     BASE: "05486a5596b6fb558e10877ca4e126c65d80d3d5b9f58927b67a4019c5105fd3",
     IPV4: "d5cc366a5b5fdef57e3ca177af000bd6a4c188223b8d5cc85b8b70096c867dbb",
     IGMP: "be83c467dac52b7a14870da80e977116d9356bef77d27a58129747323ed7feed",
@@ -116,8 +118,8 @@ def _policies(document: Mapping[str, Any], plan: EngineIR,
                          "Invalid IGMP " + key)
             _require(data["responseSeconds"] < data["querySeconds"],
                      "IGMP response time must be shorter than the query interval")
-            _require(node_id in nodes and nodes[node_id].ned_type == ROUTER,
-                     "IGMP querier requires an INET Router")
+            _require(node_id in nodes and nodes[node_id].ned_type in {ROUTER, MULTICAST_ROUTER},
+                     "IGMP querier requires an INET Router or MulticastRouter")
             policies[node_id] = dict(data)
             ports = [item for item in elements.values() if item["kind"] == "network.interface"
                      and item.get("parentId") == node_id
@@ -163,8 +165,11 @@ def source_igmp_settings(document: Mapping[str, Any], plan: EngineIR,
                          inventory: Mapping[str, Any]) -> tuple[EngineSetting, ...]:
     settings = []
     for owner, policy in sorted(_policies(document, plan, inventory).items()):
+        # MulticastRouter fixes multicastForwarding in its NED declaration.
+        node = next(n for n in plan.nodes if n.identity == owner)
+        if node.ned_type != MULTICAST_ROUTER:
+            settings.append(EngineSetting("module", "multicastForwarding", policy is not None, module_id=owner))
         settings.extend((
-            EngineSetting("module", "multicastForwarding", policy is not None, module_id=owner),
             EngineSetting("module", "ipv4.igmp.typename", IGMP, module_id=owner),
             EngineSetting("module", "ipv4.igmp.enabled", True, module_id=owner),
             EngineSetting("module", "ipv4.igmp.checksumMode", "computed", module_id=owner),
@@ -185,8 +190,10 @@ def project_v3_igmp_to_ir(document: dict[str, Any], plan: EngineIR,
     policies = _policies(document, plan, inventory)
     settings = []
     for owner, policy in sorted(policies.items()):
-        values = [("multicastForwarding", policy is not None), ("ipv4.igmp.typename", IGMP),
-                  ("ipv4.igmp.enabled", True), ("ipv4.igmp.checksumMode", "computed")]
+        node = next(n for n in plan.nodes if n.identity == owner)
+        values = ([] if node.ned_type == MULTICAST_ROUTER else [("multicastForwarding", policy is not None)])
+        values.extend([("ipv4.igmp.typename", IGMP),
+                  ("ipv4.igmp.enabled", True), ("ipv4.igmp.checksumMode", "computed")])
         if policy is not None:
             values.extend((
                 ("ipv4.igmp.robustnessVariable", policy["robustness"]),

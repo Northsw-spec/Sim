@@ -75,11 +75,8 @@ export function createRoutingEditors(context){
     mode.add(new Option("PIM-DM",dense));
     mode.add(new Option("PIM-SM",sparse));
     mode.value=current?.kind??dense;
-    const refreshLabel=document.createElement("label");
-    const refresh=document.createElement("input");
-    refresh.type="checkbox";
-    refresh.checked=current?.data.stateRefresh??false;
-    refreshLabel.append(refresh," State Refresh");
+    const refreshLabel=document.createElement("p");
+    refreshLabel.textContent="State Refresh är avstängt på grund av ett fel i INET 4.7.0.";
     const rpLabel=document.createElement("label");
     const select=document.createElement("select");
     for(const f of addresses)
@@ -105,7 +102,7 @@ export function createRoutingEditors(context){
       if(mode.value===sparse){
         if(!select.value)throw Error("Välj en IPv4-adress för mötespunkten.");
         for(const member of d.facts.filter(isSparse))member.data={rpAddress:select.value};
-      }else fact.data={stateRefresh:refresh.checked};
+      }else fact.data={stateRefresh:false};
     }));
   }
 

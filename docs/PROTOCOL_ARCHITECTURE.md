@@ -470,11 +470,13 @@ versionsbunden INET 4.7.0-adapter. Den kräver INET:s `MulticastRouter`, som
 aktiverar PIM och multicast-vidarebefordran i sin pinnade NED-profil.
 Adaptern äger IPv4-interfacekonfiguration, PIM-SM:s gemensamma RP och
 checksumläge.
-Editorns tidigare PIM-portkontroller blir tillgängliga från det bundna
-faktaregistret. Fyra obligatoriska nativefall bevisar Hello-huvuden från
-PIM-DM/PIM-SM-peerpar och respektive ensidig kontroll, återspelade från
-hashbundna Ethernet-PCAP-filer. Detta bevisar inte grannstatus eller
-multicast-forwarding. Se [PIM-koppling](TYPED_PIM_BINDING.md).
+Editorns PIM-portkontroller och typade UDP-multicastappar använder det
+bundna faktaregistret. Åtta obligatoriska nativefall täcker Hello, leverans
+över två routrar och motsvarande kontroller utan den andra PIM-routern.
+Hashbundna Ethernet-PCAP-filer återspelas oberoende. PIM-SM-provet
+verifierar även ett (*,G) Join till en direktansluten RP. State Refresh
+avvisas på den pinnade motorn eftersom trafik med funktionen aktiverad
+kraschar. Se [PIM-koppling](TYPED_PIM_BINDING.md) för profilens gränser.
 
 ## SCTP över IPv4
 

@@ -37,6 +37,8 @@
     "network.routing.ospfv3.interface@1",
     "network.routing.pim-dm@1",
     "network.routing.pim-sm@1",
+    "network.service.udp-multicast@1",
+    "network.traffic.udp-multicast@1",
     "network.routing.ripng.instance@1",
     "network.routing.ripng.interface@1",
     "network.routing.ripv2.instance@1",
@@ -1099,20 +1101,28 @@
       "id": "v3-pim-evidence",
       "report": "suite-report.json",
       "format": "results",
-      "expectedCases": 4,
+      "expectedCases": 8,
       "requiredCaseIds": [
         "typed-v3-pim-dm-positive",
-        "typed-v3-pim-sm-positive"
+        "typed-v3-pim-sm-positive",
+        "typed-v3-pim-dm-forward",
+        "typed-v3-pim-sm-forward"
       ],
       "requiredNegativeIds": [
         "typed-v3-pim-dm-single-peer-control",
-        "typed-v3-pim-sm-single-peer-control"
+        "typed-v3-pim-sm-single-peer-control",
+        "typed-v3-pim-dm-no-downstream",
+        "typed-v3-pim-sm-no-downstream"
       ],
       "allCaseIds": [
         "typed-v3-pim-dm-positive",
         "typed-v3-pim-dm-single-peer-control",
         "typed-v3-pim-sm-positive",
-        "typed-v3-pim-sm-single-peer-control"
+        "typed-v3-pim-sm-single-peer-control",
+        "typed-v3-pim-dm-forward",
+        "typed-v3-pim-dm-no-downstream",
+        "typed-v3-pim-sm-forward",
+        "typed-v3-pim-sm-no-downstream"
       ]
     },
     {

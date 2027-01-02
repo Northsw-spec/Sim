@@ -134,6 +134,8 @@
     "network.routing.ospfv3.interface@1",
     "network.routing.pim-dm@1",
     "network.routing.pim-sm@1",
+    "network.service.udp-multicast@1",
+    "network.traffic.udp-multicast@1",
     "network.routing.ripng.instance@1",
     "network.routing.ripng.interface@1",
     "network.routing.ripv2.instance@1",

@@ -27,12 +27,13 @@ CONFIGURATOR = "inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator"
 ETHERNET_NODE_TYPES = frozenset({
     "inet.node.inet.StandardHost",
     "inet.node.inet.Router",
+    "inet.node.inet.MulticastRouter",
     "inet.node.ospfv2.OspfRouter",
 })
 # WLAN is a distinct, version-verified *logical* interface family.
 # AdhocHost static-route support is NOT granted by an IP address proof.
 IPV4_NODE_TYPES = ETHERNET_NODE_TYPES | frozenset({
-    "inet.node.inet.MulticastRouter", ADHOC_HOST, INFRASTRUCTURE_STATION,
+    ADHOC_HOST, INFRASTRUCTURE_STATION,
 }) | MANET_ROUTERS
 BINDING_ID = "inet-4.7.0-ipv4-network-configurator-v1"
 

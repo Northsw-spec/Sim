@@ -66,6 +66,13 @@ class InetPimBindingTests(unittest.TestCase):
                 if mode == "sm":
                     self.assertIn('*.RA.pim.pimSM.RP = "192.168.60.1"', generated.ini_source)
 
+    def test_pim_dm_rejects_state_refresh_on_pinned_engine(self):
+        document = pim_document(mode="dm", enabled_pair=True)
+        fact = next(f for f in document["facts"] if f["kind"] == "network.routing.pim-dm")
+        fact["data"]["stateRefresh"] = True
+        with self.assertRaisesRegex(DocumentError, "UNSUPPORTED_PIM_STATE_REFRESH"):
+            compile_document(document, INVENTORY)
+
     def test_pim_rejects_bad_rp_and_raw_duplicate_authority(self):
         bad_rp = pim_document(mode="sm", enabled_pair=True)
         next(f for f in bad_rp["facts"] if f["kind"] == "network.routing.pim-sm")["data"]["rpAddress"] = "192.168.60.254"

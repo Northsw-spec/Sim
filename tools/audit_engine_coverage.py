@@ -774,6 +774,8 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
             if name == "v3-pim-evidence":
                 from tools.run_v3_pim_integration import cases as pim_cases
                 from sim.pcap_pim import verify_pim_captures
+                from sim.verified_pim_forwarding import verify_pim_forwarding
+                from tools.typed_v3_pim_forwarding_fixture import CASE_IDS as forward_cases
                 reviewed = {label: (doc, expected) for label, doc, expected in pim_cases()}
                 if identity not in reviewed:
                     _fail("unknown native PIM proof case: " + identity)
@@ -781,13 +783,15 @@ def audit_engine(manifest: Mapping[str, Any], evidence_root: Path,
                 document = _json(folder / identity / "document.json")
                 if (document != expected_doc
                         or _json(folder / identity / "expectations.json") != expected_assertions):
-                    _fail("PIM source or ICMP baseline assertions differ from the reviewed fixture")
+                    _fail("PIM source or assertions differ from the reviewed fixture")
                 original = original_manifests[case["manifestSha256"]]
-                observations = verify_pim_captures(
+                verify = verify_pim_forwarding if identity in forward_cases else verify_pim_captures
+                observation_key = "pimForwardingObservations" if identity in forward_cases else "pimObservations"
+                observations = verify(
                     original.parent, _json(original), document,
                 )
-                if case.get("pimObservations") != observations:
-                    _fail("PIM report differs from independently replayed native Hello bytes")
+                if case.get(observation_key) != observations:
+                    _fail("PIM report differs from independently replayed native bytes")
             if name == "v3-sctp-evidence":
                 from tools.run_v3_sctp_integration import cases as sctp_cases
                 reviewed = {label: (doc, expected) for label, doc, expected in sctp_cases()}

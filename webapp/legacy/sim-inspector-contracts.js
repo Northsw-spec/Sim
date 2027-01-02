@@ -89,6 +89,7 @@ export const PROTOCOL_EDITOR_FACTS=Object.freeze({
   eigrpEditor:["network.routing.eigrp@1"],
   igmpQuerier:["network.ipv4.igmp-querier@1"],
   igmpGroups:["network.ipv4.igmp-membership@1"],
+  udpMulticastEditor:["network.service.udp-multicast@1","network.traffic.udp-multicast@1"],
   ripngPort:["network.routing.ripng.instance@1","network.routing.ripng.interface@1"],
   pimPort:["network.routing.pim-dm@1","network.routing.pim-sm@1"],
   inspectorVlanMembership:["network.layer2.vlan@1"],
