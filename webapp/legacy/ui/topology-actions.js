@@ -8,7 +8,14 @@ const NODE_PROFILES=Object.freeze({
   router:{nedType:"inet.node.inet.Router",ethg:2},
   multicast:{nedType:"inet.node.inet.MulticastRouter",ethg:2},
   ospf:{nedType:"inet.node.ospfv2.OspfRouter",ethg:2},
-  ipv4:{nedType:"inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator"},
+  ospf6:{nedType:"inet.node.ospfv3.Ospfv3Router",ethg:2},
+  hub:{nedType:"inet.node.ethernet.EthernetHub",ethg:2},
+  wlan:{nedType:"inet.node.inet.WirelessHost",wlan:true},
+  ap:{nedType:"inet.node.wireless.AccessPoint",ethg:1,wlan:true},
+  adhoc:{nedType:"inet.node.inet.AdhocHost",wlan:true},
+  gpsr:{nedType:"inet.node.gpsr.GpsrRouter",wlan:true},
+  dsdv:{nedType:"inet.node.dsdv.DsdvRouter",wlan:true},
+  ipv4:{nedType:"inet.networklayer.configurator.ipv4.Ipv4NetworkConfigurator",module:true},
 });
 
 /* Owns topology-specific actions and the fail-closed legacy-control guard. */
@@ -45,10 +52,19 @@ export function attachTopologyActions({$,state,changeSource,select,notice,detail
     const id=window.prompt("Nytt ID (bokstäver, siffror, bindestreck), max 128 tecken:");
     if(id===null)return;
     if(!/^[A-Za-z0-9_-]{1,128}$/.test(id))throw Error("Ogiltigt ID.");
-    const kind=window.prompt("Typ: host, switch, router, multicast, ospf eller ipv4 (adresskonfigurator)?","host");
+    const kind=window.prompt("Typ: host, switch, router, multicast, ospf, ospf6, hub, wlan, ap, adhoc, gpsr, dsdv eller ipv4?","host");
     if(kind===null)return;
     if(!Object.hasOwn(NODE_PROFILES,kind))throw Error("Välj en typ från listan.");
     const profile=NODE_PROFILES[kind];
+    let nedPosition;
+    if(profile.wlan){
+      const xy=window.prompt("Fysisk radioposition x,y (meter, heltal 0–100000; separat från canvas):","180,120");
+      if(xy===null)return;
+      const match=/^\s*(\d{1,6})\s*,\s*(\d{1,6})\s*$/.exec(xy);
+      if(!match||Number(match[1])>100000||Number(match[2])>100000)
+        throw Error("Ange en giltig fysisk radioposition.");
+      nedPosition={x:Number(match[1]),y:Number(match[2])};
+    }
     const gateSizes=Object.fromEntries(["ethg","pppg"].filter(gate=>Object.hasOwn(profile,gate))
       .map(gate=>[gate,profile[gate]]));
     await changeSource(d=>{
@@ -57,11 +73,33 @@ export function attachTopologyActions({$,state,changeSource,select,notice,detail
       if(kind==="ipv4"&&d.elements.some(e=>e.properties?.binding?.nedType===profile.nedType))
         throw Error("Projektet har redan en IPv4-konfigurator.");
       d.elements.push({
-        id,kind:"network.device",
+        id,kind:profile.module?"network.module":"network.device",
         properties:{binding:{engine:"inet",
           nedType:profile.nedType,
-          gateSizes,parameters:kind==="switch"?{numEthInterfaces:profile.ethg}:{}}}
+          ...(nedPosition?{nedPosition}:{}),
+          gateSizes,parameters:profile.wlan?{numWlanInterfaces:1}:
+            kind==="switch"?{numEthInterfaces:profile.ethg}:{}}}
       });
+      if(profile.wlan){
+        const medium="inet.physicallayer.wireless.ieee80211.packetlevel.Ieee80211ScalarRadioMedium";
+        const existing=d.elements.filter(e=>e.properties?.binding?.nedType===medium);
+        if(existing.length>1||existing.some(e=>e.properties.binding.nedName!=="radioMedium"||e.parentId))
+          throw Error("WLAN kräver en explicit radioMedium på rotnivå.");
+        if(!existing.length){
+          if(d.elements.some(e=>e.properties?.binding?.nedName==="radioMedium"))
+            throw Error("NED-namnet radioMedium används redan.");
+          d.elements.push({id:"medium-"+newUuid().replaceAll("-",""),kind:"network.module",
+            properties:{binding:{engine:"inet",nedType:medium,nedName:"radioMedium",gateSizes:{},parameters:{}}}});
+        }
+        d.elements.push({id:"wlan-"+newUuid().replaceAll("-",""),kind:"network.interface",parentId:id,
+          properties:{mediaKind:"network.wlan",adminState:"up",binding:{wlanIndex:0}}});
+        for(const [path,value] of Object.entries({
+          "mobility.typename":"StationaryMobility",
+          "mobility.initFromDisplayString":true,
+          "mobility.updateFromDisplayString":false,
+        }))d.inetOverrides.settings.push({scope:"module",moduleId:id,path,value});
+        d.inetOverrides.status="NOT_SEMANTICALLY_BOUND";
+      }
       for(const [gate,count] of Object.entries(gateSizes))
         for(let i=0;i<count;i++){
           const preferred=id+"-"+gate+"-"+i;

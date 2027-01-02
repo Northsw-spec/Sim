@@ -110,11 +110,17 @@ export function attachWorkspaceSession({
   async function changeSource(modify){
     if(state.busy)throw Error("En annan operation pågår.");
     const epoch=state.epoch;
+    if(canvas().interaction?.kind==="node")
+      throw Error("Avsluta pågående nodflytt innan nätverket ändras.");
+    // Capture viewport/pan and panel state before cloning source layout.
+    // Preview geometry is never serialized as the canonical workspace.
+    if(!state.preview&&state.view?.nodes.length)layoutController()?.capturePresentation();
     const candidate=clone(state.document);
     modify(candidate);
     state.busy=true;
     try{
       const surviving=new Set(candidate.elements.map(e=>e.id));
+      const layoutSnapshot=JSON.stringify(state.layout);
       const validLayout=clone(state.layout);
       validLayout.positions=Object.fromEntries(Object.entries(validLayout.positions||{})
         .filter(([id])=>surviving.has(id)));
@@ -144,6 +150,9 @@ export function attachWorkspaceSession({
         validLayout.lockedPositions=validLayout.lockedPositions.filter(id=>surviving.has(id));
       const verified=await validateSource(candidate,validLayout);
       if(epoch!==state.epoch)throw Error("Arbetsytan ändrades under validering.");
+      if(!state.preview&&state.view?.nodes.length)layoutController()?.capturePresentation();
+      if(JSON.stringify(state.layout)!==layoutSnapshot)
+        throw Error("Vyn ändrades under valideringen. Försök igen så att den nya placeringen bevaras.");
       const priorName=state.name,selection=state.selected;
       setSource(verified,priorName,{projectId:state.projectId,
         baseRevision:state.baseRevision,saved:false,trainingContinuation:true});

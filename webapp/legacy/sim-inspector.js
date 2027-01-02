@@ -77,7 +77,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
     ...createMediaEditors(sharedEditorContext),
     ...createOperationsEditors(sharedEditorContext),
   };
-  const {registeredFactEditor}=editors;
+  const {registeredFactEditor,factTransaction}=editors;
   const editorForNode=createInspectorNodeEditor({...editorContext,editors});
 
   function physicalLinkEditor(box,source){
@@ -184,6 +184,7 @@ export function attachSimInspector({$,state,changeSource,select,notice,details,a
       if(documentationOnly)paragraph(box,"DOKUMENTATION – EJ MOTOR: portidentitet och "+
         "riktig kabelkonfiguration saknas i källan. Inga motorhändelser antas.");
       registeredFactEditor(box,null);
+      factTransaction(box);
       return;
     }
     const el=rec.type==="node"?state.view.nodes.find(n=>n.id===rec.id):

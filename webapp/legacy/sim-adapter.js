@@ -90,7 +90,7 @@ export function projectFromV3(document, viewLayout = {}, name = "Sim") {
         const ips=addresses.get(e.id)||[];
         return {
           id:e.id,
-          name:binding.gate?binding.gate+suffix:e.id,
+          name:binding.gate?binding.gate+suffix:Number.isInteger(binding.wlanIndex)?"wlan"+binding.wlanIndex:e.id,
           enabled:e.properties?.adminState!=="down",
           ipv4:ips[0] || null,
           allIpv4:ips,

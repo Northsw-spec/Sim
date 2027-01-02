@@ -11,7 +11,7 @@ export function newUuid(){
 
 // Compute deletion from canonical source identities, including facts owned by
 // relations and other facts. Cross-references are protected, not cascaded.
-export function planSourceRemoval(document,elementIds=[],relationIds=[],factIds=[]){
+export function planSourceRemoval(document,elementIds=[],relationIds=[],factIds=[],includeModuleOverrides=false){
   const removed=new Set([...elementIds,...relationIds,...factIds]);
   const relations=document.relations.filter(r=>removed.has(r.id)||
     removed.has(r.sourceId)||removed.has(r.targetId));
@@ -32,9 +32,11 @@ export function planSourceRemoval(document,elementIds=[],relationIds=[],factIds=
   if(dependent)throw Error("Faktum "+dependent.id+" refererar till objektet. Ändra referensen först.");
   if(document.elements.some(e=>!removed.has(e.id)&&removed.has(e.parentId)))
     throw Error("Objektet har kvarvarande underordnade nätverksobjekt.");
-  if(document.inetOverrides.settings.some(s=>removed.has(s.moduleId)))
+  const overrideCount=document.inetOverrides.settings.filter(s=>
+    s.scope==="module"&&removed.has(s.moduleId)).length;
+  if(overrideCount&&!includeModuleOverrides)
     throw Error("Ta bort modulens explicita INET-inställningar först.");
-  return {removed,relationCount:relations.length,
+  return {removed,relationCount:relations.length,overrideCount,
     factCount:document.facts.filter(f=>removed.has(f.id)).length};
 }
 
@@ -43,6 +45,11 @@ export function applySourceRemoval(document,plan){
   document.elements=document.elements.filter(e=>!removed.has(e.id));
   document.relations=document.relations.filter(r=>!removed.has(r.id));
   document.facts=document.facts.filter(f=>!removed.has(f.id));
+  if(plan.overrideCount){
+    document.inetOverrides.settings=document.inetOverrides.settings.filter(s=>
+      s.scope!=="module"||!removed.has(s.moduleId));
+    if(!document.inetOverrides.settings.length)document.inetOverrides.status="NO_OVERRIDES";
+  }
 }
 
 export function boundFactKindsFromCapabilities(capabilities){

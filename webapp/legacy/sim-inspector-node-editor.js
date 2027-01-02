@@ -99,10 +99,10 @@ export function createInspectorNodeEditor({
           if(!parts)throw Error("IPv4/CIDR krävs, t.ex. 10.77.0.1/24.");
           return changeSource(d=>{
             const f=d.facts.find(x=>x.id===fact.id);
-            for(const member of d.facts){
-              if(member.kind==="network.routing.pim-sm"&&member.kindVersion===1&&
-                 member.data.rpAddress===f.data.address)member.data.rpAddress=parts[1];
-            }
+            if(parts[1]!==f.data.address&&d.facts.some(member=>
+                member.kind==="network.routing.pim-sm"&&member.kindVersion===1&&
+                member.data.rpAddress===f.data.address))
+              throw Error("Adressen används som PIM-SM RP. Ändra båda samtidigt via projektets faktatransaktion.");
             f.data={address:parts[1],prefixLength:Number(parts[2])};
           });
         });
@@ -110,7 +110,7 @@ export function createInspectorNodeEditor({
           if(d.facts.some(member=>member.kind==="network.routing.pim-sm"&&
             member.data.rpAddress===fact.data.address))
             throw Error("Byt mötespunkt eller stäng av PIM-SM innan adressen tas bort.");
-          d.facts=d.facts.filter(f=>f.id!==fact.id);
+          applySourceRemoval(d,planSourceRemoval(d,[],[],[fact.id]));
         }));
       }
       action(section,"Lägg till IPv4-adress",()=>{
@@ -140,7 +140,7 @@ export function createInspectorNodeEditor({
           throw Error("Porten används av kabel eller faktum.");
         if(!window.confirm("Ta bort port "+port.id+"?"))return;
         return changeSource(d=>{
-          d.elements=d.elements.filter(x=>x.id!==port.id);
+          applySourceRemoval(d,planSourceRemoval(d,[port.id]));
           const binding=d.elements.find(x=>x.id===source.id).properties.binding;
           binding.gateSizes[gate]--;
           const parameter=gate==="ethg"?"numEthInterfaces":"numPppInterfaces";
@@ -152,7 +152,31 @@ export function createInspectorNodeEditor({
         (port.properties?.macAddress||"Ingen källdokumenterad MAC; INET kan skapa en dynamisk."));
       box.append(section);
     }
-    if(source.kind!=="network.device")return;
+    function removeModule(){
+      const children=state.document.elements.filter(e=>e.parentId===source.id);
+      if(children.some(e=>!["network.interface","network.gate"].includes(e.kind)))
+        throw Error("Nästlade moduler/grupper får inte tas bort som en enkel enhet.");
+      const ids=[source.id,...children.map(e=>e.id)];
+      const plan=planSourceRemoval(state.document,ids,[],[],true);
+      if(!window.confirm("Ta bort objektet, "+children.length+" portar/gates, "+
+        plan.relationCount+" relationer, "+plan.factCount+" fakta och "+
+        plan.overrideCount+" explicita modulinställningar?"))return;
+      return changeSource(d=>applySourceRemoval(d,planSourceRemoval(d,ids,[],[],true)));
+    }
+    if(source.kind!=="network.device"){
+      if(source.kind==="network.module")action(box,"Ta bort modul",removeModule);
+      return;
+    }
+    const radioPosition=source.properties?.binding?.nedPosition;
+    if(radioPosition)inspectorEditor(box,"fysisk radioposition x,y (meter)",
+      radioPosition.x+","+radioPosition.y,value=>{
+        const m=/^\s*(\d{1,6})\s*,\s*(\d{1,6})\s*$/.exec(value);
+        if(!m||Number(m[1])>100000||Number(m[2])>100000)
+          throw Error("Ange x,y inom 0–100000 meter.");
+        return changeSource(d=>{
+          d.elements.find(e=>e.id===source.id).properties.binding.nedPosition={x:Number(m[1]),y:Number(m[2])};
+        });
+      });
     inspectorBoundVlanPolicy(box,source.id);
     function addPort(gate,mediaKind,label){
       const binding=source.properties?.binding;
@@ -239,16 +263,7 @@ export function createInspectorNodeEditor({
       for(const route of routes)routeEditor(route);
       routeEditor(null);
     }
-    action(box,"Ta bort enhet",()=>{
-      const children=state.document.elements.filter(e=>e.parentId===source.id);
-      if(children.some(e=>e.kind!=="network.interface"))
-        throw Error("Nästlade moduler/grupper får inte tas bort som en enkel enhet.");
-      const ids=[source.id,...children.map(e=>e.id)];
-      const plan=planSourceRemoval(state.document,ids);
-      if(!window.confirm("Ta bort enheten, "+children.length+
-        " portar, "+plan.relationCount+" relationer och "+plan.factCount+" fakta?"))return;
-      return changeSource(d=>applySourceRemoval(d,planSourceRemoval(d,ids)));
-    });
+    action(box,"Ta bort enhet",removeModule);
   }
   return editorForNode;
 }

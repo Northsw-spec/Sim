@@ -1,15 +1,19 @@
 """Read SimControlPort counters only from a replay-verified run snapshot."""
 import hashlib
+import json
 import math
 from pathlib import Path
 from typing import Any
 
 from .evidence_io import read_bounded_regular_bytes
+from .json_contract import loads_strict
 from .sca import MAX_SCA_BYTES, parse_scalars_bytes
 
 
 def control_scalars(run_id: str, results: Path, evidence: dict[str, Any],
                     manifest: bytes) -> dict[str, Any]:
+    if evidence.get("runId") != run_id:
+        raise ValueError("control evidence belongs to a different run")
     if "sim.observers.SimControlPort" not in evidence.get("productModules", []):
         raise ValueError("no native control ports in this run")
     paths = list(results.glob("*.sca"))
@@ -37,6 +41,16 @@ def control_scalars(run_id: str, results: Path, evidence: dict[str, Any],
         row[key] = number
     if not ports or any(row.keys() != fields for row in ports.values()):
         raise ValueError("incomplete native control counters")
+    # The archived pretty-printed document hash and the compact source
+    # identity used by project validation are deliberately distinct.
+    source_raw = read_bounded_regular_bytes(results.parent / "document.json", 32 * 1024 * 1024)
+    if hashlib.sha256(source_raw).hexdigest() != evidence.get("documentSha256"):
+        raise ValueError("control source document changed")
+    source = loads_strict(source_raw)
+    source_sha = hashlib.sha256(json.dumps(
+        source, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False,
+    ).encode("utf-8")).hexdigest()
     return {"runId": run_id, "ports": ports, "scalarSha256": digest,
+            "sourceDocumentSha256": source_sha,
             "manifestSha256": hashlib.sha256(manifest).hexdigest(),
             "documentSha256": evidence["documentSha256"]}

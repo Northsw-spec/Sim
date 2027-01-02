@@ -43,9 +43,23 @@ export function attachWorkbenchControls({
     }catch(error){result.textContent="Analys avvisad: "+error.message;}
     finally{button.disabled=false;}
   });
-  attachVrrp(state, $("probe-toggle"), api);
-  attachLacp(state, $("probe-toggle"), api);
-  attachLldp(state, $("probe-toggle"), api);
+  async function openControlProject(model,protocol){
+    if(state.busy)throw Error("Vänta tills pågående operation är klar.");
+    if(state.dirty&&!window.confirm("Ersätt den osparade arbetsytan med "+protocol+"-labbet?"))return false;
+    const epoch=state.epoch;
+    state.busy=true;
+    try{
+      const verified=await workspaceSession.validateSource(model,{positions:{},zoom:1});
+      if(epoch!==state.epoch)throw Error("Arbetsytan har ändrats under valideringen.");
+      if(!verified.engineCompilable)throw Error(verified.engineBlocker?.message||"Labbet kan inte kompileras.");
+      workspaceSession.setSource(verified,protocol+" · native labb",{saved:false});
+      details(protocol+"-labbet öppnades som ett separat Sim-projekt. Spara eller kör i motorn.");
+      return true;
+    }finally{state.busy=false;}
+  }
+  attachVrrp(state, $("probe-toggle"), api,openControlProject);
+  attachLacp(state, $("probe-toggle"), api,openControlProject);
+  attachLldp(state, $("probe-toggle"), api,openControlProject);
   click("probe-toggle",()=>{
     const panel=$("probe-panel");panel.hidden=!panel.hidden;
     $("probe-toggle").setAttribute("aria-expanded",String(!panel.hidden));
